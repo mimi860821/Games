@@ -1,5 +1,5 @@
 // 離線快取：先拿網路上的最新版，沒網路時用快取。新增遊戲時把路徑加進 FILES。
-const CACHE = 'games-v5';
+const CACHE = 'games-v6';
 const FILES = [
   './',
   './index.html',
