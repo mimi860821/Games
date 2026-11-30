@@ -8,6 +8,9 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="小遊戲">
 <meta name="theme-color" content="#1d2b3a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-192.png">
 <title>小遊戲</title>
 <style>
 :root{--bg:#1d2b3a;--card:#2a3d52;--text:#fff;--sub:#b9c8d8}
@@ -34,5 +37,6 @@ h1{font-size:clamp(28px,5vw,44px);text-align:center;margin:8px 0 28px}
     <!-- 新遊戲：複製上面一行，改 href、圖示、名稱與顏色 -->
   </div>
 </main>
+<script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');</script>
 </body>
 </html>
