@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#fde7d2">
+<link rel="manifest" href="../../manifest.webmanifest">
+<link rel="apple-touch-icon" href="../../icons/icon-180.png">
+<title>收拾玩具</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;background:#fde7d2}
+body{position:fixed;inset:0}
+.emoji{font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif;line-height:1}
+#wall{position:absolute;left:0;right:0;top:0;height:45%;background:#fde7d2;background-image:repeating-linear-gradient(90deg,transparent 0 60px,rgba(255,255,255,.35) 60px 120px)}
+#floor{position:absolute;left:0;right:0;bottom:0;top:45%;background:#e2b27c;background-image:repeating-linear-gradient(0deg,transparent 0 46px,rgba(0,0,0,.06) 46px 50px)}
+#rug{position:absolute;left:8%;right:8%;top:52%;bottom:6%;border-radius:50%;background:#b7d9f2;opacity:.7}
+#home{position:absolute;top:max(12px,env(safe-area-inset-top));left:max(12px,env(safe-area-inset-left));width:56px;height:56px;border-radius:50%;background:rgba(255,255,255,.7);display:flex;align-items:center;justify-content:center;font-size:30px;text-decoration:none;z-index:20;-webkit-tap-highlight-color:transparent}
+#box{position:absolute;left:50%;bottom:max(18px,env(safe-area-inset-bottom));width:var(--bw);height:calc(var(--bw)*.62);transform:translateX(-50%);z-index:5}
+#box .back{position:absolute;left:4%;right:4%;top:0;height:30%;background:#a05a2c;border-radius:12px 12px 0 0}
+#box .front{position:absolute;left:0;right:0;bottom:0;height:80%;background:#d8843f;border-radius:10px 10px 22px 22px;box-shadow:inset 0 -10px 0 rgba(0,0,0,.12),0 8px 0 rgba(0,0,0,.12);display:flex;align-items:center;justify-content:center;font-size:calc(var(--bw)*.22);z-index:2}
+#box .lid{position:absolute;left:-3%;right:-3%;top:-12%;height:18%;background:#c06e30;border-radius:14px;opacity:0;transform:translateY(-140%);transition:transform .45s cubic-bezier(.5,1.6,.6,1),opacity .2s;z-index:3}
+#box.closed .lid{opacity:1;transform:translateY(0)}
+#box .peek{position:absolute;left:8%;right:8%;top:-4%;height:40%;display:flex;justify-content:center;align-items:flex-end;gap:2px;font-size:calc(var(--bw)*.16);z-index:1}
+#box.bump{animation:bump .35s}
+@keyframes bump{0%,100%{transform:translateX(-50%) scale(1)}40%{transform:translateX(-50%) scale(1.08,.92)}70%{transform:translateX(-50%) scale(.96,1.05)}}
+#box.glow .front{box-shadow:inset 0 -10px 0 rgba(0,0,0,.12),0 0 0 8px #fff8,0 8px 0 rgba(0,0,0,.12)}
+.toy{position:absolute;font-size:var(--ts);z-index:8;cursor:grab;transition:transform .15s;will-change:left,top,transform;touch-action:none}
+.toy.drag{transform:scale(1.25) rotate(-6deg);z-index:15;filter:drop-shadow(0 12px 8px rgba(0,0,0,.25));transition:none}
+.fx{position:absolute;pointer-events:none;z-index:18}
+</style>
+</head>
+<body>
+<div id="wall"></div><div id="floor"></div><div id="rug"></div>
+<a id="home" class="emoji" href="../../" aria-label="回到遊戲選單">🏠</a>
+<div id="box"><div class="back"></div><div class="peek emoji"></div><div class="front emoji">🧸</div><div class="lid"></div></div>
+<script>
+(() => {
+const $ = id => document.getElementById(id);
+const box = $('box'), peek = box.querySelector('.peek');
+['contextmenu', 'gesturestart', 'selectstart', 'dragstart'].forEach(e => addEventListener(e, v => v.preventDefault()));
+document.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+
+let AC, M, NB;
+function initAudio() { if (!AC) { const C = window.AudioContext || window.webkitAudioContext; if (!C) return; AC = new C(); M = AC.createGain(); M.gain.value = 1.3; M.connect(AC.destination); } if (AC.state === 'suspended') AC.resume(); }
+function tone(f, d, ty = 'sine', v = .15, sl = 0, dl = 0) {
+  if (!AC) return; const t = AC.currentTime + dl, o = AC.createOscillator(), g = AC.createGain();
+  o.type = ty; o.frequency.setValueAtTime(f, t); if (sl) o.frequency.exponentialRampToValueAtTime(Math.max(20, f * sl), t + d);
+  g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(v, t + .01); g.gain.exponentialRampToValueAtTime(.0001, t + d);
+  o.connect(g); g.connect(M); o.start(t); o.stop(t + d + .05);
+}
+function noise(d, f, q, v, dl = 0) {
+  if (!AC) return; if (!NB) { NB = AC.createBuffer(1, AC.sampleRate, AC.sampleRate); const a = NB.getChannelData(0); for (let i = 0; i < a.length; i++) a[i] = Math.random() * 2 - 1; }
+  const t = AC.currentTime + dl, s = AC.createBufferSource(); s.buffer = NB; const fl = AC.createBiquadFilter(); fl.type = 'bandpass'; fl.frequency.value = f; fl.Q.value = q;
+  const g = AC.createGain(); g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.0001, t + d); s.connect(fl); fl.connect(g); g.connect(M); s.start(t); s.stop(t + d + .05);
+}
+const vib = p => { try { navigator.vibrate && navigator.vibrate(p); } catch (e) {} };
+
+// 每個玩具碰到時的聲音
+const TOYS = {
+  '🧸': () => tone(300, .25, 'triangle', .2, .8),
+  '🚗': () => { tone(400, .12, 'square', .08); tone(400, .12, 'square', .08, 0, .18); },
+  '⚽': () => { noise(.08, 400, 1, .4); tone(150, .12, 'sine', .3, .5); },
+  '🦆': () => { tone(700, .12, 'sawtooth', .08, .7); tone(700, .12, 'sawtooth', .08, .7, .16); },
+  '🚂': () => { tone(600, .4, 'square', .06); tone(750, .4, 'square', .05); },
+  '🎈': () => tone(500, .3, 'sine', .15, 2),
+  '🥁': () => { tone(120, .2, 'sine', .4, .5); noise(.1, 200, 1, .3); },
+  '🧩': () => noise(.06, 2500, 2, .3),
+  '🪀': () => tone(400, .35, 'sine', .15, 2.2),
+  '🎲': () => { noise(.04, 3000, 2, .3); noise(.04, 3000, 2, .3, .08); },
+  '🏀': () => { noise(.08, 300, 1, .4); tone(120, .15, 'sine', .3, .6); },
+  '🦖': () => tone(160, .4, 'sawtooth', .1, .6),
+  '🚀': () => noise(.5, 800, .5, .2),
+  '🎺': () => tone(523, .3, 'sawtooth', .08),
+  '🪁': () => tone(900, .4, 'sine', .1, .6),
+  '🐴': () => { for (let i = 0; i < 3; i++) tone(500, .08, 'triangle', .15, .7, i * .12); },
+};
+const NAMES = Object.keys(TOYS);
+
+let toys = [], inBox = 0, total = 0, round = 0, BW = 200, TS = 80;
+function sizes() {
+  const m = Math.min(innerWidth, innerHeight);
+  BW = Math.max(180, Math.min(380, m * .42)); TS = Math.max(56, Math.min(120, m * .13));
+  document.body.style.setProperty('--bw', BW + 'px'); document.body.style.setProperty('--ts', TS + 'px');
+}
+function boxRect() { return box.getBoundingClientRect(); }
+function spread() {
+  sizes();
+  toys.forEach(t => t.el.remove()); toys = []; inBox = 0; peek.textContent = '';
+  box.classList.remove('closed');
+  total = Math.min(4 + round, 8);
+  const names = [...NAMES].sort(() => Math.random() - .5).slice(0, total);
+  const b = boxRect(), placed = [];
+  names.forEach((e, i) => {
+    let x, y, n = 0;
+    do {
+      x = TS * .2 + Math.random() * (innerWidth - TS * 1.4);
+      y = innerHeight * .2 + Math.random() * (innerHeight * .78 - TS);
+      n++;
+    } while (n < 60 && (placed.some(p => Math.hypot(p.x - x, p.y - y) < TS * 1.3) || (x + TS > b.left - 20 && x < b.right + 20 && y + TS > b.top - 40) || (x < 90 && y < 90)));
+    placed.push({ x, y });
+    const el = document.createElement('div'); el.className = 'toy emoji'; el.textContent = e;
+    el.style.left = (b.left + b.width / 2 - TS / 2) + 'px'; el.style.top = (b.top) + 'px'; el.style.transform = 'scale(.2)';
+    document.body.appendChild(el);
+    const t = { e, el, x, y, done: false };
+    toys.push(t);
+    // 從箱子裡跳出來
+    setTimeout(() => { el.style.transition = 'left .6s cubic-bezier(.3,1.3,.5,1),top .6s cubic-bezier(.3,1.3,.5,1),transform .6s'; el.style.left = x + 'px'; el.style.top = y + 'px'; el.style.transform = ''; tone(400 + i * 60, .15, 'sine', .1, 1.6); }, 300 + i * 120);
+    setTimeout(() => el.style.transition = '', 1000 + i * 120);
+    el.addEventListener('pointerdown', ev => grab(ev, t));
+  });
+}
+
+let drag = null;
+function grab(ev, t) {
+  ev.preventDefault(); initAudio();
+  if (t.done || drag) return;
+  try { t.el.setPointerCapture(ev.pointerId); } catch (_) {}
+  const r = t.el.getBoundingClientRect();
+  drag = { t, id: ev.pointerId, dx: ev.clientX - r.left, dy: ev.clientY - r.top };
+  t.el.classList.add('drag'); TOYS[t.e](); vib(10);
+}
+addEventListener('pointermove', ev => {
+  if (!drag || ev.pointerId !== drag.id) return;
+  const t = drag.t; t.x = ev.clientX - drag.dx; t.y = ev.clientY - drag.dy;
+  t.el.style.left = t.x + 'px'; t.el.style.top = t.y + 'px';
+  box.classList.toggle('glow', overBox(t));
+});
+function overBox(t) {
+  const b = boxRect(), cx = t.x + TS / 2, cy = t.y + TS / 2, pad = TS * .6; // 範圍放寬，小手比較容易放進去
+  return cx > b.left - pad && cx < b.right + pad && cy > b.top - pad * 1.5 && cy < b.bottom + pad;
+}
+function release(ev) {
+  if (!drag || ev.pointerId !== drag.id) return;
+  const t = drag.t; drag = null; t.el.classList.remove('drag'); box.classList.remove('glow');
+  if (overBox(t)) putAway(t);
+  else { // 放回地上：輕輕彈一下
+    t.y = Math.max(innerHeight * .15, Math.min(innerHeight - TS - 10, t.y)); t.x = Math.max(0, Math.min(innerWidth - TS, t.x));
+    t.el.style.transition = 'top .3s cubic-bezier(.3,1.6,.5,1),left .3s'; t.el.style.left = t.x + 'px'; t.el.style.top = t.y + 'px';
+    setTimeout(() => t.el.style.transition = '', 320); tone(250, .12, 'sine', .15, .8);
+  }
+}
+addEventListener('pointerup', release); addEventListener('pointercancel', release);
+
+function putAway(t) {
+  t.done = true; inBox++;
+  const b = boxRect();
+  t.el.style.transition = 'left .35s ease-in,top .35s cubic-bezier(.5,-.6,.7,1),transform .35s,opacity .35s';
+  t.el.style.left = (b.left + b.width / 2 - TS / 2) + 'px'; t.el.style.top = (b.top + b.height * .2) + 'px'; t.el.style.transform = 'scale(.4)'; t.el.style.opacity = '0';
+  setTimeout(() => {
+    t.el.remove(); peek.textContent += t.e;
+    box.classList.remove('bump'); void box.offsetWidth; box.classList.add('bump');
+    noise(.12, 500, 1, .4); tone(392 * Math.pow(2, inBox / 6), .3, 'triangle', .2, 0, .03); vib([10, 20, 10]);
+    stars(b.left + b.width / 2, b.top, 4);
+    if (inBox === total) done();
+  }, 350);
+}
+function fx(e, x, y, vx, vy, size, life = 1.2, g = 600) {
+  const el = document.createElement('div'); el.className = 'fx emoji'; el.textContent = e; el.style.fontSize = size + 'px'; document.body.appendChild(el);
+  const t0 = performance.now();
+  (function step(now) { const t = (now - t0) / 1000; if (t > life) return el.remove();
+    el.style.transform = `translate(${x + vx * t - size / 2}px,${y + vy * t + g * t * t / 2 - size / 2}px) rotate(${t * 3}rad)`; el.style.opacity = Math.min(1, (life - t) * 2);
+    requestAnimationFrame(step); })(t0);
+}
+function stars(x, y, n) { for (let i = 0; i < n; i++) { const a = -Math.PI / 2 + (Math.random() - .5) * 2, s = 250 + Math.random() * 200; fx('⭐', x, y, Math.cos(a) * s, Math.sin(a) * s, 34); } }
+function done() {
+  setTimeout(() => {
+    box.classList.add('closed'); noise(.15, 300, 1, .5); tone(200, .2, 'sine', .4, .6);
+    [523, 659, 784, 1047].forEach((f, i) => tone(f, .35, 'triangle', .18, 0, .3 + i * .13));
+    for (let i = 0; i < 26; i++) setTimeout(() => fx(['🎉', '⭐', '🎈', '💖'][i % 4], Math.random() * innerWidth, innerHeight + 20, (Math.random() - .5) * 200, -800 - Math.random() * 400, 40 + Math.random() * 30, 2.2, 700), i * 45);
+    vib([20, 40, 20, 40, 60]);
+    // 打開箱子，玩具又跑出來了
+    setTimeout(() => { round++; spread(); }, 3200);
+  }, 300);
+}
+addEventListener('resize', () => { sizes(); });
+spread();
+})();
+</script>
+</body>
+</html>

@@ -15,7 +15,7 @@
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;
   font-family:-apple-system,BlinkMacSystemFont,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;color:var(--ink);background:var(--sky)}
-body{display:flex;flex-direction:column;height:100vh;height:100dvh;transition:background 1s}
+body{position:fixed;inset:0;display:flex;flex-direction:column;transition:background 1s}
 body.night{background:#26305a}
 .emoji{font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif;line-height:1}
 /* 上方：狀態條 */
@@ -27,19 +27,19 @@ body.night{background:#26305a}
 .track{flex:1;height:16px;border-radius:9px;background:rgba(0,0,0,.12);overflow:hidden}
 .fill{height:100%;border-radius:9px;transition:width .4s,background .4s}
 /* 中間：舞台 */
-#stage{position:relative;flex:1;overflow:hidden}
+#stage{position:relative;flex:1;min-height:0;overflow:hidden}
 #floor{position:absolute;left:0;right:0;bottom:0;height:28%;background:var(--floor);border-radius:50% 50% 0 0/30px 30px 0 0;transition:background 1s}
 body.night #floor{background:#3b4a6e}
 #moon{position:absolute;top:8%;right:10%;font-size:min(14vmin,90px);opacity:0;transition:opacity 1s}
 body.night #moon{opacity:1}
-#pet{position:absolute;left:50%;bottom:16%;font-size:min(42vmin,340px);transform-origin:50% 100%;cursor:pointer;will-change:transform}
-#thought{position:absolute;left:50%;bottom:calc(16% + min(42vmin,340px));margin-left:min(10vmin,80px);background:#fff;border-radius:40px;padding:10px 16px;font-size:min(8vmin,56px);box-shadow:0 4px 0 rgba(0,0,0,.1);opacity:0;transform:scale(.5);transition:opacity .3s,transform .3s}
+#pet{position:absolute;left:50%;bottom:14%;font-size:min(40vmin,320px);transform-origin:50% 100%;cursor:pointer;will-change:transform}
+#thought{position:absolute;left:50%;bottom:calc(14% + min(36vmin,290px));margin-left:min(8vmin,64px);background:#fff;border-radius:40px;padding:10px 16px;font-size:min(8vmin,56px);box-shadow:0 4px 0 rgba(0,0,0,.1);opacity:0;transform:scale(.5);transition:opacity .3s,transform .3s}
 #thought.show{opacity:1;transform:scale(1)}
 #ball{position:absolute;font-size:min(12vmin,90px);left:0;top:0;display:none;pointer-events:none}
 .fx{position:absolute;pointer-events:none;will-change:transform,opacity}
 /* 下方：按鈕 */
-#actions{display:flex;justify-content:center;gap:clamp(12px,3vw,32px);padding:10px 16px max(16px,env(safe-area-inset-bottom))}
-.act{width:clamp(76px,14vw,120px);height:clamp(76px,14vw,120px);border-radius:28px;border:0;background:var(--btn);font-size:clamp(40px,7vw,64px);box-shadow:0 6px 0 rgba(0,0,0,.15);-webkit-tap-highlight-color:transparent;cursor:pointer;transition:transform .1s}
+#actions{flex:none;display:flex;justify-content:center;gap:clamp(12px,3vw,32px);padding:8px 16px max(20px,calc(env(safe-area-inset-bottom) + 8px))}
+.act{width:clamp(64px,min(14vw,14vh),120px);height:clamp(64px,min(14vw,14vh),120px);border-radius:28px;border:0;background:var(--btn);font-size:clamp(36px,min(7vw,7vh),64px);box-shadow:0 6px 0 rgba(0,0,0,.15);-webkit-tap-highlight-color:transparent;cursor:pointer;transition:transform .1s}
 .act:active{transform:translateY(4px);box-shadow:0 2px 0 rgba(0,0,0,.15)}
 .act.on{background:#ffd34d}
 /* 選動物 */
@@ -59,7 +59,7 @@ body.night #moon{opacity:1}
 <div id="stage">
   <div id="moon" class="emoji">🌙</div>
   <div id="floor"></div>
-  <div id="pet" class="emoji">🐶</div>
+  <div id="pet" class="emoji">🐕</div>
   <div id="thought" class="emoji"></div>
   <div id="ball" class="emoji">⚽</div>
 </div>
@@ -106,11 +106,12 @@ const vib = p => { try { navigator.vibrate && navigator.vibrate(p); } catch (e) 
 
 /* ---------- 動物 ---------- */
 const PETS = { // 叫聲：[頻率, 滑音, 波形]
-  '🐶': [520, .6, 'square'], '🐱': [700, 1.4, 'sine'], '🐰': [1200, 1.3, 'sine'], '🐻': [200, .7, 'sawtooth'],
-  '🐼': [300, .8, 'triangle'], '🐥': [1500, 1.4, 'sine'], '🐷': [400, .6, 'square'], '🦄': [800, 1.8, 'sine'],
+  '🐕': [520, .6, 'square'], '🐈': [700, 1.4, 'sine'], '🐇': [1200, 1.3, 'sine'], '🐖': [400, .6, 'square'],
+  '🐘': [180, 1.8, 'sawtooth'], '🐑': [450, 1.05, 'triangle'], '🐢': [300, .8, 'triangle'], '🐥': [1500, 1.4, 'sine'],
 };
-const FOODS = { '🐶': ['🍖', '🦴', '🥕'], '🐱': ['🐟', '🥛', '🍤'], '🐰': ['🥕', '🥬', '🍓'], '🐻': ['🍯', '🐟', '🫐'],
-  '🐼': ['🎋', '🍎', '🍙'], '🐥': ['🌽', '🍞', '🫘'], '🐷': ['🍎', '🍉', '🥔'], '🦄': ['🍰', '🍬', '🍓'] };
+const FOODS = { '🐕': ['🍖', '🦴', '🥕'], '🐈': ['🐟', '🥛', '🍤'], '🐇': ['🥕', '🥬', '🍓'], '🐖': ['🍎', '🍉', '🥔'],
+  '🐘': ['🍌', '🍉', '🥜'], '🐑': ['🌿', '🥬', '🍏'], '🐢': ['🍓', '🥬', '🍅'], '🐥': ['🌽', '🍞', '🫘'] };
+const OLD_PETS = { '🐶': '🐕', '🐱': '🐈', '🐰': '🐇', '🐷': '🐖', '🐻': '🐘', '🐼': '🐘', '🦄': '🐑' }; // 舊版存檔換成全身動物
 function voice(times = 2) { const [f, sl, ty] = PETS[S.pet]; for (let i = 0; i < times; i++) tone(f * (1 + i * .15), .18, ty, .16, sl, i * .2); }
 
 /* ---------- 狀態（存在這台平板上） ---------- */
@@ -121,8 +122,8 @@ const NEEDS = [
   { k: 'energy', e: '💤', rate: 1.0 },
 ];
 const KEY = 'pet-v1';
-let S = { pet: '🐶', food: 80, clean: 80, fun: 80, energy: 80, sleeping: false, t: Date.now() };
-try { const saved = JSON.parse(localStorage.getItem(KEY)); if (saved && PETS[saved.pet]) S = { ...S, ...saved }; } catch (e) {}
+let S = { pet: '🐕', food: 80, clean: 80, fun: 80, energy: 80, sleeping: false, t: Date.now() };
+try { const saved = JSON.parse(localStorage.getItem(KEY)); if (saved && OLD_PETS[saved.pet]) saved.pet = OLD_PETS[saved.pet]; if (saved && PETS[saved.pet]) S = { ...S, ...saved }; } catch (e) {}
 let firstTime = true;
 try { firstTime = !localStorage.getItem(KEY); } catch (e) {}
 // 離開期間的變化：最多算 6 小時，而且不會掉到 0 以下太多（只會變得想要東西，不會生病）
@@ -185,10 +186,10 @@ function animate(now) {
     else if (anim.type === 'shake') { rot = Math.sin(k * Math.PI * 6) * .15 * (1 - k); }
     else if (anim.type === 'wiggle') { rot = Math.sin(k * Math.PI * 8) * .1; sx *= 1 + Math.sin(k * Math.PI * 8) * .05; }
   }
-  const flip = petDir < 0 ? -1 : 1;
+  const flip = 1; // 不同平板的動物圖朝向不一樣，所以不翻轉
   petEl.style.transform = `translateX(calc(-50% + ${petX}px)) translateY(${dy}px) rotate(${rot}rad) scale(${sx * flip},${sy})`;
 }
-let petDir = 1;
+let petDir = 0;
 
 /* ---------- 想要什麼（頭上的對話框） ---------- */
 function updateThought() {
@@ -287,7 +288,7 @@ $('play').onclick = () => {
       // 慢慢走回中間
       const back0 = performance.now(), from = petX;
       petDir = -side;
-      (function home(n) { const q = Math.min(1, (n - back0) / 900); petX = from * (1 - q); if (q < 1) requestAnimationFrame(home); else { petDir = 1; busy = false; } })(back0);
+      (function home(n) { const q = Math.min(1, (n - back0) / 900); petX = from * (1 - q); if (q < 1) requestAnimationFrame(home); else { petDir = 0; busy = false; } })(back0);
     }
   })(t0);
 };
