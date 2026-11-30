@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#d8f1ff">
+<link rel="manifest" href="../../manifest.webmanifest">
+<link rel="apple-touch-icon" href="../../icons/icon-180.png">
+<link rel="stylesheet" href="../../common/kid.css">
+<title>洗車場</title>
+<style>
+:root{--bg:#d8f1ff;--accent:#2f7bff}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+#tools{position:absolute;left:0;right:0;bottom:max(16px,env(safe-area-inset-bottom));display:flex;justify-content:center;gap:clamp(10px,2.5vw,26px);z-index:5}
+.tool{width:clamp(72px,min(15vw,15vh),120px);height:clamp(72px,min(15vw,15vh),120px);border-radius:28px;border:0;background:#fff;box-shadow:0 6px 0 rgba(0,0,0,.15);font-size:clamp(38px,min(7vw,7vh),62px);opacity:.45;transition:transform .2s,opacity .2s;cursor:pointer;position:relative}
+.tool.now{opacity:1;transform:scale(1.12);box-shadow:0 0 0 5px #ffd34d,0 6px 0 rgba(0,0,0,.15);animation:pulse 1s ease-in-out infinite}
+.tool.ok{opacity:1}
+.tool.ok::after{content:"✔";position:absolute;right:-4px;top:-8px;width:30px;height:30px;border-radius:50%;background:#5cc46b;color:#fff;font-size:20px;line-height:30px}
+@keyframes pulse{50%{transform:scale(1.18)}}
+#bar{position:absolute;left:50%;top:6px;transform:translateX(-50%);width:min(50vw,360px);height:16px;border-radius:9px;background:rgba(0,0,0,.12);overflow:hidden;z-index:5}
+#bar i{display:block;height:100%;width:0;background:#3fb6e8;border-radius:9px;transition:width .15s}
+</style>
+</head>
+<body>
+<div class="top">
+  <a class="round emoji" href="../../" aria-label="回到遊戲選單">🏠</a>
+  <div class="mid"></div>
+  <span style="width:56px"></span>
+</div>
+<div class="stage" id="stage">
+  <canvas id="c"></canvas>
+  <div id="bar"><i></i></div>
+  <div id="tools"></div>
+</div>
+<script src="../../common/kid.js"></script>
+<script src="../../common/vehicles.js"></script>
+<script>
+(() => {
+const $ = id => document.getElementById(id);
+const K = Kid, stage = $('stage'), cv = $('c'), ctx = cv.getContext('2d');
+const off = document.createElement('canvas'), oc = off.getContext('2d');
+let W, H, DPR;
+function resize() { DPR = Math.min(devicePixelRatio || 1, 2); const r = stage.getBoundingClientRect(); W = r.width; H = r.height; cv.width = W * DPR; cv.height = H * DPR; ctx.setTransform(DPR, 0, 0, DPR, 0, 0); }
+addEventListener('resize', resize); resize();
+
+/* ---------- 步驟 ---------- */
+const STEPS = [
+  { e: '💦', n: '噴水', say: '先噴水，把泥巴沖掉' },
+  { e: '🧽', n: '泡泡', say: '抹上泡泡，刷一刷' },
+  { e: '🚿', n: '沖水', say: '再用水沖乾淨' },
+  { e: '💨', n: '吹乾', say: '吹乾就好囉' },
+];
+const toolsEl = $('tools');
+const tools = STEPS.map((s, i) => { const b = document.createElement('button'); b.className = 'tool emoji'; b.textContent = s.e; b.setAttribute('aria-label', s.n);
+  b.onclick = () => { if (i === step) K.say(s.say); else K.tone(300, .1, 'sine', .1); }; toolsEl.appendChild(b); return b; });
+
+/* ---------- 車子 ---------- */
+let car = null, step = 0, prog = 0, phase = 'in', carX = 0, mud = [], foam = [], drops = [], shine = 0, t0 = 0;
+function scale() { return Math.min(W * .62 / 130, (H - 200) * .8 / 95); }
+function carCenterY() { return H * .62; }
+function newCar() {
+  const v = K.pick(VEHICLES);
+  car = v; step = 0; prog = 0; phase = 'in'; carX = -W * .6; shine = 0; foam = []; drops = [];
+  mud = Array.from({ length: 26 }, () => ({ x: K.rand(-60, 60), y: K.rand(-80, -8), r: K.rand(6, 14), a: 1 }));
+  tools.forEach((t, i) => { t.className = 'tool emoji' + (i === 0 ? ' now' : ''); });
+  K.tone(200, .6, 'sawtooth', .05, 1.5);
+}
+function local(px, py) { const s = scale(); return { x: (px - (W / 2 + carX)) / s, y: (py - carCenterY()) / s }; }
+function onCar(px, py) { const p = local(px, py); return p.x > -72 && p.x < 72 && p.y > -95 && p.y < 5; }
+
+/* ---------- 用手指刷 ---------- */
+let last = null, lastSound = 0;
+cv.addEventListener('pointerdown', e => { e.preventDefault(); K.audio(); try { cv.setPointerCapture(e.pointerId); } catch (_) {} last = { x: e.clientX, y: e.clientY }; rub(e, 0); });
+cv.addEventListener('pointermove', e => { if (!last) return; const d = Math.hypot(e.clientX - last.x, e.clientY - last.y); last = { x: e.clientX, y: e.clientY }; rub(e, d); });
+const up = () => last = null; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+function rub(e, d) {
+  if (phase !== 'wash') return;
+  const r = stage.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top;
+  const p = local(px, py), now = performance.now();
+  // 噴出來的效果（不管有沒有在車上都有）
+  if (step === 0 || step === 2) for (let i = 0; i < 3; i++) drops.push({ x: px + K.rand(-10, 10), y: py + K.rand(-10, 10), vx: K.rand(-80, 80), vy: K.rand(-60, 120), life: .6, c: '#7fd0ff', s: K.rand(3, 6) });
+  if (step === 3) drops.push({ x: px, y: py, vx: K.rand(120, 260), vy: K.rand(-40, 40), life: .4, c: 'rgba(255,255,255,.8)', s: 3, wind: 1 });
+  if (now - lastSound > 110) { lastSound = now; if (step === 0 || step === 2) K.noise(.15, 2500, .6, .18); else if (step === 1) K.noise(.1, 1200, 2, .15); else K.noise(.15, 600, .5, .15, 0, 'lowpass'); }
+  if (!onCar(px, py)) return;
+  const R = 22;
+  if (step === 0) for (const m of mud) if (Math.hypot(m.x - p.x, m.y - p.y) < R + m.r) m.a = Math.max(0, m.a - .08);
+  if (step === 1 && (foam.length < 140 && Math.random() < .7)) foam.push({ x: p.x + K.rand(-8, 8), y: p.y + K.rand(-8, 8), r: K.rand(5, 11), a: 1 });
+  if (step === 1) for (const m of mud) if (Math.hypot(m.x - p.x, m.y - p.y) < R + m.r) m.a = Math.max(0, m.a - .04);
+  if (step === 2) for (const f of foam) if (Math.hypot(f.x - p.x, f.y - p.y) < R + f.r) f.a = Math.max(0, f.a - .12);
+  if (step === 3) shine = Math.min(1, shine + .004);
+  prog += Math.min(d, 60) / (scale() * 130 * 4.5) + (d === 0 ? .01 : 0);
+  if (prog >= 1) nextStep();
+}
+function nextStep() {
+  if (step === 0) mud.forEach(m => m.a = Math.min(m.a, .3));
+  if (step === 1) mud.forEach(m => m.a = 0);
+  if (step === 2) foam = [];
+  tools[step].className = 'tool emoji ok';
+  K.pluck(1047, 'bell', .25); K.pluck(1319, 'bell', .2, .1); K.vib([10, 30, 10]);
+  step++; prog = 0;
+  if (step < STEPS.length) { tools[step].classList.add('now'); K.say(STEPS[step].say); }
+  else { phase = 'done'; t0 = performance.now(); shine = 1; K.cheer(); setTimeout(() => { car.horn(); K.say('洗得好乾淨！'); }, 500); }
+}
+
+/* ---------- 畫面 ---------- */
+let lastT = performance.now(), rot = 0;
+function frame(now) {
+  const dt = Math.min(.05, (now - lastT) / 1000); lastT = now;
+  if (phase === 'in') { carX += (0 - carX) * Math.min(1, dt * 3); rot += dt * 10; if (Math.abs(carX) < 2) { carX = 0; phase = 'wash'; K.say(STEPS[0].say); } }
+  if (phase === 'done' && now - t0 > 2600) { carX += W * 1.2 * dt; rot += dt * 14; if (carX > W) newCar(); }
+  $('bar').firstChild.style.width = (phase === 'wash' ? prog * 100 : phase === 'done' ? 100 : 0) + '%';
+
+  // 背景：洗車場
+  ctx.fillStyle = '#d8f1ff'; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = '#9fd6f5'; for (let i = 0; i < 9; i++) ctx.fillRect(i * W / 8 - 10, 0, 20, H * .72);
+  ctx.fillStyle = '#ffd34d'; ctx.fillRect(0, 0, W, 34);
+  ctx.fillStyle = '#7c8794'; ctx.fillRect(0, carCenterY() + 4, W, H);
+  ctx.fillStyle = '#fff'; for (let x = (now / 20) % 60 - 60; x < W; x += 60) ctx.fillRect(x, carCenterY() + 26, 30, 6);
+
+  // 車子 + 泥巴 + 泡泡（只畫在車身上）
+  const s = scale(), cw = Math.ceil(150 * s), ch = Math.ceil(110 * s);
+  off.width = cw * DPR; off.height = ch * DPR; oc.setTransform(DPR, 0, 0, DPR, 0, 0);
+  oc.save(); oc.translate(cw / 2, ch - 8 * s); oc.scale(s, s);
+  car.draw(oc, rot, now / 1000);
+  oc.globalCompositeOperation = 'source-atop';
+  for (const m of mud) if (m.a > 0) { oc.fillStyle = `rgba(122,74,34,${m.a * .9})`; oc.beginPath(); oc.ellipse(m.x, m.y, m.r, m.r * .8, 0, 0, 6.283); oc.fill(); }
+  if (shine > 0) { const g = oc.createLinearGradient(-80, -90, 80, 0), k = ((now / 900) % 1.6) - .3; g.addColorStop(Math.max(0, k - .1), 'rgba(255,255,255,0)'); g.addColorStop(Math.min(1, Math.max(0, k)), `rgba(255,255,255,${.5 * shine})`); g.addColorStop(Math.min(1, k + .1), 'rgba(255,255,255,0)'); oc.fillStyle = g; oc.fillRect(-80, -100, 160, 100); }
+  oc.globalCompositeOperation = 'source-over';
+  for (const f of foam) if (f.a > 0) { oc.fillStyle = `rgba(255,255,255,${f.a * .92})`; oc.beginPath(); oc.arc(f.x, f.y, f.r, 0, 6.283); oc.fill(); oc.strokeStyle = `rgba(180,220,255,${f.a})`; oc.lineWidth = 1; oc.stroke(); }
+  oc.restore();
+  ctx.fillStyle = 'rgba(0,0,0,.15)'; ctx.beginPath(); ctx.ellipse(W / 2 + carX, carCenterY() + 2, 70 * s, 7 * s, 0, 0, 6.283); ctx.fill();
+  ctx.drawImage(off, W / 2 + carX - cw / 2, carCenterY() - ch + 8 * s, cw, ch);
+  if (phase === 'done' && Math.random() < .3) K.fx('✨', stage.getBoundingClientRect().left + W / 2 + carX + K.rand(-60, 60) * s, stage.getBoundingClientRect().top + carCenterY() - K.rand(10, 90) * s, { vy: -40, g: 0, life: .8, size: 30 });
+
+  // 水滴、風
+  for (const d of drops) { d.life -= dt; d.vy += d.wind ? 0 : 500 * dt; d.x += d.vx * dt; d.y += d.vy * dt; ctx.globalAlpha = Math.max(0, d.life * 2); ctx.fillStyle = d.c;
+    if (d.wind) ctx.fillRect(d.x, d.y, 18, 3); else { ctx.beginPath(); ctx.arc(d.x, d.y, d.s, 0, 6.283); ctx.fill(); } }
+  ctx.globalAlpha = 1; drops = drops.filter(d => d.life > 0);
+  requestAnimationFrame(frame);
+}
+newCar();
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

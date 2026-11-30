@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#5cc3f0">
+<link rel="manifest" href="../../manifest.webmanifest">
+<link rel="apple-touch-icon" href="../../icons/icon-180.png">
+<link rel="stylesheet" href="../../common/kid.css">
+<title>海底世界</title>
+<style>
+:root{--bg:#5cc3f0;--accent:#ff8c1a}
+.top{position:absolute;left:0;right:0;top:0}
+#sea{position:absolute;inset:0;background:linear-gradient(#8fdcff 0,#4fb3e6 12%,#2a7fc4 70%,#1d5f9c);overflow:hidden;touch-action:none}
+#sand{position:absolute;left:0;right:0;bottom:0;height:16%;background:#f3d79a;border-radius:50% 50% 0 0/24px 24px 0 0;box-shadow:inset 0 8px 0 rgba(0,0,0,.05)}
+#rays{position:absolute;inset:0;background:repeating-linear-gradient(105deg,rgba(255,255,255,.07) 0 40px,transparent 40px 120px);pointer-events:none;animation:rays 8s ease-in-out infinite alternate}
+@keyframes rays{to{transform:translateX(60px)}}
+.o{position:absolute;left:0;top:0;line-height:1;font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif;will-change:transform;pointer-events:none}
+.tap{pointer-events:auto;cursor:pointer}
+.weed{animation:sway 3s ease-in-out infinite alternate;transform-origin:50% 100%}
+@keyframes sway{from{rotate:-8deg}to{rotate:8deg}}
+.food{width:10px;height:10px;border-radius:50%;background:#c8782e;box-shadow:0 0 0 2px rgba(255,255,255,.3)}
+.bub{width:var(--s);height:var(--s);border-radius:50%;border:2px solid rgba(255,255,255,.7);background:rgba(255,255,255,.15)}
+#line{position:absolute;width:3px;background:rgba(255,255,255,.85);left:0;top:0;transform-origin:top;display:none;pointer-events:none}
+body.fish #line{display:block}
+#card{position:fixed;inset:0;display:none;align-items:center;justify-content:center;z-index:30;background:rgba(0,30,60,.35)}
+#card.show{display:flex}
+#card .box{background:#fff;border-radius:36px;padding:24px 40px;text-align:center;box-shadow:0 8px 0 rgba(0,0,0,.15);animation:pop .4s cubic-bezier(.3,1.6,.5,1)}
+#card .big{font-size:min(30vmin,220px);line-height:1}
+#card .t{font-size:clamp(24px,4vmin,36px);font-weight:900;margin-top:8px}
+#card .s{font-size:clamp(16px,2.6vmin,22px);opacity:.6;margin-top:4px}
+@keyframes pop{from{transform:scale(.3)}to{transform:scale(1)}}
+#chest{position:relative}
+#chest b{position:absolute;right:-4px;top:-6px;min-width:26px;height:26px;border-radius:13px;background:#ff5a5a;color:#fff;font-size:15px;line-height:26px;padding:0 6px;font-family:sans-serif}
+#chest.bump{animation:bump .4s}
+@keyframes bump{50%{transform:scale(1.25)}}
+#panel{position:fixed;inset:0;display:none;align-items:center;justify-content:center;z-index:30;background:rgba(0,30,60,.45)}
+#panel.show{display:flex}
+#panel .box{background:#fff;border-radius:32px;padding:20px 24px;width:min(92vw,640px);max-height:84vh;overflow-y:auto}
+#panel h3{margin:4px 0 12px;font-size:24px;text-align:center}
+#panel .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(90px,1fr));gap:10px;margin-bottom:14px}
+#panel .it{background:#eef8ff;border-radius:20px;padding:10px 0;text-align:center;font-size:44px}
+#panel .it span{display:block;font-size:18px;font-weight:800;font-family:sans-serif;margin-top:4px}
+#panel .it.none{opacity:.25;filter:grayscale(1)}
+</style>
+</head>
+<body>
+<div id="sea"><div id="rays"></div><div id="sand"></div><div id="line"></div></div>
+<div class="top">
+  <a class="round emoji" href="../../" aria-label="回到遊戲選單">🏠</a>
+  <div class="mid"><button class="pill on" id="m-feed"><span class="emoji">🍤</span>餵魚</button><button class="pill" id="m-fish"><span class="emoji">🎣</span>釣魚</button></div>
+  <button class="round emoji" id="chest" aria-label="寶物箱">🧰<b id="cnt">0</b></button>
+</div>
+<div id="card"><div class="box"><div class="big emoji" id="cbig"></div><div class="t" id="ct"></div><div class="s" id="cs">點一下放牠回家</div></div></div>
+<div id="panel"><div class="box" data-scroll><h3>🧰 寶物箱</h3><div class="grid" id="pt"></div><h3>🎣 釣過的魚</h3><div class="grid" id="pf"></div></div></div>
+<script src="../../common/kid.js"></script>
+<script>
+(() => {
+const $ = id => document.getElementById(id);
+const K = Kid, sea = $('sea');
+let W, H, SAND;
+function resize() { W = innerWidth; H = innerHeight; SAND = H * .86; }
+addEventListener('resize', resize); resize();
+const U = () => Math.min(W, H) / 100;
+
+function mk(e, cls = '') { const el = document.createElement('div'); el.className = 'o ' + cls; el.textContent = e; sea.appendChild(el); return el; }
+const place = (o, extra = '') => { o.el.style.transform = `translate(${o.x - o.size / 2}px,${o.y - o.size / 2}px) ${extra}`; };
+
+/* ---------- 收藏（存在平板上） ---------- */
+const TREASURES = [['💎', '寶石'], ['🪙', '金幣'], ['🐚', '貝殼'], ['⚪', '珍珠'], ['⭐', '星星'], ['👑', '皇冠']];
+const FISHES = [['🐟', '小魚'], ['🐠', '熱帶魚'], ['🐡', '河豚'], ['🐙', '章魚'], ['🦑', '魷魚'], ['🦐', '蝦子'], ['🐢', '海龜'], ['👢', '舊靴子']];
+let coll = K.store.get('sea-coll', { t: {}, f: {} });
+const total = () => Object.values(coll.t).reduce((a, b) => a + b, 0);
+function updCount() { $('cnt').textContent = total(); }
+updCount();
+
+/* ---------- 布景 ---------- */
+for (let i = 0; i < 6; i++) { const w = mk(K.pick(['🌿', '🌿', '🪸', '🌱']), 'weed'); w.style.fontSize = (U() * K.rand(9, 15)) + 'px'; w.style.left = (K.rand(2, 95)) + '%'; w.style.top = 'auto'; w.style.bottom = (H * .1) + 'px'; w.style.animationDelay = -Math.random() * 3 + 's'; }
+for (let i = 0; i < 3; i++) { const r = mk('🪨'); r.style.fontSize = (U() * K.rand(8, 12)) + 'px'; r.style.left = K.rand(5, 90) + '%'; r.style.top = 'auto'; r.style.bottom = (H * .06) + 'px'; }
+
+/* ---------- 魚 ---------- */
+const fish = [];
+// emoji 的魚（Apple、Google 都是）頭朝左，往右游時翻過來
+const facesLeft = () => true;
+function addFish(e, x, y, size, baby = false) {
+  const f = { e, el: mk(e), x, y, size, vx: 0, vy: 0, tx: x, ty: y, fed: 0, baby, grow: baby ? .5 : 1 };
+  f.el.style.fontSize = size + 'px'; fish.push(f); retarget(f); return f;
+}
+function retarget(f) { f.tx = K.rand(W * .08, W * .92); f.ty = K.rand(H * .18, SAND - f.size * .6); }
+const START = ['🐟', '🐠', '🐡', '🐟', '🐠'];
+START.forEach(e => addFish(e, K.rand(W * .1, W * .9), K.rand(H * .25, H * .7), U() * K.rand(10, 14)));
+
+/* ---------- 螃蟹、蚌殼 ---------- */
+const crab = { el: mk('🦀', 'tap'), x: W * .3, y: SAND + H * .05, size: U() * 12, dir: 1, hop: 0 };
+crab.el.style.fontSize = crab.size + 'px';
+crab.el.addEventListener('pointerdown', e => { e.stopPropagation(); crab.hop = 1; crab.dir *= -1; K.noise(.04, 3000, 2, .4); K.noise(.04, 3000, 2, .4, .12); K.tone(900, .1, 'square', .06, .7, .05);
+  if (Math.random() < .25) drop(K.pick(TREASURES)[0], crab.x, crab.y - crab.size); else K.fx('💕', e.clientX, e.clientY - 30, { vy: -120, g: 0, life: 1, size: 34 }); K.vib(10); });
+const clams = [W * .62, W * .86].map(x => { const c = { el: mk('🦪', 'tap'), x, y: SAND + H * .06, size: U() * 11, ready: true }; c.el.style.fontSize = c.size + 'px'; place(c);
+  c.el.addEventListener('pointerdown', e => { e.stopPropagation(); if (!c.ready) { K.tone(300, .1, 'sine', .1); return; }
+    c.ready = false; c.el.style.transition = 'transform .3s'; place(c, 'scale(1.35) rotate(-10deg)'); K.noise(.15, 600, 1, .3); K.pluck(1568, 'bell', .2, .15);
+    setTimeout(() => { drop('⚪', c.x, c.y - c.size * .6, true); place(c); }, 300); setTimeout(() => { c.ready = true; c.el.style.transition = ''; }, 15000); });
+  return c; });
+
+/* ---------- 寶物：會沉到沙上，點一下收進寶物箱 ---------- */
+const gifts = [];
+function drop(e, x, y, pop = false) {
+  const g = { e, el: mk(e, 'tap'), x, y, size: U() * 8, vy: pop ? -H * .25 : 0, landed: false };
+  g.el.style.fontSize = g.size + 'px'; gifts.push(g);
+  g.el.addEventListener('pointerdown', ev => { ev.stopPropagation(); collect(g); });
+  K.pluck(1319, 'bell', .15); return g;
+}
+function collect(g) {
+  const i = gifts.indexOf(g); if (i < 0) return; gifts.splice(i, 1); g.el.remove();
+  coll.t[g.e] = (coll.t[g.e] || 0) + 1; K.store.set('sea-coll', coll);
+  const r = $('chest').getBoundingClientRect();
+  const sx = g.x, sy = g.y, t0 = performance.now(); const fly = mk(g.e); fly.style.fontSize = g.size + 'px'; fly.style.zIndex = 25;
+  (function step(now) { const k = Math.min(1, (now - t0) / 500), x = sx + (r.left + 28 - sx) * k, y = sy + (r.top + 28 - sy) * k - Math.sin(k * Math.PI) * 120;
+    fly.style.transform = `translate(${x - g.size / 2}px,${y - g.size / 2}px) scale(${1 - k * .5})`; if (k < 1) requestAnimationFrame(step); else { fly.remove(); updCount(); $('chest').classList.remove('bump'); void $('chest').offsetWidth; $('chest').classList.add('bump'); } })(t0);
+  K.bingo(); K.vib([10, 20, 10]);
+  const name = (TREASURES.find(t => t[0] === g.e) || [, '寶物'])[1]; setTimeout(() => K.say(name), 400);
+}
+
+/* ---------- 餵魚 ---------- */
+const foods = [];
+let mode = 'feed';
+sea.addEventListener('pointerdown', e => {
+  K.audio();
+  if (mode === 'fish') { fishDown(e); return; }
+  if (e.clientY > SAND) return;
+  for (let i = 0; i < 4; i++) { const f = { el: mk('', 'food'), x: e.clientX + K.rand(-24, 24), y: Math.max(H * .12, e.clientY + K.rand(-10, 10)), size: 10, vy: K.rand(30, 50), life: 14 }; foods.push(f); }
+  K.noise(.12, 2500, 1.5, .15); K.tone(800, .08, 'sine', .08, .6);
+  for (let i = 0; i < 2; i++) bubble(e.clientX + K.rand(-20, 20), e.clientY);
+});
+function bubble(x, y) { const b = { el: mk('', 'bub'), x, y, size: K.rand(8, 18), vy: -K.rand(40, 80), ph: Math.random() * 6, life: 6 }; b.el.style.setProperty('--s', b.size + 'px'); bubbles.push(b); }
+const bubbles = [];
+
+function eat(f, food) {
+  food.dead = true; food.el.remove(); f.fed++; f.grow = Math.min(1, f.grow + .15);
+  K.tone(500, .08, 'sine', .3, 2); K.noise(.04, 1500, 2, .2);
+  if (f.fed >= 3) { f.fed = 0; setTimeout(() => gift(f), 300); }
+}
+function gift(f) {
+  K.fx('💖', f.x, f.y - f.size * .5, { vy: -100, g: 0, life: 1, size: 32 });
+  if (Math.random() < .35 && fish.length < 11) { // 生了一隻小魚
+    const b = addFish(f.e, f.x, f.y, f.size, true); K.pluck(1047, 'bell', .2); K.pluck(1568, 'bell', .2, .12); K.say('生了一隻小魚寶寶！'); K.fx('🫧', f.x, f.y, { vy: -80, g: 0, life: 1.2, size: 30 });
+  } else drop(K.pick(TREASURES.slice(0, 5))[0], f.x, f.y);
+}
+
+/* ---------- 釣魚 ---------- */
+const hook = { x: W / 2, y: H * .4, el: mk('🪝'), size: U() * 7, down: false, fish: null, state: 'idle', t: 0 };
+hook.el.style.fontSize = hook.size + 'px'; hook.el.style.display = 'none';
+const boat = { el: mk('🛶'), size: U() * 14 }; boat.el.style.fontSize = boat.size + 'px'; boat.el.style.display = 'none';
+function setMode(m) {
+  mode = m; document.body.classList.toggle('fish', m === 'fish');
+  $('m-feed').classList.toggle('on', m === 'feed'); $('m-fish').classList.toggle('on', m === 'fish');
+  hook.el.style.display = boat.el.style.display = m === 'fish' ? '' : 'none';
+  if (m === 'fish') { hook.state = 'idle'; hook.y = H * .4; K.say('用手指拉魚鉤，等魚來咬喔'); }
+}
+$('m-feed').onclick = () => setMode('feed'); $('m-fish').onclick = () => setMode('fish');
+let hookPtr = null;
+function fishDown(e) { if (hook.state !== 'idle') return; hookPtr = e.pointerId; moveHook(e); }
+addEventListener('pointermove', e => { if (mode === 'fish' && e.pointerId === hookPtr) moveHook(e); });
+addEventListener('pointerup', e => { if (e.pointerId === hookPtr) hookPtr = null; });
+function moveHook(e) { if (hook.state !== 'idle') return; hook.x = Math.max(30, Math.min(W - 30, e.clientX)); hook.y = Math.max(H * .2, Math.min(SAND - 10, e.clientY)); }
+function caught(f) {
+  hook.state = 'up'; hook.fish = f; K.say('上鉤了！'); K.tone(400, .15, 'square', .1, 1.5); K.vib([30, 40, 30]);
+}
+function showCatch(e) {
+  const name = (FISHES.find(x => x[0] === e) || [, '魚'])[1];
+  $('cbig').textContent = e; $('ct').textContent = e === '👢' ? '釣到一隻舊靴子！哈哈' : `釣到${name}了！`;
+  $('cs').textContent = e === '👢' ? '點一下丟掉' : '點一下放牠回家';
+  $('card').classList.add('show'); K.bingo(); K.cheer(.4); K.burst(W / 2, H / 2, ['⭐', '✨', '💖'], 8);
+  setTimeout(() => K.say($('ct').textContent), 300);
+  coll.f[e] = (coll.f[e] || 0) + 1; K.store.set('sea-coll', coll);
+}
+$('card').addEventListener('pointerdown', e => {
+  e.stopPropagation(); $('card').classList.remove('show');
+  const f = hook.fish; hook.fish = null; hook.state = 'idle'; hook.y = H * .4;
+  if (f && f.e !== '👢') { f.x = hook.x; f.y = H * .2; f.el.style.display = ''; fish.push(f); retarget(f); K.noise(.4, 800, .6, .35); for (let i = 0; i < 4; i++) bubble(f.x + K.rand(-20, 20), f.y); K.say('掰掰！'); }
+  else if (f) { f.el.remove(); K.tone(200, .3, 'sine', .2, .5); }
+});
+
+/* ---------- 寶物箱 ---------- */
+$('chest').onclick = () => {
+  const fill = (el, list, src) => { el.innerHTML = list.map(([e, n]) => `<div class="it emoji${src[e] ? '' : ' none'}">${e}<span>${src[e] ? '× ' + src[e] : n}</span></div>`).join(''); };
+  fill($('pt'), TREASURES, coll.t); fill($('pf'), FISHES, coll.f); $('panel').classList.add('show');
+};
+$('panel').addEventListener('pointerdown', e => { if (e.target === $('panel')) $('panel').classList.remove('show'); });
+
+/* ---------- 主迴圈 ---------- */
+let lastT = performance.now(), bubT = 0, rareT = 8;
+function frame(now) {
+  const dt = Math.min(.05, (now - lastT) / 1000); lastT = now; const t = now / 1000;
+  // 飼料
+  for (const f of foods) { if (f.dead) continue; f.life -= dt; if (f.y < SAND - 6) f.y += f.vy * dt; place(f); if (f.life < 0) { f.dead = true; f.el.remove(); } }
+  for (let i = foods.length - 1; i >= 0; i--) if (foods[i].dead) foods.splice(i, 1);
+  // 魚
+  for (const f of fish) {
+    let tx = f.tx, ty = f.ty, sp = U() * 9;
+    const food = mode === 'feed' && foods.length ? foods.reduce((a, b) => Math.hypot(b.x - f.x, b.y - f.y) < Math.hypot(a.x - f.x, a.y - f.y) ? b : a) : null;
+    if (food) { tx = food.x; ty = food.y; sp = U() * 22; if (Math.hypot(food.x - f.x, food.y - f.y) < f.size * .45) eat(f, food); }
+    else if (mode === 'fish' && hook.state === 'idle' && Math.hypot(hook.x - f.x, hook.y - f.y) < U() * 30) { tx = hook.x; ty = hook.y; sp = U() * 7;
+      if (Math.hypot(hook.x - f.x, hook.y - f.y) < f.size * .5) { f.bite = (f.bite || 0) + dt; if (f.bite > .8) { f.bite = 0; caught(f); } } }
+    const dx = tx - f.x, dy = ty - f.y, d = Math.hypot(dx, dy) || 1;
+    if (!food && d < 20) retarget(f);
+    f.vx += (dx / d * sp - f.vx) * Math.min(1, dt * 2); f.vy += (dy / d * sp * .6 - f.vy) * Math.min(1, dt * 2);
+    f.x += f.vx * dt; f.y += f.vy * dt + Math.sin(t * 3 + f.size) * .3;
+    if (f.baby) f.grow = Math.min(1, f.grow + dt / 60);
+    const s = f.baby ? .45 + .4 * f.grow : 1;
+    const flip = (f.vx > 0) === facesLeft(f.e) ? -1 : 1; // 往右游時讓頭朝右
+    place(f, `scale(${flip * s},${s}) rotate(${Math.max(-.3, Math.min(.3, f.vy / 200)) * flip}rad)`);
+  }
+  // 被釣到的魚：從魚群拿出來，掛在魚鉤上
+  if (hook.state === 'up' && hook.fish && fish.includes(hook.fish)) fish.splice(fish.indexOf(hook.fish), 1);
+  if (mode === 'fish') {
+    if (hook.state === 'up') { hook.y -= H * .6 * dt; if (hook.fish) { hook.fish.x = hook.x; hook.fish.y = hook.y + hook.size; place(hook.fish, 'rotate(-80deg)'); }
+      if (hook.y < H * .1) { hook.state = 'show'; if (hook.fish) hook.fish.el.style.display = 'none'; showCatch(hook.fish ? hook.fish.e : '👢'); } }
+    // 偶爾釣到舊靴子或其他海洋生物
+    if (hook.state === 'idle' && hookPtr !== null) { rareT -= dt; if (rareT < 0) { rareT = K.rand(10, 18);
+      const e = K.pick(['👢', '🐙', '🦑', '🦐', '🐢']); const r = { e, el: mk(e), x: hook.x, y: hook.y, size: U() * 11 }; r.el.style.fontSize = r.size + 'px'; caught(r); } }
+    boat.x = hook.x; boat.y = H * .1; place(boat, `rotate(${Math.sin(t * 2) * 4}deg)`);
+    hook.el.style.transform = `translate(${hook.x - hook.size / 2}px,${hook.y - hook.size * .2}px) rotate(${hook.state === 'up' ? Math.sin(t * 30) * 10 : 0}deg)`;
+    const line = $('line'); line.style.left = hook.x + 'px'; line.style.top = (H * .1) + 'px'; line.style.height = Math.max(0, hook.y - H * .1) + 'px';
+  }
+  // 寶物往下沉
+  for (const g of gifts) { if (!g.landed) { g.vy += H * .4 * dt; g.vy = Math.min(g.vy, H * .25); g.y += g.vy * dt; if (g.y >= SAND + H * .04) { g.y = SAND + H * .04; g.landed = true; K.noise(.1, 400, 1, .2); } } place(g, `rotate(${Math.sin(t * 2 + g.x) * 8}deg)`); }
+  // 螃蟹
+  crab.x += crab.dir * U() * 6 * dt; if (crab.x < W * .05 || crab.x > W * .95) crab.dir *= -1;
+  crab.hop = Math.max(0, crab.hop - dt * 2.5); place(crab, `translateY(${-Math.sin(crab.hop * Math.PI) * 40}px) rotate(${Math.sin(t * 8) * 6}deg)`);
+  // 泡泡
+  bubT -= dt; if (bubT < 0) { bubT = K.rand(.6, 1.6); bubble(K.rand(W * .05, W * .95), SAND); }
+  for (const b of bubbles) { b.life -= dt; b.y += b.vy * dt; b.x += Math.sin(t * 3 + b.ph) * .5; place(b); if (b.y < H * .08 || b.life < 0) { b.dead = true; b.el.remove(); } }
+  for (let i = bubbles.length - 1; i >= 0; i--) if (bubbles[i].dead) bubbles.splice(i, 1);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

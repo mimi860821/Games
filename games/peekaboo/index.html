@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#dff5d0">
+<link rel="manifest" href="../../manifest.webmanifest">
+<link rel="apple-touch-icon" href="../../icons/icon-180.png">
+<link rel="stylesheet" href="../../common/kid.css">
+<title>躲貓貓</title>
+<style>
+:root{--bg:#dff5d0;--accent:#ff8c1a}
+#sky{position:absolute;inset:0 0 42% 0;background:linear-gradient(#bfe8ff,#e9f8ff)}
+#grass{position:absolute;inset:58% 0 0 0;background:#9ed77a;background-image:radial-gradient(circle at 20% 30%,rgba(255,255,255,.25) 0 3px,transparent 4px),radial-gradient(circle at 70% 60%,rgba(255,255,255,.2) 0 3px,transparent 4px);background-size:80px 60px}
+.spot{position:absolute;width:var(--ss);height:var(--ss);display:flex;align-items:flex-end;justify-content:center;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:none}
+.spot .cover{position:relative;z-index:3;font-size:var(--ss);line-height:1;transition:transform .35s cubic-bezier(.3,1.4,.5,1);transform-origin:50% 100%}
+.spot .who{position:absolute;z-index:2;bottom:12%;font-size:calc(var(--ss)*.6);line-height:1;transition:transform .45s cubic-bezier(.3,1.6,.5,1);transform:translateY(10%) scale(.6);opacity:0}
+.spot.peek .who{opacity:1;transform:translateY(-8%) scale(.6)}
+.spot.open .cover{transform:translateX(42%) rotate(14deg)}
+.spot.open .who{opacity:1;transform:translateY(-55%) scale(1.15)}
+.spot.wiggle .cover{animation:wig .4s}
+@keyframes wig{25%{rotate:-6deg}75%{rotate:6deg}}
+.spot.glow .cover{filter:drop-shadow(0 0 12px #fff) drop-shadow(0 0 6px #ffd34d)}
+#tray{position:absolute;left:0;right:0;bottom:max(12px,env(safe-area-inset-bottom));display:flex;justify-content:center;gap:18px;z-index:6;min-height:90px}
+.ani{font-size:clamp(56px,min(11vw,11vh),96px);line-height:1;touch-action:none;cursor:grab;position:relative}
+.ani.drag{position:fixed;z-index:20;transform:scale(1.2);pointer-events:none}
+#mom{position:absolute;font-size:min(20vmin,150px);line-height:1;z-index:8;transition:left 1s ease-in-out,top 1s ease-in-out;display:none;pointer-events:none}
+#bubble{position:absolute;z-index:9;background:#fff;border-radius:24px;padding:6px 14px;font-size:clamp(18px,3vmin,26px);font-weight:800;box-shadow:0 3px 0 rgba(0,0,0,.1);display:none;white-space:nowrap;pointer-events:none}
+#go{position:absolute;left:50%;bottom:max(14px,env(safe-area-inset-bottom));transform:translateX(-50%);display:none;gap:12px;z-index:7}
+#go .pill{height:64px;font-size:24px}
+#msg{position:absolute;left:50%;top:3%;transform:translateX(-50%);background:#fff;border-radius:24px;padding:8px 18px;font-size:clamp(18px,3vmin,26px);font-weight:800;box-shadow:0 4px 0 rgba(0,0,0,.08);white-space:nowrap;z-index:5}
+</style>
+</head>
+<body>
+<div class="top">
+  <a class="round emoji" href="../../" aria-label="回到遊戲選單">🏠</a>
+  <div class="mid"><button class="pill on" id="m-find"><span class="emoji">🔍</span>找找看</button><button class="pill" id="m-hide"><span class="emoji">🙈</span>我來藏</button></div>
+  <span style="width:56px"></span>
+</div>
+<div class="stage" id="stage">
+  <div id="sky"></div><div id="grass"></div>
+  <div id="msg"></div>
+  <div id="spots"></div>
+  <div id="tray"></div>
+  <div id="go"><button class="pill" id="momgo"><span class="emoji">👩</span>媽媽來找</button><button class="pill" id="realgo"><span class="emoji">🙋</span>好了！</button></div>
+  <div id="mom" class="emoji">👩</div><div id="bubble"></div>
+</div>
+<script src="../../common/kid.js"></script>
+<script>
+(() => {
+const $ = id => document.getElementById(id);
+const K = Kid, stage = $('stage');
+const COVERS = [['🌳', '大樹'], ['📦', '箱子'], ['🛋️', '沙發'], ['🧺', '籃子'], ['🪴', '盆栽'], ['🌷', '花叢'], ['🚗', '車子'], ['⛺', '帳篷']];
+const ANIMALS = [['🐶', '小狗'], ['🐱', '小貓'], ['🐰', '兔子'], ['🐻', '熊熊'], ['🐼', '熊貓'], ['🐸', '青蛙'], ['🐷', '小豬'], ['🐥', '小雞'], ['🦊', '狐狸'], ['🐵', '猴子']];
+const POS = [[.06, .22], [.38, .16], [.70, .22], [.18, .48], [.52, .46], [.80, .50]]; // 六個躲藏點（左、上比例）
+let mode = 'find', spots = [], hiders = [], phase = '', found = 0, gen = 0; // gen：每開新的一局就加一，舊的計時器就不會亂跑
+const msg = t => $('msg').textContent = t;
+
+function layout() {
+  const r = stage.getBoundingClientRect(), ss = Math.min(r.width / 4.2, r.height / 3.4, 200);
+  stage.style.setProperty('--ss', ss + 'px');
+  spots.forEach((s, i) => { s.el.style.left = (POS[i][0] * r.width) + 'px'; s.el.style.top = (POS[i][1] * r.height) + 'px'; });
+}
+function makeSpots() {
+  $('spots').innerHTML = '';
+  spots = K.shuffle(COVERS).slice(0, 6).map(([e, n]) => {
+    const el = document.createElement('div'); el.className = 'spot';
+    el.innerHTML = `<div class="who emoji"></div><div class="cover emoji">${e}</div>`;
+    $('spots').appendChild(el);
+    const s = { e, n, el, who: null };
+    el.addEventListener('pointerdown', ev => { ev.preventDefault(); K.audio(); tapSpot(s); });
+    return s;
+  });
+  layout();
+}
+function setWho(s, a) { s.who = a; s.el.querySelector('.who').textContent = a ? a[0] : ''; }
+function reveal(s, by = '') {
+  if (s.el.classList.contains('open')) return false;
+  s.el.classList.add('open'); K.noise(.15, 1200, 1, .25);
+  if (s.who) {
+    found++;
+    const [e, n] = s.who; K.bingo(); K.vib([10, 30, 10]);
+    const r = s.el.getBoundingClientRect(); K.burst(r.left + r.width / 2, r.top + r.height * .2, ['⭐', '💖', '✨'], 6);
+    setTimeout(() => K.say(by ? `${by}找到${n}了！` : `找到我了！我是${n}`), 300);
+    return true;
+  }
+  K.tone(400, .2, 'sine', .15, .7); setTimeout(() => K.say('沒有喔～'), 200);
+  setTimeout(() => s.el.classList.remove('open'), 1100);
+  return false;
+}
+
+/* ---------- 找找看 ---------- */
+function startFind() {
+  gen++; mode = 'find'; phase = 'find'; found = 0; $('tray').innerHTML = ''; $('go').style.display = 'none'; $('mom').style.display = 'none'; $('bubble').style.display = 'none';
+  makeSpots();
+  const n = K.pick([2, 3]); hiders = K.shuffle(ANIMALS).slice(0, n);
+  K.shuffle(spots).slice(0, n).forEach((s, i) => setWho(s, hiders[i]));
+  // 讓藏好的動物偷偷露出一點點，小小孩比較好找
+  spots.forEach(s => { if (s.who && Math.random() < .5) s.el.classList.add('peek'); });
+  msg(`有 ${n} 隻動物躲起來了，找找看！`); K.say('一、二、三，躲好了沒？找找看！');
+}
+function tapSpot(s) {
+  if (phase === 'find' || phase === 'seek') {
+    s.el.classList.remove('wiggle'); void s.el.offsetWidth; s.el.classList.add('wiggle');
+    if (reveal(s, phase === 'seek' ? '媽媽' : '') && found === hiders.length) win();
+  }
+}
+function win() {
+  phase = 'done'; const g = gen;
+  setTimeout(() => { if (g !== gen) return; K.cheer(); K.party(); K.say(mode === 'find' ? '全部找到了！好厲害！' : '全部都被找到了！'); msg('🎉 全部找到了！'); }, 1200);
+  setTimeout(() => { if (g === gen) mode === 'find' ? startFind() : startHide(); }, 4800);
+}
+
+/* ---------- 我來藏：小朋友把動物藏起來，媽媽來找 ---------- */
+function startHide() {
+  gen++; mode = 'hide'; phase = 'hide'; found = 0; $('go').style.display = 'none'; $('mom').style.display = 'none'; $('bubble').style.display = 'none';
+  makeSpots(); hiders = K.shuffle(ANIMALS).slice(0, 3);
+  const tray = $('tray'); tray.innerHTML = '';
+  hiders.forEach(a => { const el = document.createElement('div'); el.className = 'ani emoji'; el.textContent = a[0]; el.addEventListener('pointerdown', e => grab(e, el, a)); tray.appendChild(el); });
+  msg('把動物拖到東西後面藏起來'); K.say('把動物藏起來，不要被媽媽找到喔！');
+}
+let drag = null;
+function grab(e, el, a) {
+  e.preventDefault(); K.audio(); if (drag || phase !== 'hide') return;
+  try { el.setPointerCapture(e.pointerId); } catch (_) {}
+  drag = { el, a, id: e.pointerId }; el.classList.add('drag'); moveDrag(e); K.tone(600, .08, 'sine', .15, 1.4);
+}
+function spotAt(x, y) { for (const s of spots) { const r = s.el.getBoundingClientRect(); if (x > r.left && x < r.right && y > r.top - 20 && y < r.bottom) return s; } return null; }
+function moveDrag(e) { const el = drag.el; el.style.left = (e.clientX - el.offsetWidth / 2) + 'px'; el.style.top = (e.clientY - el.offsetHeight / 2) + 'px'; const s = spotAt(e.clientX, e.clientY); spots.forEach(x => x.el.classList.toggle('glow', x === s && !x.who)); }
+addEventListener('pointermove', e => { if (drag && e.pointerId === drag.id) moveDrag(e); });
+function release(e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  const { el, a } = drag; drag = null; spots.forEach(x => x.el.classList.remove('glow'));
+  const s = spotAt(e.clientX, e.clientY);
+  el.classList.remove('drag'); el.style.left = el.style.top = '';
+  if (s && !s.who) {
+    setWho(s, a); el.remove(); s.el.classList.remove('wiggle'); void s.el.offsetWidth; s.el.classList.add('wiggle');
+    K.noise(.12, 900, 1, .3); K.tone(500, .12, 'sine', .15, .6); K.say('噓～'); K.vib(10);
+    if (!$('tray').children.length) { phase = 'ready'; msg('藏好了！誰要來找？'); $('go').style.display = 'flex'; K.say('藏好了！'); }
+  }
+}
+addEventListener('pointerup', release); addEventListener('pointercancel', release);
+
+// 真的媽媽：按「好了！」之後，點躲藏的地方找
+$('realgo').onclick = () => { phase = 'seek'; $('go').style.display = 'none'; msg('請媽媽點點看，動物躲在哪裡？'); K.say('一、二、三，媽媽來找囉！'); };
+// 遊戲裡的媽媽：一個一個地方去找
+$('momgo').onclick = () => {
+  phase = 'momseek'; $('go').style.display = 'none'; msg('媽媽來找囉！'); K.say('一、二、三，我要來找囉！');
+  const mom = $('mom'), bub = $('bubble'), sr = stage.getBoundingClientRect();
+  mom.style.transition = 'none'; mom.style.left = (sr.width / 2 - 60) + 'px'; mom.style.top = (sr.height * .78) + 'px'; mom.style.display = 'block';
+  // 先找一兩個空的地方，再找到動物，比較好玩
+  const empties = K.shuffle(spots.filter(s => !s.who)), full = K.shuffle(spots.filter(s => s.who)), order = [];
+  full.forEach((s, i) => { if (empties[i]) order.push(empties[i]); order.push(s); });
+  let i = 0;
+  const visit = () => {
+    if (phase !== 'momseek') return;
+    if (i >= order.length) return;
+    const s = order[i++], r = s.el.getBoundingClientRect();
+    mom.style.transition = 'left 1s ease-in-out,top 1s ease-in-out';
+    mom.style.left = (r.left - sr.left + r.width * .55) + 'px'; mom.style.top = (r.top - sr.top + r.height * .25) + 'px';
+    for (let k = 0; k < 4; k++) K.tone(300 + k * 40, .08, 'sine', .08, 1, k * .2);
+    setTimeout(() => {
+      bub.textContent = '在這裡嗎？'; bub.style.left = (r.left - sr.left + r.width * .5) + 'px'; bub.style.top = (r.top - sr.top - 10) + 'px'; bub.style.display = 'block'; K.say('在這裡嗎？');
+      setTimeout(() => { bub.style.display = 'none'; const ok = reveal(s, '媽媽'); if (ok && found === hiders.length) { win(); return; } setTimeout(visit, ok ? 1600 : 1300); }, 1100);
+    }, 1050);
+  };
+  setTimeout(visit, 1500);
+};
+
+$('m-find').onclick = () => { $('m-find').classList.add('on'); $('m-hide').classList.remove('on'); startFind(); };
+$('m-hide').onclick = () => { $('m-hide').classList.add('on'); $('m-find').classList.remove('on'); startHide(); };
+addEventListener('resize', layout);
+startFind();
+})();
+</script>
+</body>
+</html>
