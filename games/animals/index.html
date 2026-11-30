@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#e6f6d9">
+<link rel="manifest" href="../../manifest.webmanifest">
+<link rel="apple-touch-icon" href="../../icons/icon-180.png">
+<title>動物叫聲</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;background:#e6f6d9;color:#33402a;
+  font-family:-apple-system,BlinkMacSystemFont,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif}
+body{position:fixed;inset:0;display:flex;flex-direction:column}
+.emoji{font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif;line-height:1}
+#top{flex:none;display:flex;align-items:center;gap:12px;padding:max(12px,env(safe-area-inset-top)) 16px 6px}
+.round{flex:none;width:56px;height:56px;border-radius:50%;border:0;background:#fff;box-shadow:0 3px 0 rgba(0,0,0,.12);font-size:30px;display:flex;align-items:center;justify-content:center;text-decoration:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
+#modes{flex:1;display:flex;justify-content:center;gap:10px}
+.mode{height:56px;padding:0 18px;border-radius:18px;border:3px solid transparent;background:#fff;box-shadow:0 3px 0 rgba(0,0,0,.12);font-size:22px;font-weight:800;color:#33402a;cursor:pointer;-webkit-tap-highlight-color:transparent;display:flex;align-items:center;gap:6px}
+.mode.on{border-color:#5aa83a}
+#again{visibility:hidden}
+body.quiz #again{visibility:visible}
+#board{flex:1;min-height:0;display:grid;gap:var(--gap);padding:8px 16px max(20px,calc(env(safe-area-inset-bottom) + 8px));place-content:center}
+.card{width:var(--s);height:var(--s);border-radius:24%;background:#fff;box-shadow:0 6px 0 rgba(0,0,0,.12);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform .1s}
+.card .e{font-size:calc(var(--s)*.58)}
+.card .n{font-size:clamp(14px,calc(var(--s)*.13),24px);font-weight:800}
+body.quiz .card .n{visibility:hidden}
+.card:active{transform:scale(.95)}
+.card.play .e{animation:talk .25s 4}
+@keyframes talk{0%,100%{transform:scale(1) rotate(0)}50%{transform:scale(1.15,.9) rotate(-6deg)}}
+.card.no{animation:shake .45s}
+@keyframes shake{0%,100%{translate:0 0}25%{translate:-12px 0}75%{translate:12px 0}}
+.card.yes{background:#fff6c9;animation:hop .5s}
+@keyframes hop{0%,100%{transform:scale(1)}50%{transform:scale(1.15)}}
+#bubble{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%) scale(.4);opacity:0;background:#fff;border-radius:40px;padding:16px 30px;font-size:clamp(34px,7vmin,64px);font-weight:900;box-shadow:0 6px 0 rgba(0,0,0,.12);pointer-events:none;transition:opacity .2s,transform .3s cubic-bezier(.3,1.6,.5,1);z-index:9}
+#bubble.show{opacity:1;transform:translate(-50%,-50%) scale(1)}
+#ear{font-size:clamp(70px,16vmin,140px);display:none;justify-content:center;align-items:center;cursor:pointer}
+.fx{position:fixed;pointer-events:none;z-index:9}
+</style>
+</head>
+<body>
+<div id="top">
+  <a class="round emoji" href="../../" aria-label="回到遊戲選單">🏠</a>
+  <div id="modes">
+    <button class="mode on" id="m-listen"><span class="emoji">👂</span>聽聽看</button>
+    <button class="mode" id="m-quiz"><span class="emoji">❓</span>猜猜看</button>
+  </div>
+  <button class="round emoji" id="again" aria-label="再聽一次">🔊</button>
+</div>
+<div id="board"></div>
+<div id="bubble"></div>
+<script>
+(() => {
+const $ = id => document.getElementById(id);
+['contextmenu', 'gesturestart', 'selectstart', 'dragstart'].forEach(e => addEventListener(e, v => v.preventDefault()));
+document.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+
+/* ---------- 聲音 ---------- */
+let AC, M;
+function initAudio() { if (!AC) { const C = window.AudioContext || window.webkitAudioContext; if (!C) return; AC = new C(); M = AC.createGain(); M.gain.value = 1.1; M.connect(AC.destination); } if (AC.state === 'suspended') AC.resume(); }
+function tone(f, d, ty = 'sine', v = .15, sl = 0, dl = 0) {
+  if (!AC) return; const t = AC.currentTime + dl, o = AC.createOscillator(), g = AC.createGain();
+  o.type = ty; o.frequency.setValueAtTime(f, t); if (sl) o.frequency.exponentialRampToValueAtTime(Math.max(20, f * sl), t + d);
+  g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(v, t + .01); g.gain.exponentialRampToValueAtTime(.0001, t + d);
+  o.connect(g); g.connect(M); o.start(t); o.stop(t + d + .05);
+}
+function bingo() { [[1319, 0], [1047, .28]].forEach(([f, d]) => { tone(f, .7, 'sine', .22, 0, d); tone(f * 2, .45, 'sine', .06, 0, d); tone(f * 3, .25, 'sine', .03, 0, d); }); }
+function buzz() { tone(196, .32, 'square', .09, 0, 0); tone(147, .5, 'square', .09, 0, .34); tone(98, .32, 'sawtooth', .06, 0, 0); tone(73, .5, 'sawtooth', .06, 0, .34); }
+const vib = p => { try { navigator.vibrate && navigator.vibrate(p); } catch (e) {} };
+let voice = null;
+function pickVoice() { const vs = (window.speechSynthesis && speechSynthesis.getVoices()) || []; voice = vs.find(v => /zh[-_]TW/i.test(v.lang)) || vs.find(v => /^zh/i.test(v.lang)) || null; }
+if (window.speechSynthesis) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+function say(t) { if (!window.speechSynthesis) return; try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = voice ? voice.lang : 'zh-TW'; if (voice) u.voice = voice; u.rate = .9; u.pitch = 1.15; speechSynthesis.speak(u); } catch (e) {} }
+
+/* ---------- 動物（真實錄音放在 sounds/，來源與授權見 sounds/CREDITS.md） ---------- */
+const HAVE = ["dog", "cat", "cow", "pig", "sheep", "rooster", "horse", "frog", "elephant", "goat"]; // 已經有錄音的動物
+const ANIMALS = [
+  { id: 'dog', e: '🐕', n: '小狗', s: '汪汪' },
+  { id: 'cat', e: '🐈', n: '小貓', s: '喵喵' },
+  { id: 'cow', e: '🐄', n: '乳牛', s: '哞～' },
+  { id: 'pig', e: '🐖', n: '小豬', s: '齁齁' },
+  { id: 'sheep', e: '🐑', n: '綿羊', s: '咩～' },
+  { id: 'duck', e: '🦆', n: '鴨子', s: '呱呱' },
+  { id: 'rooster', e: '🐓', n: '公雞', s: '喔喔喔' },
+  { id: 'horse', e: '🐎', n: '馬', s: '嘶～' },
+  { id: 'frog', e: '🐸', n: '青蛙', s: '呱呱' },
+  { id: 'lion', e: '🦁', n: '獅子', s: '吼～' },
+  { id: 'elephant', e: '🐘', n: '大象', s: '叭～' },
+  { id: 'goat', e: '🐐', n: '山羊', s: '咩咩' },
+  { id: 'owl', e: '🦉', n: '貓頭鷹', s: '咕咕' },
+  { id: 'chick', e: '🐥', n: '小雞', s: '啾啾' },
+  { id: 'monkey', e: '🐒', n: '猴子', s: '吱吱' },
+  { id: 'bird', e: '🐦', n: '小鳥', s: '啾啾' },
+].filter(a => HAVE.includes(a.id));
+const audio = {};
+let current = null;
+function playAnimal(a, then) {
+  if (current) { current.pause(); current.currentTime = 0; }
+  let el = audio[a.id];
+  if (!el) { el = audio[a.id] = new Audio(`sounds/${a.id}.mp3`); el.preload = 'auto'; }
+  current = el;
+  el.onended = () => { if (then) then(); };
+  const p = el.play();
+  if (p && p.catch) p.catch(() => { if (then) then(); });
+}
+function bubble(text) { const b = $('bubble'); b.textContent = text; b.classList.add('show'); clearTimeout(bubble.t); bubble.t = setTimeout(() => b.classList.remove('show'), 1600); }
+
+/* ---------- 版面 ---------- */
+const board = $('board');
+function layout(count) {
+  const r = board.getBoundingClientRect(), W = r.width - 32, H = r.height - 28, gap = 14;
+  let best = { s: 0, cols: 1 };
+  for (let cols = 1; cols <= count; cols++) {
+    const rows = Math.ceil(count / cols); if (cols * rows - count >= cols) continue;
+    const s = Math.min((W - gap * (cols - 1)) / cols, (H - gap * (rows - 1)) / rows, 240);
+    if (s > best.s) best = { s, cols };
+  }
+  board.style.setProperty('--s', Math.floor(best.s) + 'px'); board.style.setProperty('--gap', gap + 'px');
+  board.style.gridTemplateColumns = `repeat(${best.cols}, auto)`;
+}
+function card(a, onTap) {
+  const c = document.createElement('div'); c.className = 'card';
+  c.innerHTML = `<div class="e emoji">${a.e}</div><div class="n">${a.n}</div>`;
+  c.addEventListener('pointerdown', ev => { ev.preventDefault(); initAudio(); onTap(c); });
+  board.appendChild(c); return c;
+}
+
+/* ---------- 聽聽看：點動物就叫 ---------- */
+function listen() {
+  document.body.classList.remove('quiz'); board.innerHTML = '';
+  for (const a of ANIMALS) card(a, c => {
+    board.querySelectorAll('.card.play').forEach(x => x.classList.remove('play'));
+    c.classList.remove('play'); void c.offsetWidth; c.classList.add('play'); vib(10);
+    bubble(a.s);
+    playAnimal(a, () => say(`${a.n}，${a.s}`));
+  });
+  layout(ANIMALS.length);
+}
+
+/* ---------- 猜猜看：聽聲音找動物 ---------- */
+let qLevel = 0, streak = 0, answer = null, lock = false;
+const Q_CHOICES = [2, 3, 4];
+function quiz() {
+  document.body.classList.add('quiz'); board.innerHTML = ''; lock = false;
+  const k = Q_CHOICES[qLevel];
+  const picks = [...ANIMALS].sort(() => Math.random() - .5).slice(0, k);
+  answer = picks[(Math.random() * k) | 0];
+  for (const a of picks) card(a, c => pick(a, c));
+  layout(k);
+  setTimeout(() => playAnimal(answer), 400);
+}
+function pick(a, c) {
+  if (lock) return;
+  if (a === answer) {
+    lock = true; streak++;
+    if (current) current.pause();
+    c.classList.add('yes'); bingo(); vib([10, 30, 10]); bubble(`${a.n}！`);
+    const r = c.getBoundingClientRect(); stars(r.left + r.width / 2, r.top + r.height / 2);
+    setTimeout(() => say(`對了，是${a.n}`), 500);
+    if (streak >= 3 && qLevel < Q_CHOICES.length - 1) { qLevel++; streak = 0; }
+    setTimeout(quiz, 2600);
+  } else {
+    streak = 0;
+    c.classList.remove('no'); void c.offsetWidth; c.classList.add('no'); buzz();
+    setTimeout(() => { bubble(a.n); playAnimal(a); }, 800); // 讓小朋友聽聽看這隻是怎麼叫的
+  }
+}
+function fx(e, x, y, vx, vy, size, life = 1.2) {
+  const el = document.createElement('div'); el.className = 'fx emoji'; el.textContent = e; el.style.fontSize = size + 'px'; document.body.appendChild(el);
+  const t0 = performance.now();
+  (function step(now) { const t = (now - t0) / 1000; if (t > life) { el.remove(); return; }
+    el.style.transform = `translate(${x + vx * t - size / 2}px,${y + vy * t + 500 * t * t - size / 2}px) rotate(${t * 3}rad)`; el.style.opacity = Math.min(1, (life - t) * 2);
+    requestAnimationFrame(step); })(t0);
+}
+function stars(x, y) { for (let i = 0; i < 6; i++) { const a = -Math.PI / 2 + (Math.random() - .5) * 2.4, s = 220 + Math.random() * 180; fx(['⭐', '✨', '💖'][i % 3], x, y, Math.cos(a) * s, Math.sin(a) * s, 36); } }
+
+$('m-listen').onclick = () => { initAudio(); $('m-listen').classList.add('on'); $('m-quiz').classList.remove('on'); listen(); };
+$('m-quiz').onclick = () => { initAudio(); $('m-quiz').classList.add('on'); $('m-listen').classList.remove('on'); say('聽聽看，是誰在叫？'); setTimeout(quiz, 1200); };
+$('again').onclick = () => { initAudio(); if (answer) playAnimal(answer); };
+addEventListener('resize', () => layout(board.children.length));
+listen();
+})();
+</script>
+</body>
+</html>

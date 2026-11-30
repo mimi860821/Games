@@ -35,11 +35,18 @@ body.night #moon{opacity:1}
 #pet{position:absolute;left:50%;bottom:14%;font-size:min(40vmin,320px);transform-origin:50% 100%;cursor:pointer;will-change:transform}
 #thought{position:absolute;left:50%;bottom:calc(14% + min(36vmin,290px));margin-left:min(8vmin,64px);background:#fff;border-radius:40px;padding:10px 16px;font-size:min(8vmin,56px);box-shadow:0 4px 0 rgba(0,0,0,.1);opacity:0;transform:scale(.5);transition:opacity .3s,transform .3s}
 #thought.show{opacity:1;transform:scale(1)}
+#pet .pe{position:relative}
+#mud{position:absolute;inset:0;pointer-events:none;transition:opacity .4s}
+#mud i{position:absolute;border-radius:50%;background:#7a4a22;opacity:.85}
+#puddle{position:absolute;bottom:10%;width:min(46vmin,360px);height:min(12vmin,90px);border-radius:50%;background:radial-gradient(#8a5a2e,#6b4220 70%);box-shadow:inset 0 6px 0 rgba(0,0,0,.15);transform:translateX(-50%) scale(0);transition:transform .4s cubic-bezier(.3,1.5,.5,1),opacity .6s;pointer-events:none}
+#puddle.show{transform:translateX(-50%) scale(1)}
+.poop{position:absolute;bottom:13%;font-size:min(12vmin,90px);cursor:pointer;-webkit-tap-highlight-color:transparent;animation:plop .4s cubic-bezier(.3,1.6,.5,1)}
+@keyframes plop{0%{transform:scale(0)}100%{transform:scale(1)}}
 #ball{position:absolute;font-size:min(12vmin,90px);left:0;top:0;display:none;pointer-events:none}
 .fx{position:absolute;pointer-events:none;will-change:transform,opacity}
 /* 下方：按鈕 */
 #actions{flex:none;display:flex;justify-content:center;gap:clamp(12px,3vw,32px);padding:8px 16px max(20px,calc(env(safe-area-inset-bottom) + 8px))}
-.act{width:clamp(64px,min(14vw,14vh),120px);height:clamp(64px,min(14vw,14vh),120px);border-radius:28px;border:0;background:var(--btn);font-size:clamp(36px,min(7vw,7vh),64px);box-shadow:0 6px 0 rgba(0,0,0,.15);-webkit-tap-highlight-color:transparent;cursor:pointer;transition:transform .1s}
+.act{width:clamp(60px,min(14vw,13vh),112px);height:clamp(60px,min(14vw,13vh),112px);border-radius:28px;border:0;background:var(--btn);font-size:clamp(36px,min(7vw,7vh),64px);box-shadow:0 6px 0 rgba(0,0,0,.15);-webkit-tap-highlight-color:transparent;cursor:pointer;transition:transform .1s}
 .act:active{transform:translateY(4px);box-shadow:0 2px 0 rgba(0,0,0,.15)}
 .act.on{background:#ffd34d}
 /* 選動物 */
@@ -59,7 +66,8 @@ body.night #moon{opacity:1}
 <div id="stage">
   <div id="moon" class="emoji">🌙</div>
   <div id="floor"></div>
-  <div id="pet" class="emoji">🐕</div>
+  <div id="puddle"></div>
+  <div id="pet" class="emoji"><span class="pe">🐕</span><div id="mud"></div></div>
   <div id="thought" class="emoji"></div>
   <div id="ball" class="emoji">⚽</div>
 </div>
@@ -67,6 +75,7 @@ body.night #moon{opacity:1}
   <button class="act emoji" id="feed" aria-label="餵食">🍎</button>
   <button class="act emoji" id="bath" aria-label="洗澡">🛁</button>
   <button class="act emoji" id="play" aria-label="玩球">⚽</button>
+  <button class="act emoji" id="mudbtn" aria-label="玩泥巴">🟤</button>
   <button class="act emoji" id="sleep" aria-label="睡覺">💤</button>
 </div>
 <div id="picker"><div class="box"></div></div>
@@ -116,10 +125,10 @@ function voice(times = 2) { const [f, sl, ty] = PETS[S.pet]; for (let i = 0; i <
 
 /* ---------- 狀態（存在這台平板上） ---------- */
 const NEEDS = [
-  { k: 'food', e: '🍎', rate: 1.2 },   // 每分鐘下降多少
-  { k: 'clean', e: '🫧', rate: .8 },
-  { k: 'fun', e: '⚽', rate: 1.5 },
-  { k: 'energy', e: '💤', rate: 1.0 },
+  { k: 'food', e: '🍎', rate: 3 },   // 每分鐘下降多少
+  { k: 'clean', e: '🫧', rate: 2 },
+  { k: 'fun', e: '⚽', rate: 3 },
+  { k: 'energy', e: '💤', rate: 2 },
 ];
 const KEY = 'pet-v1';
 let S = { pet: '🐕', food: 80, clean: 80, fun: 80, energy: 80, sleeping: false, t: Date.now() };
@@ -200,7 +209,7 @@ function updateThought() {
 }
 
 /* ---------- 摸摸頭 ---------- */
-let rubbing = false, lastRub = 0, rubAcc = 0;
+let rubbing = false, lastRub = 0, rubAcc = 0, rubTicks = 0;
 petEl.addEventListener('pointerdown', e => {
   initAudio(); e.preventDefault();
   if (mode === 'bath') { rubbing = true; return; }
@@ -216,16 +225,31 @@ stage.addEventListener('pointermove', e => {
     lastRub = now;
     fx('🫧', x + (Math.random() - .5) * 40, y, { vx: (Math.random() - .5) * 60, vy: -60 - Math.random() * 60, life: 1.4, size: 30 + Math.random() * 30 });
     noise(.08, 1500 + Math.random() * 1500, 3, .08);
-    S.clean = clamp(S.clean + 0.8);
+    S.clean = clamp(S.clean + 1.2); rubTicks++;
     if (Math.random() < .3) play('wiggle', 400);
-    if (S.clean >= 100) finishBath();
+    if (S.clean >= 100 && rubTicks >= 25) finishBath();
   }
 });
 addEventListener('pointerup', () => rubbing = false);
 addEventListener('pointercancel', () => rubbing = false);
 
 /* ---------- 按鈕 ---------- */
-let mode = null, busy = false;
+let mode = null, busy = false, meals = 0;
+function poop() {
+  if (S.sleeping || stage.querySelectorAll('.poop').length >= 3) return;
+  const p = petBox(), side = Math.random() < .5 ? -1 : 1;
+  const el = document.createElement('div'); el.className = 'poop emoji'; el.textContent = '💩';
+  el.style.left = (p.x + side * p.w * (.45 + Math.random() * .2) - 40) + 'px'; stage.appendChild(el);
+  S.clean = clamp(S.clean - 15);
+  tone(180, .25, 'sine', .25, .5); noise(.15, 300, 1, .2); play('wiggle', 500);
+  el.addEventListener('pointerdown', ev => { // 點一下就清乾淨
+    ev.preventDefault(); ev.stopPropagation(); initAudio();
+    const r = el.getBoundingClientRect(), sr = stage.getBoundingClientRect();
+    noise(.5, 1200, .6, .25); [600, 800, 1000].forEach((f, i) => tone(f, .12, 'sine', .12, 1.2, .2 + i * .08));
+    for (let i = 0; i < 5; i++) fx('✨', r.left - sr.left + r.width / 2, r.top - sr.top + r.height / 2, { vx: (Math.random() - .5) * 260, vy: -150 - Math.random() * 150, g: 300, life: .9, size: 30 });
+    el.remove(); S.clean = clamp(S.clean + 10); S.fun = clamp(S.fun + 3); vib(10);
+  });
+}
 function setMode(m) {
   mode = m;
   $('bath').classList.toggle('on', m === 'bath');
@@ -244,13 +268,14 @@ $('feed').onclick = () => {
     play('chomp', 700);
     for (let i = 0; i < 4; i++) { noise(.06, 900 + Math.random() * 600, 1.5, .3, i * .16); tone(200, .05, 'sine', .2, .6, i * .16); }
     setTimeout(() => { voice(2); burst('✨', 4, 30); }, 650);
-    S.food = clamp(S.food + 25); busy = false; vib([10, 40, 10]);
+    S.food = clamp(S.food + 20); busy = false; vib([10, 40, 10]);
+    if (++meals >= 2) { meals = 0; setTimeout(poop, 2500 + Math.random() * 2000); }
   }, T * 1000);
 };
 $('bath').onclick = () => {
   initAudio(); if (S.sleeping) return;
   if (mode === 'bath') { setMode(null); return; }
-  setMode('bath');
+  setMode('bath'); rubTicks = 0;
   noise(.6, 3000, .5, .15); tone(400, .3, 'sine', .1, 1.5);
   fx('🧼', petBox().x, petBox().y - petBox().h * .6, { vy: -40, life: 1.2, size: 60 });
 };
@@ -284,12 +309,43 @@ $('play').onclick = () => {
     else {
       tone(500, .1, 'square', .1, 1.5); voice(2); burst('⭐', 6, 34); vib([10, 30, 10]);
       ballEl.style.display = 'none';
-      S.fun = clamp(S.fun + 20); S.energy = clamp(S.energy - 6); S.food = clamp(S.food - 3);
+      S.fun = clamp(S.fun + 18); S.energy = clamp(S.energy - 15); S.food = clamp(S.food - 8); S.clean = clamp(S.clean - 5);
       // 慢慢走回中間
       const back0 = performance.now(), from = petX;
       petDir = -side;
       (function home(n) { const q = Math.min(1, (n - back0) / 900); petX = from * (1 - q); if (q < 1) requestAnimationFrame(home); else { petDir = 0; busy = false; } })(back0);
     }
+  })(t0);
+};
+$('mudbtn').onclick = () => {
+  initAudio(); if (S.sleeping || busy) return; setMode(null);
+  if (S.energy < 12) { play('shake', 600); voice(1); thought.textContent = '💤'; thought.classList.add('show'); return; }
+  busy = true;
+  const s = stage.getBoundingClientRect(), side = Math.random() < .5 ? -1 : 1;
+  const targetX = side * Math.min(s.width * .22, 200);
+  const puddle = $('puddle'); puddle.style.left = (s.width / 2 + targetX) + 'px'; puddle.style.opacity = 1; puddle.classList.add('show');
+  noise(.3, 400, 1, .3);
+  const t0 = performance.now(), startX = petX; petDir = side;
+  (function run(now) { // 跑到泥巴坑
+    const k = Math.min(1, (now - t0) / 700); petX = startX + (targetX - startX) * k;
+    if (k < 1) return requestAnimationFrame(run);
+    let n = 0;
+    const splash = setInterval(() => { // 在泥巴裡跳來跳去
+      play(n % 2 ? 'wiggle' : 'jump', 420);
+      noise(.18, 350 + Math.random() * 200, 1.2, .45); tone(140, .12, 'sine', .25, .6);
+      const p = petBox();
+      for (let i = 0; i < 6; i++) { const a = -Math.PI / 2 + (Math.random() - .5) * 2.6, sp = 180 + Math.random() * 220;
+        fx('🟤', p.x + (Math.random() - .5) * p.w * .5, p.y + p.h * .35, { vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, g: 900, life: .9, size: 18 + Math.random() * 16 }); }
+      S.clean = clamp(S.clean - 12); vib(15);
+      if (++n >= 5) {
+        clearInterval(splash);
+        S.fun = clamp(S.fun + 25); S.energy = clamp(S.energy - 12); S.food = clamp(S.food - 8);
+        voice(2); burst('😆', 2, 44);
+        puddle.style.opacity = 0; setTimeout(() => puddle.classList.remove('show'), 600);
+        const back0 = performance.now(), from = petX; petDir = -side;
+        (function home(m) { const q = Math.min(1, (m - back0) / 800); petX = from * (1 - q); if (q < 1) requestAnimationFrame(home); else { petDir = 0; busy = false; } })(back0);
+      }
+    }, 420);
   })(t0);
 };
 $('sleep').onclick = () => {
@@ -305,14 +361,18 @@ $('sleep').onclick = () => {
 const picker = $('picker'), box = picker.querySelector('.box');
 for (const e of Object.keys(PETS)) {
   const b = document.createElement('button'); b.className = 'emoji'; b.textContent = e;
-  b.onclick = () => { initAudio(); S.pet = e; petEl.textContent = e; picker.classList.remove('show'); voice(2); play('jump', 500); burst('💖', 6, 36); save(); };
+  b.onclick = () => { initAudio(); S.pet = e; petEl.querySelector('.pe').textContent = e; picker.classList.remove('show'); voice(2); play('jump', 500); burst('💖', 6, 36); save(); };
   box.appendChild(b);
 }
 $('switch').onclick = () => picker.classList.add('show');
 picker.addEventListener('pointerdown', e => { if (e.target === picker) picker.classList.remove('show'); });
 
 /* ---------- 主迴圈 ---------- */
-petEl.textContent = S.pet;
+petEl.querySelector('.pe').textContent = S.pet;
+// 泥巴點點：越髒越明顯
+const mudEl = $('mud');
+for (let i = 0; i < 9; i++) { const d = document.createElement('i'); const w = .08 + Math.random() * .1;
+  d.style.cssText = `left:${15 + Math.random() * 60}%;top:${35 + Math.random() * 50}%;width:${w}em;height:${w * .75}em`; mudEl.appendChild(d); }
 if (firstTime) picker.classList.add('show');
 let last = performance.now(), zTimer = 0;
 function frame(now) {
@@ -327,6 +387,7 @@ function frame(now) {
     if (zTimer <= 0) { zTimer = 1.2; const p = petBox(); fx('💤', p.x + p.w * .25, p.y - p.h * .3, { vx: 30, vy: -70, life: 2, size: 44 }); }
     if (S.energy >= 100) $('sleep').onclick();
   }
+  mudEl.style.opacity = Math.max(0, Math.min(1, (65 - S.clean) / 45));
   renderBars(); updateThought(); animate(now);
   requestAnimationFrame(frame);
 }

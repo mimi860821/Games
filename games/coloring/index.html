@@ -20,11 +20,16 @@ body{position:fixed;inset:0;display:flex;flex-direction:column}
 .round{flex:none;width:56px;height:56px;border-radius:50%;border:0;background:#fff;box-shadow:0 3px 0 rgba(0,0,0,.12);font-size:30px;display:flex;align-items:center;justify-content:center;text-decoration:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
 @font-face{font-family:'Noto Emoji Lines';src:url(fonts/noto-emoji-lines.woff2) format('woff2');font-weight:600}
 #nav{flex:1;display:flex;gap:12px;justify-content:center;align-items:center}
-#cur{width:84px;height:64px;font-size:42px;border-color:#ff9a3c}
-#grid{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:10}
+#cur{width:auto;min-width:96px;padding:0 14px;height:64px;font-size:38px;border-color:#ff9a3c}
+#grid{position:fixed;inset:0;background:#fff7e8;display:none;flex-direction:column;z-index:10}
 #grid.show{display:flex}
-#grid .box{background:#fff;border-radius:28px;padding:18px;display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:12px;width:min(92vw,820px);max-height:86vh;overflow-y:auto;touch-action:pan-y}
-#grid .page{width:100%;height:76px;font-size:44px;background:#fff7e8}
+#grid .head{flex:none;display:flex;align-items:center;gap:12px;padding:max(10px,env(safe-area-inset-top)) 12px 8px}
+#grid .title{flex:1;text-align:center;font-size:clamp(24px,4vmin,36px);font-weight:800;color:#5a4630}
+#gridClose{visibility:hidden}
+#grid.can-close #gridClose{visibility:visible}
+#grid .box{flex:1;min-height:0;overflow-y:auto;touch-action:pan-y;display:grid;grid-template-columns:repeat(auto-fill,minmax(clamp(96px,13vmin,140px),1fr));gap:clamp(10px,2vmin,18px);align-content:start;padding:8px 16px max(20px,calc(env(safe-area-inset-bottom) + 8px))}
+#grid .page{width:100%;height:auto;aspect-ratio:1;font-size:clamp(56px,9vmin,92px);border-radius:24px;background:#fff;box-shadow:0 5px 0 rgba(0,0,0,.1)}
+#grid .page:active{transform:scale(.95)}
 .page{flex:none;width:64px;height:56px;border-radius:16px;border:3px solid transparent;background:#fff;box-shadow:0 3px 0 rgba(0,0,0,.12);font-size:34px;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .page.on{border-color:#ff9a3c}
 #wrap{position:relative;flex:1;min-height:0;margin:0 12px}
@@ -40,12 +45,12 @@ body{position:fixed;inset:0;display:flex;flex-direction:column}
 <body>
 <div id="top">
   <a class="round emoji" href="../../" aria-label="回到遊戲選單">🏠</a>
-  <div id="nav"><button class="round emoji" id="prev" aria-label="上一張">⬅️</button><button class="page emoji" id="cur" aria-label="選圖片"></button><button class="round emoji" id="next" aria-label="下一張">➡️</button></div>
+  <div id="nav"><button class="page emoji" id="cur" aria-label="換一張圖"></button></div>
   <button class="round emoji" id="clear" aria-label="重新開始這張">🧽</button>
 </div>
 <div id="wrap"><canvas id="paint"></canvas><canvas id="lines"></canvas></div>
 <div id="colors"></div>
-<div id="grid"><div class="box"></div></div>
+<div id="grid" class="show"><div class="head"><a class="round emoji" href="../../" aria-label="回到遊戲選單">🏠</a><div class="title">選一張圖來畫 🖍️</div><button class="round emoji" id="gridClose" aria-label="繼續畫">✖️</button></div><div class="box"></div></div>
 <script>
 (() => {
 const $ = id => document.getElementById(id);
@@ -118,7 +123,7 @@ let pageIdx = 1;
 const gridEl = $('grid'), gridBox = gridEl.querySelector('.box');
 function goPage(i) {
   pageIdx = (i + PAGES.length) % PAGES.length;
-  $('cur').textContent = PAGES[pageIdx].e;
+  $('cur').textContent = '🖼️ ' + PAGES[pageIdx].e;
   gridBox.querySelectorAll('.page').forEach((x, j) => x.classList.toggle('on', j === pageIdx));
   newPage(); tone(523, .12, 'sine', .15); tone(784, .2, 'sine', .15, 0, .1);
 }
@@ -127,11 +132,9 @@ PAGES.forEach((p, i) => {
   b.onclick = () => { initAudio(); gridEl.classList.remove('show'); goPage(i); };
   gridBox.appendChild(b);
 });
-$('cur').textContent = PAGES[pageIdx].e;
-$('cur').onclick = () => { initAudio(); gridEl.classList.add('show'); };
-gridEl.addEventListener('pointerdown', e => { if (e.target === gridEl) gridEl.classList.remove('show'); });
-$('prev').onclick = () => { initAudio(); goPage(pageIdx - 1); };
-$('next').onclick = () => { initAudio(); goPage(pageIdx + 1); };
+$('cur').textContent = '🖼️ ' + PAGES[pageIdx].e;
+$('cur').onclick = () => { initAudio(); gridEl.classList.add('show', 'can-close'); gridBox.scrollTop = 0; };
+$('gridClose').onclick = () => { initAudio(); gridEl.classList.remove('show'); };
 
 /* ---------- 畫布 ---------- */
 let DPR = 1, CW = 0, CH = 0;
