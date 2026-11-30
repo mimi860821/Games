@@ -33,6 +33,8 @@ body{position:fixed;inset:0;display:flex;flex-direction:column}
 .balloon.pop{animation:pop .35s forwards}
 @keyframes pop{0%{transform:scale(1)}40%{transform:scale(1.25)}100%{transform:scale(0);opacity:0}}
 .fx{position:fixed;pointer-events:none;z-index:9}
+.reveal{position:fixed;pointer-events:none;z-index:8;line-height:1;animation:reveal 2.3s ease-out forwards}
+@keyframes reveal{0%{transform:scale(0) rotate(-20deg);opacity:1}18%{transform:scale(1.25) rotate(8deg)}30%{transform:scale(.95) rotate(-4deg)}40%,80%{transform:scale(1) rotate(0);opacity:1}100%{transform:scale(1) translateY(-40px);opacity:0}}
 #start{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(243,240,255,.9);z-index:20}
 #start button{width:min(40vmin,220px);height:min(40vmin,220px);border-radius:50%;border:0;background:#7c5cff;color:#fff;font-size:min(18vmin,110px);box-shadow:0 8px 0 #5a3fd1;cursor:pointer}
 #levels{display:flex;gap:8px}
@@ -91,6 +93,18 @@ const COLORS = [
   { n: '橘色', c: '#ff8c1a', f: 349 }, { n: '紫色', c: '#9b5cff', f: 440 }, { n: '粉紅色', c: '#ff7ac8', f: 494 }, { n: '咖啡色', c: '#8b5a2b', f: 220 },
   { n: '黑色', c: '#222222', f: 196 }, { n: '白色', c: '#ffffff', f: 523 },
 ];
+const INSIDE = {
+  '紅色': [['🍎', '蘋果'], ['🍓', '草莓'], ['🍅', '番茄'], ['🐞', '瓢蟲'], ['🍒', '櫻桃']],
+  '黃色': [['🍌', '香蕉'], ['🍋', '檸檬'], ['🐥', '小雞'], ['🌽', '玉米']],
+  '藍色': [['🫐', '藍莓'], ['🐳', '鯨魚'], ['🐬', '海豚']],
+  '綠色': [['🥦', '花椰菜'], ['🐸', '青蛙'], ['🥒', '小黃瓜'], ['🍏', '青蘋果'], ['🐢', '烏龜']],
+  '橘色': [['🍊', '橘子'], ['🥕', '紅蘿蔔'], ['🦊', '狐狸'], ['🎃', '南瓜']],
+  '紫色': [['🍇', '葡萄'], ['🍆', '茄子']],
+  '粉紅色': [['🐷', '小豬'], ['🌸', '櫻花'], ['🦩', '紅鶴'], ['🍑', '桃子']],
+  '咖啡色': [['🐻', '熊'], ['🌰', '栗子'], ['🥔', '馬鈴薯'], ['🐿️', '松鼠']],
+  '黑色': [['🐧', '企鵝'], ['🎱', '黑球']],
+  '白色': [['🐑', '綿羊'], ['🥚', '雞蛋'], ['🍚', '白飯'], ['⛄', '雪人']],
+};
 // 關卡：幾個氣球、用到幾種顏色（先學紅黃藍綠）
 const LEVELS = [{ k: 2, pool: 4 }, { k: 3, pool: 6 }, { k: 4, pool: 8 }, { k: 6, pool: 10 }];
 let level = 0, target = null, lock = false, streak = 0;
@@ -111,7 +125,7 @@ function round() {
   let picks;
   do { picks = [...pool].sort(() => Math.random() - .5).slice(0, L.k); } while (target && picks.length > 1 && picks[0] === target && Math.random() < .7);
   target = picks[(Math.random() * picks.length) | 0];
-  $('swatch').style.background = target.c; $('word').textContent = '找' + target.n;
+  $('swatch').style.background = target.c; $('word').textContent = target.n;
   field.innerHTML = '';
   const r = field.getBoundingClientRect();
   const cols = L.k <= 3 ? L.k : Math.ceil(L.k / 2), rows = Math.ceil(L.k / cols);
@@ -130,26 +144,40 @@ function round() {
     field.appendChild(b);
   });
   lock = false;
-  setTimeout(() => say('找' + target.n), 250);
+  setTimeout(() => say(target.n), 250);
+}
+function bingo() { // 猜謎節目答對的「叮咚」
+  [[1319, 0], [1047, .28]].forEach(([f, d]) => { tone(f, .7, 'sine', .22, 0, d); tone(f * 2, .45, 'sine', .06, 0, d); tone(f * 3, .25, 'sine', .03, 0, d); });
+}
+function buzz() { // 答錯的「登登」
+  tone(196, .32, 'square', .09, 0, 0); tone(147, .5, 'square', .09, 0, .34);
+  tone(98, .32, 'sawtooth', .06, 0, 0); tone(73, .5, 'sawtooth', .06, 0, .34);
+}
+function reveal(x, y, size, col) {
+  const list = INSIDE[col.n], [e, name] = list[(Math.random() * list.length) | 0];
+  const el = document.createElement('div'); el.className = 'reveal emoji'; el.textContent = e;
+  el.style.left = (x - size / 2) + 'px'; el.style.top = (y - size / 2) + 'px'; el.style.fontSize = size + 'px';
+  document.body.appendChild(el); setTimeout(() => el.remove(), 2300);
+  return name;
 }
 function tap(b, col) {
   initAudio();
   if (lock) return;
   if (col === target) {
     lock = true; streak++;
+    const r = b.getBoundingClientRect(); // 先量大小，加上 pop 之後會縮成 0
     b.classList.add('pop'); vib([10, 30, 10]);
-    tone(180, .08, 'square', .2, .5); tone(col.f * 2, .3, 'triangle', .2, 0, .05);
-    [0, 4, 7, 12].forEach((s, i) => tone(col.f * Math.pow(2, s / 12) * 2, .25, 'sine', .14, 0, .2 + i * .09));
-    const r = b.getBoundingClientRect();
+    tone(180, .08, 'square', .2, .5); bingo();
     burst(r.left + r.width / 2, r.top + r.height / 2, col.c);
-    say('對了！' + col.n);
+    const name = reveal(r.left + r.width / 2, r.top + r.width * .55, r.width * .85, col);
+    setTimeout(() => say(col.n + '的' + name), 550);
     // 連續答對 4 次就多一個氣球（最多到第 3 關，之後由大人自己選）
     if (streak >= 4 && level < 2) { level++; streak = 0; }
-    setTimeout(round, 1700);
+    setTimeout(round, 2500);
   } else {
     b.classList.remove('no'); void b.offsetWidth; b.classList.add('no');
-    tone(col.f, .3, 'sine', .14);
-    say('這是' + col.n);
+    buzz();
+    setTimeout(() => say('這是' + col.n), 750);
     streak = 0;
   }
 }
@@ -165,7 +193,7 @@ function burst(x, y, c) {
     fx(`<div style="width:1em;height:.6em;border-radius:3px;background:${c};${c === '#ffffff' ? 'border:1px solid #ccc' : ''}"></div>`, x, y, Math.cos(a) * s, Math.sin(a) * s - 150, 18 + Math.random() * 10); }
   for (let i = 0; i < 4; i++) { const a = -Math.PI / 2 + (Math.random() - .5) * 2, s = 250 + Math.random() * 150; fx('<span class="emoji">⭐</span>', x, y, Math.cos(a) * s, Math.sin(a) * s, 36); }
 }
-$('say').onclick = () => { initAudio(); if (target) say('找' + target.n); };
+$('say').onclick = () => { initAudio(); if (target) say(target.n); };
 $('start').querySelector('button').onclick = () => { initAudio(); $('start').remove(); say(' '); round(); };
 addEventListener('resize', () => { if (!$('start')) round(); });
 })();
