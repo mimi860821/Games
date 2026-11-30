@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#7ec8f0">
+<link rel="manifest" href="../../manifest.webmanifest">
+<link rel="apple-touch-icon" href="../../icons/icon-180.png">
+<title>泡泡樂</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#7ec8f0;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+canvas{display:block;width:100vw;height:100vh;height:100dvh;touch-action:none}
+#home{position:fixed;top:max(12px,env(safe-area-inset-top));left:max(12px,env(safe-area-inset-left));width:56px;height:56px;border-radius:50%;background:rgba(255,255,255,.35);display:flex;align-items:center;justify-content:center;font-size:30px;text-decoration:none;z-index:5;-webkit-tap-highlight-color:transparent}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<a id="home" href="../../" aria-label="回到遊戲選單">🏠</a>
+<script>
+(() => {
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+let W, H, BASE;
+function resize() {
+  const r = Math.min(devicePixelRatio || 1, 2);
+  W = innerWidth; H = innerHeight;
+  cv.width = W * r; cv.height = H * r;
+  ctx.setTransform(r, 0, 0, r, 0, 0);
+  BASE = Math.max(45, Math.min(95, Math.min(W, H) * 0.11));
+}
+addEventListener('resize', resize); resize();
+['contextmenu', 'gesturestart', 'selectstart', 'dragstart'].forEach(e => addEventListener(e, v => v.preventDefault()));
+document.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+const EMOJI_FONT = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
+
+/* ---------- 聲音：全部即時合成，不載入任何檔案 ---------- */
+let AC, M, NB;
+function initAudio() {
+  if (!AC) {
+    const C = window.AudioContext || window.webkitAudioContext; if (!C) return;
+    AC = new C(); M = AC.createGain(); M.gain.value = 1.4;
+    const k = AC.createDynamicsCompressor(); k.threshold.value = -14; k.ratio.value = 6;
+    M.connect(k); k.connect(AC.destination);
+  }
+  if (AC.state === 'suspended') AC.resume();
+}
+function tone(f, d, ty = 'sine', v = 0.15, sl = 0, dl = 0) {
+  if (!AC) return;
+  const t = AC.currentTime + dl, o = AC.createOscillator(), g = AC.createGain();
+  o.type = ty; o.frequency.setValueAtTime(f, t);
+  if (sl) o.frequency.exponentialRampToValueAtTime(Math.max(20, f * sl), t + d);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+  o.connect(g); g.connect(M); o.start(t); o.stop(t + d + 0.05);
+}
+function noise(d, f, q, v, dl = 0) {
+  if (!AC) return;
+  if (!NB) { NB = AC.createBuffer(1, AC.sampleRate, AC.sampleRate); const a = NB.getChannelData(0); for (let i = 0; i < a.length; i++) a[i] = Math.random() * 2 - 1; }
+  const t = AC.currentTime + dl, s = AC.createBufferSource(); s.buffer = NB;
+  const fl = AC.createBiquadFilter(); fl.type = 'bandpass'; fl.frequency.value = f; fl.Q.value = q;
+  const g = AC.createGain(); g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+  s.connect(fl); fl.connect(g); g.connect(M); s.start(t); s.stop(t + d + 0.05);
+}
+const PENTA = [0, 2, 4, 7, 9];
+const note = i => 261.63 * Math.pow(2, (PENTA[((i % 5) + 5) % 5] + 12 * Math.floor(i / 5)) / 12);
+const vib = p => { try { navigator.vibrate && navigator.vibrate(p); } catch (e) {} };
+
+/* ---------- 泡泡 ---------- */
+const ANIMALS = ['🐶', '🐱', '🐰', '🐻', '🐼', '🐸', '🐥', '🐠', '🦋', '🐞', '🐨', '🐷', '🐙', '🦄'];
+const SOUNDS = { // 每種動物一個小叫聲 [起始頻率, 滑音倍率, 波形]
+  '🐶': [520, 0.6, 'square'], '🐱': [700, 1.4, 'sine'], '🐰': [1200, 1.3, 'sine'], '🐻': [180, 0.7, 'sawtooth'],
+  '🐼': [300, 0.8, 'triangle'], '🐸': [220, 1.6, 'square'], '🐥': [1500, 1.4, 'sine'], '🐠': [900, 0.5, 'sine'],
+  '🦋': [1400, 1.2, 'sine'], '🐞': [1100, 0.8, 'triangle'], '🐨': [260, 0.9, 'triangle'], '🐷': [400, 0.6, 'square'],
+  '🐙': [350, 1.5, 'sine'], '🦄': [800, 1.8, 'sine'],
+};
+const MAXB = 12;
+const bubbles = [], freed = [], parts = [];
+let showerUntil = 0, gap = 0;
+
+function makeBubble(x, y, r, kind) {
+  return {
+    x, y, r, kind, // kind: 'plain' | 'animal' | 'rainbow' | 'star'
+    hue: Math.random() * 360,
+    vy: -(H * 0.06 + Math.random() * H * 0.06) * (60 / r) ** 0.3,
+    ph: Math.random() * 6.28, wob: 0.6 + Math.random() * 0.8, sway: 20 + Math.random() * 30,
+    e: kind === 'animal' ? ANIMALS[(Math.random() * ANIMALS.length) | 0] : null,
+    born: performance.now(), dead: false,
+  };
+}
+function spawn(small) {
+  const roll = Math.random();
+  let kind = 'plain';
+  if (!small) kind = roll < 0.35 ? 'animal' : roll < 0.41 ? 'rainbow' : roll < 0.46 ? 'star' : 'plain';
+  let r = BASE * (small ? 0.45 + Math.random() * 0.3 : 0.7 + Math.random() * 0.6);
+  if (kind === 'animal') r = Math.max(r, BASE * 0.95);
+  if (kind === 'rainbow') r = BASE * 1.4;
+  const x = r + Math.random() * (W - 2 * r);
+  bubbles.push(makeBubble(x, H + r + Math.random() * 20, r, kind));
+}
+for (let i = 0; i < 7; i++) { spawn(false); bubbles[i].y = H * (0.3 + Math.random() * 0.75); }
+
+/* ---------- 特效 ---------- */
+function droplets(x, y, r, hue, n) {
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * 6.283 + Math.random() * 0.3, s = (r * 2.2) * (0.7 + Math.random() * 0.6);
+    parts.push({ t: 'dot', x: x + Math.cos(a) * r, y: y + Math.sin(a) * r, vx: Math.cos(a) * s, vy: Math.sin(a) * s, g: H * 0.6, life: 0.5 + Math.random() * 0.3, max: 0.8, s: 2 + Math.random() * 3.5, c: `hsla(${hue},90%,85%,1)` });
+  }
+  parts.push({ t: 'ring', x, y, r, life: 0.25, max: 0.25, c: `hsla(${hue},90%,95%,1)` });
+}
+function emo(e, x, y, n, sz) {
+  for (let i = 0; i < n; i++) {
+    const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.2, s = H * (0.15 + Math.random() * 0.25);
+    parts.push({ t: 'emo', e, x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, g: H * 0.5, life: 1 + Math.random() * 0.6, max: 1, s: BASE * sz * (0.7 + Math.random() * 0.6), rot: (Math.random() - 0.5), vr: (Math.random() - 0.5) * 4 });
+  }
+}
+
+/* ---------- 戳破 ---------- */
+let lastPop = 0, combo = 0;
+function pop(b) {
+  if (b.dead) return;
+  b.dead = true;
+  const now = performance.now();
+  combo = now - lastPop < 600 ? combo + 1 : 0; lastPop = now;
+  const sizeStep = Math.round((BASE * 1.3 - b.r) / (BASE * 0.18)); // 越小越高音
+  const n = Math.max(0, Math.min(12, sizeStep + Math.min(combo, 6)));
+  noise(0.05, 2500 + Math.random() * 1500, 1.2, 0.35);
+  tone(note(n + 2) * 2, 0.07, 'sine', 0.3, 1.8);
+  tone(note(n), 0.35, 'triangle', 0.22, 0, 0.02);
+  vib(10);
+  droplets(b.x, b.y, b.r, b.hue, Math.round(8 + b.r / 8));
+
+  if (b.kind === 'animal') {
+    const [f, sl, ty] = SOUNDS[b.e];
+    tone(f, 0.18, ty, 0.18, sl, 0.06); tone(f * 1.2, 0.18, ty, 0.14, sl, 0.24);
+    freed.push({ e: b.e, x: b.x, y: b.y, vx: (Math.random() - 0.5) * H * 0.3, vy: -H * 0.55, s: b.r * 1.15, rot: 0, vr: (Math.random() - 0.5) * 3, t: 0 });
+    emo('💖', b.x, b.y, 4, 0.35);
+    vib([10, 30, 10]);
+  } else if (b.kind === 'rainbow') {
+    [0, 2, 4, 5, 7, 9].forEach((k, i) => tone(note(5 + k), 0.25, 'sine', 0.18, 0, i * 0.06));
+    for (let i = 0; i < 7; i++) {
+      const a = (i / 7) * 6.283, nb = makeBubble(b.x + Math.cos(a) * b.r * 0.4, b.y + Math.sin(a) * b.r * 0.4, BASE * (0.4 + Math.random() * 0.25), 'plain');
+      nb.hue = (i / 7) * 360; nb.vx = Math.cos(a) * H * 0.25; nb.vy = Math.sin(a) * H * 0.25 - H * 0.05;
+      bubbles.push(nb);
+    }
+    vib([15, 30, 15]);
+  } else if (b.kind === 'star') {
+    for (let i = 0; i < 8; i++) tone(note(8 + i), 0.22, 'sine', 0.16, 0, i * 0.07);
+    showerUntil = now + 3500;
+    emo('✨', b.x, b.y, 10, 0.4);
+    vib([10, 30, 10, 30, 10]);
+  }
+}
+
+/* ---------- 觸控：點一下或劃過都能戳破，支援多指 ---------- */
+const ptrs = new Map();
+function hitAlong(x1, y1, x2, y2) {
+  const dx = x2 - x1, dy = y2 - y1, l = dx * dx + dy * dy;
+  for (const b of bubbles) {
+    if (b.dead || b.y - b.r > H) continue;
+    let t = l ? ((b.x - x1) * dx + (b.y - y1) * dy) / l : 0; t = Math.max(0, Math.min(1, t));
+    if (Math.hypot(b.x - (x1 + t * dx), b.y - (y1 + t * dy)) < b.r * 1.1) pop(b);
+  }
+}
+cv.addEventListener('pointerdown', e => {
+  e.preventDefault(); initAudio();
+  try { cv.setPointerCapture(e.pointerId); } catch (_) {}
+  ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  hitAlong(e.clientX, e.clientY, e.clientX, e.clientY);
+  parts.push({ t: 'ring', x: e.clientX, y: e.clientY, r: 14, life: 0.3, max: 0.3, c: 'rgba(255,255,255,1)' });
+});
+cv.addEventListener('pointermove', e => {
+  e.preventDefault();
+  const p = ptrs.get(e.pointerId); if (!p) return;
+  hitAlong(p.x, p.y, e.clientX, e.clientY);
+  p.x = e.clientX; p.y = e.clientY;
+});
+const up = e => ptrs.delete(e.pointerId);
+cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+
+/* ---------- 畫面 ---------- */
+const clouds = Array.from({ length: 5 }, (_, i) => ({ x: Math.random(), y: 0.08 + i * 0.13, s: 0.6 + Math.random() * 0.7, v: 0.004 + Math.random() * 0.006 }));
+function drawCloud(x, y, s) {
+  ctx.fillStyle = 'rgba(255,255,255,.55)';
+  ctx.beginPath();
+  for (const [dx, dy, r] of [[0, 0, 30], [32, -12, 36], [68, 0, 28], [34, 10, 30]]) { ctx.moveTo(x + dx * s + r * s, y + dy * s); ctx.arc(x + dx * s, y + dy * s, r * s, 0, 6.283); }
+  ctx.fill();
+}
+function drawBubble(b, now) {
+  const age = Math.min(1, (now - b.born) / 250), r = b.r * (0.6 + 0.4 * age);
+  const sx = 1 + Math.sin(b.ph * 1.7) * 0.04, sy = 1 - Math.sin(b.ph * 1.7) * 0.04;
+  ctx.save(); ctx.translate(b.x, b.y); ctx.scale(sx, sy);
+  if (b.e) { ctx.font = `${r * 1.1}px ${EMOJI_FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(b.e, 0, r * 0.06); }
+  if (b.kind === 'star') { ctx.font = `${r * 1.0}px ${EMOJI_FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.globalAlpha = 0.85 + 0.15 * Math.sin(now / 150); ctx.fillText('⭐', 0, r * 0.06); ctx.globalAlpha = 1; }
+  const g = ctx.createRadialGradient(-r * 0.3, -r * 0.35, r * 0.1, 0, 0, r);
+  if (b.kind === 'rainbow') {
+    const h = (now / 8) % 360;
+    g.addColorStop(0, `hsla(${h},90%,90%,.15)`); g.addColorStop(0.7, `hsla(${h + 120},90%,75%,.25)`); g.addColorStop(1, `hsla(${h + 240},90%,70%,.7)`);
+  } else {
+    g.addColorStop(0, `hsla(${b.hue},90%,95%,.08)`); g.addColorStop(0.75, `hsla(${b.hue},85%,80%,.18)`); g.addColorStop(1, `hsla(${b.hue},85%,70%,.6)`);
+  }
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, r, 0, 6.283); ctx.fill();
+  ctx.lineWidth = Math.max(1.5, r * 0.04);
+  ctx.strokeStyle = b.kind === 'rainbow' ? `hsla(${(now / 5) % 360},90%,80%,.9)` : `hsla(${b.hue},90%,92%,.75)`;
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(255,255,255,.85)';
+  ctx.beginPath(); ctx.ellipse(-r * 0.38, -r * 0.42, r * 0.2, r * 0.11, -0.7, 0, 6.283); ctx.fill();
+  ctx.beginPath(); ctx.arc(-r * 0.12, -r * 0.62, r * 0.05, 0, 6.283); ctx.fill();
+  ctx.restore();
+}
+
+let last = performance.now();
+function frame(now) {
+  const d = Math.min(0.05, (now - last) / 1000); last = now;
+  const shower = now < showerUntil;
+
+  // 補泡泡
+  gap -= d;
+  const live = bubbles.filter(b => !b.dead).length;
+  if (shower) { if (gap <= 0) { spawn(true); gap = 0.06; } }
+  else if (live < MAXB && gap <= 0) { spawn(false); gap = 0.35 + Math.random() * 0.6; }
+
+  // 更新
+  for (const b of bubbles) {
+    b.ph += d * b.wob * 2;
+    if (b.vx) { b.x += b.vx * d; b.vx *= Math.pow(0.05, d); if (Math.abs(b.vx) < 1) b.vx = 0; }
+    b.y += b.vy * d;
+    b.x += Math.cos(b.ph) * b.sway * d;
+    b.x = Math.max(b.r * 0.5, Math.min(W - b.r * 0.5, b.x));
+    if (b.y < -b.r * 1.5) b.dead = true;
+  }
+  for (let i = bubbles.length - 1; i >= 0; i--) if (bubbles[i].dead) bubbles.splice(i, 1);
+  for (const f of freed) { f.t += d; f.vy += H * 1.4 * d; f.x += f.vx * d; f.y += f.vy * d; f.rot += f.vr * d; }
+  for (let i = freed.length - 1; i >= 0; i--) if (freed[i].y > H + freed[i].s * 2) freed.splice(i, 1);
+  for (const p of parts) { p.life -= d; if (p.t !== 'ring') { p.vy += p.g * d; p.x += p.vx * d; p.y += p.vy * d; if (p.vr) p.rot += p.vr * d; } }
+  for (let i = parts.length - 1; i >= 0; i--) if (parts[i].life <= 0) parts.splice(i, 1);
+  for (const c of clouds) { c.x += c.v * d; if (c.x > 1.2) c.x = -0.3; }
+
+  // 畫
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, shower ? '#a9d8ff' : '#7ec8f0'); g.addColorStop(1, shower ? '#ffe0f4' : '#d6f0ff');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  for (const c of clouds) drawCloud(c.x * W, c.y * H, c.s * BASE / 60);
+  for (const b of bubbles) drawBubble(b, now);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (const f of freed) {
+    const pop = Math.min(1, f.t * 6), sc = 1 + 0.3 * Math.sin(Math.min(1, f.t * 4) * Math.PI);
+    ctx.save(); ctx.translate(f.x, f.y); ctx.rotate(f.rot); ctx.scale(sc * pop, sc * pop);
+    ctx.font = `${f.s}px ${EMOJI_FONT}`; ctx.fillText(f.e, 0, 0); ctx.restore();
+  }
+  for (const p of parts) {
+    ctx.globalAlpha = Math.max(0, Math.min(1, p.life / p.max));
+    if (p.t === 'dot') { ctx.fillStyle = p.c; ctx.beginPath(); ctx.arc(p.x, p.y, p.s, 0, 6.283); ctx.fill(); }
+    else if (p.t === 'ring') { const k = 1 - p.life / p.max; ctx.strokeStyle = p.c; ctx.lineWidth = 3 * (1 - k) + 0.5; ctx.beginPath(); ctx.arc(p.x, p.y, p.r * (1 + k * 0.5), 0, 6.283); ctx.stroke(); }
+    else { ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot); ctx.font = `${p.s}px ${EMOJI_FONT}`; ctx.fillText(p.e, 0, 0); ctx.restore(); }
+  }
+  ctx.globalAlpha = 1;
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

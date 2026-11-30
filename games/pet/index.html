@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#ffe9c7">
+<link rel="manifest" href="../../manifest.webmanifest">
+<link rel="apple-touch-icon" href="../../icons/icon-180.png">
+<title>小寵物</title>
+<style>
+:root{--sky:#ffe9c7;--floor:#c9e8a8;--ink:#4a3b2a;--btn:#fff}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;
+  font-family:-apple-system,BlinkMacSystemFont,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;color:var(--ink);background:var(--sky)}
+body{display:flex;flex-direction:column;height:100vh;height:100dvh;transition:background 1s}
+body.night{background:#26305a}
+.emoji{font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif;line-height:1}
+/* 上方：狀態條 */
+#top{display:flex;align-items:center;gap:12px;padding:max(12px,env(safe-area-inset-top)) 16px 8px}
+.round{flex:none;width:56px;height:56px;border-radius:50%;border:0;background:rgba(255,255,255,.6);font-size:30px;display:flex;align-items:center;justify-content:center;text-decoration:none;-webkit-tap-highlight-color:transparent;cursor:pointer}
+#bars{flex:1;display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.bar{display:flex;align-items:center;gap:6px}
+.bar .emoji{font-size:26px}
+.track{flex:1;height:16px;border-radius:9px;background:rgba(0,0,0,.12);overflow:hidden}
+.fill{height:100%;border-radius:9px;transition:width .4s,background .4s}
+/* 中間：舞台 */
+#stage{position:relative;flex:1;overflow:hidden}
+#floor{position:absolute;left:0;right:0;bottom:0;height:28%;background:var(--floor);border-radius:50% 50% 0 0/30px 30px 0 0;transition:background 1s}
+body.night #floor{background:#3b4a6e}
+#moon{position:absolute;top:8%;right:10%;font-size:min(14vmin,90px);opacity:0;transition:opacity 1s}
+body.night #moon{opacity:1}
+#pet{position:absolute;left:50%;bottom:16%;font-size:min(42vmin,340px);transform-origin:50% 100%;cursor:pointer;will-change:transform}
+#thought{position:absolute;left:50%;bottom:calc(16% + min(42vmin,340px));margin-left:min(10vmin,80px);background:#fff;border-radius:40px;padding:10px 16px;font-size:min(8vmin,56px);box-shadow:0 4px 0 rgba(0,0,0,.1);opacity:0;transform:scale(.5);transition:opacity .3s,transform .3s}
+#thought.show{opacity:1;transform:scale(1)}
+#ball{position:absolute;font-size:min(12vmin,90px);left:0;top:0;display:none;pointer-events:none}
+.fx{position:absolute;pointer-events:none;will-change:transform,opacity}
+/* 下方：按鈕 */
+#actions{display:flex;justify-content:center;gap:clamp(12px,3vw,32px);padding:10px 16px max(16px,env(safe-area-inset-bottom))}
+.act{width:clamp(76px,14vw,120px);height:clamp(76px,14vw,120px);border-radius:28px;border:0;background:var(--btn);font-size:clamp(40px,7vw,64px);box-shadow:0 6px 0 rgba(0,0,0,.15);-webkit-tap-highlight-color:transparent;cursor:pointer;transition:transform .1s}
+.act:active{transform:translateY(4px);box-shadow:0 2px 0 rgba(0,0,0,.15)}
+.act.on{background:#ffd34d}
+/* 選動物 */
+#picker{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:10}
+#picker.show{display:flex}
+#picker .box{background:#fff;border-radius:32px;padding:24px;display:grid;grid-template-columns:repeat(4,1fr);gap:14px;max-width:92vw}
+#picker button{width:clamp(70px,17vw,120px);height:clamp(70px,17vw,120px);border:0;border-radius:24px;background:#fff3dc;font-size:clamp(44px,10vw,76px);cursor:pointer;-webkit-tap-highlight-color:transparent}
+@media (max-width:600px){#bars{grid-template-columns:repeat(2,1fr)}}
+</style>
+</head>
+<body>
+<div id="top">
+  <a class="round emoji" href="../../" aria-label="回到遊戲選單">🏠</a>
+  <div id="bars"></div>
+  <button class="round emoji" id="switch" aria-label="換一隻動物">🔄</button>
+</div>
+<div id="stage">
+  <div id="moon" class="emoji">🌙</div>
+  <div id="floor"></div>
+  <div id="pet" class="emoji">🐶</div>
+  <div id="thought" class="emoji"></div>
+  <div id="ball" class="emoji">⚽</div>
+</div>
+<div id="actions">
+  <button class="act emoji" id="feed" aria-label="餵食">🍎</button>
+  <button class="act emoji" id="bath" aria-label="洗澡">🛁</button>
+  <button class="act emoji" id="play" aria-label="玩球">⚽</button>
+  <button class="act emoji" id="sleep" aria-label="睡覺">💤</button>
+</div>
+<div id="picker"><div class="box"></div></div>
+<script>
+(() => {
+const $ = id => document.getElementById(id);
+const stage = $('stage'), petEl = $('pet'), thought = $('thought'), ballEl = $('ball');
+['contextmenu', 'gesturestart', 'selectstart', 'dragstart'].forEach(e => addEventListener(e, v => v.preventDefault()));
+document.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+
+/* ---------- 聲音（即時合成） ---------- */
+let AC, M, NB;
+function initAudio() {
+  if (!AC) {
+    const C = window.AudioContext || window.webkitAudioContext; if (!C) return;
+    AC = new C(); M = AC.createGain(); M.gain.value = 1.3;
+    const k = AC.createDynamicsCompressor(); k.threshold.value = -14; k.ratio.value = 6; M.connect(k); k.connect(AC.destination);
+  }
+  if (AC.state === 'suspended') AC.resume();
+}
+function tone(f, d, ty = 'sine', v = .15, sl = 0, dl = 0) {
+  if (!AC) return;
+  const t = AC.currentTime + dl, o = AC.createOscillator(), g = AC.createGain();
+  o.type = ty; o.frequency.setValueAtTime(f, t); if (sl) o.frequency.exponentialRampToValueAtTime(Math.max(20, f * sl), t + d);
+  g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(v, t + .01); g.gain.exponentialRampToValueAtTime(.0001, t + d);
+  o.connect(g); g.connect(M); o.start(t); o.stop(t + d + .05);
+}
+function noise(d, f, q, v, dl = 0) {
+  if (!AC) return;
+  if (!NB) { NB = AC.createBuffer(1, AC.sampleRate, AC.sampleRate); const a = NB.getChannelData(0); for (let i = 0; i < a.length; i++) a[i] = Math.random() * 2 - 1; }
+  const t = AC.currentTime + dl, s = AC.createBufferSource(); s.buffer = NB;
+  const fl = AC.createBiquadFilter(); fl.type = 'bandpass'; fl.frequency.value = f; fl.Q.value = q;
+  const g = AC.createGain(); g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.0001, t + d);
+  s.connect(fl); fl.connect(g); g.connect(M); s.start(t); s.stop(t + d + .05);
+}
+const vib = p => { try { navigator.vibrate && navigator.vibrate(p); } catch (e) {} };
+
+/* ---------- 動物 ---------- */
+const PETS = { // 叫聲：[頻率, 滑音, 波形]
+  '🐶': [520, .6, 'square'], '🐱': [700, 1.4, 'sine'], '🐰': [1200, 1.3, 'sine'], '🐻': [200, .7, 'sawtooth'],
+  '🐼': [300, .8, 'triangle'], '🐥': [1500, 1.4, 'sine'], '🐷': [400, .6, 'square'], '🦄': [800, 1.8, 'sine'],
+};
+const FOODS = { '🐶': ['🍖', '🦴', '🥕'], '🐱': ['🐟', '🥛', '🍤'], '🐰': ['🥕', '🥬', '🍓'], '🐻': ['🍯', '🐟', '🫐'],
+  '🐼': ['🎋', '🍎', '🍙'], '🐥': ['🌽', '🍞', '🫘'], '🐷': ['🍎', '🍉', '🥔'], '🦄': ['🍰', '🍬', '🍓'] };
+function voice(times = 2) { const [f, sl, ty] = PETS[S.pet]; for (let i = 0; i < times; i++) tone(f * (1 + i * .15), .18, ty, .16, sl, i * .2); }
+
+/* ---------- 狀態（存在這台平板上） ---------- */
+const NEEDS = [
+  { k: 'food', e: '🍎', rate: 1.2 },   // 每分鐘下降多少
+  { k: 'clean', e: '🫧', rate: .8 },
+  { k: 'fun', e: '⚽', rate: 1.5 },
+  { k: 'energy', e: '💤', rate: 1.0 },
+];
+const KEY = 'pet-v1';
+let S = { pet: '🐶', food: 80, clean: 80, fun: 80, energy: 80, sleeping: false, t: Date.now() };
+try { const saved = JSON.parse(localStorage.getItem(KEY)); if (saved && PETS[saved.pet]) S = { ...S, ...saved }; } catch (e) {}
+let firstTime = true;
+try { firstTime = !localStorage.getItem(KEY); } catch (e) {}
+// 離開期間的變化：最多算 6 小時，而且不會掉到 0 以下太多（只會變得想要東西，不會生病）
+{
+  const mins = Math.min(360, Math.max(0, (Date.now() - S.t) / 60000));
+  for (const n of NEEDS) {
+    if (S.sleeping && n.k === 'energy') S.energy = 100;
+    else S[n.k] = Math.max(15, S[n.k] - n.rate * mins * .5);
+  }
+  S.sleeping = false;
+}
+const clamp = v => Math.max(0, Math.min(100, v));
+function save() { S.t = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+setInterval(save, 5000); addEventListener('pagehide', save);
+document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
+
+const bars = $('bars'), fills = {};
+for (const n of NEEDS) {
+  const d = document.createElement('div'); d.className = 'bar';
+  d.innerHTML = `<span class="emoji">${n.e}</span><div class="track"><div class="fill"></div></div>`;
+  bars.appendChild(d); fills[n.k] = d.querySelector('.fill');
+}
+function renderBars() {
+  for (const n of NEEDS) {
+    const v = S[n.k]; fills[n.k].style.width = v + '%';
+    fills[n.k].style.background = v > 60 ? '#5cc46b' : v > 30 ? '#ffb83d' : '#ff6b6b';
+  }
+}
+
+/* ---------- 特效 ---------- */
+function fx(e, x, y, { vx = 0, vy = -120, g = 0, life = 1, size = 40, spin = 0 } = {}) {
+  const el = document.createElement('div'); el.className = 'fx emoji'; el.textContent = e; el.style.fontSize = size + 'px';
+  stage.appendChild(el);
+  const t0 = performance.now();
+  (function step(now) {
+    const t = (now - t0) / 1000; if (t > life) { el.remove(); return; }
+    const px = x + vx * t, py = y + vy * t + g * t * t / 2;
+    el.style.transform = `translate(${px - size / 2}px,${py - size / 2}px) rotate(${spin * t}rad)`;
+    el.style.opacity = Math.min(1, (life - t) / (life * .4));
+    requestAnimationFrame(step);
+  })(t0);
+}
+function petBox() { const r = petEl.getBoundingClientRect(), s = stage.getBoundingClientRect(); return { x: r.left - s.left + r.width / 2, y: r.top - s.top + r.height / 2, w: r.width, h: r.height }; }
+function burst(e, n, size = 40) { const p = petBox(); for (let i = 0; i < n; i++) { const a = -Math.PI / 2 + (Math.random() - .5) * 2.2, sp = 150 + Math.random() * 200; fx(e, p.x + (Math.random() - .5) * p.w * .4, p.y - p.h * .2, { vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, g: 300, life: 1.1, size: size * (.7 + Math.random() * .6), spin: (Math.random() - .5) * 4 }); } }
+
+/* ---------- 動作動畫：每格算一次寵物的位置與形變 ---------- */
+let anim = null; // {type, t0, dur}
+function play(type, dur) { anim = { type, t0: performance.now(), dur }; }
+let petX = 0; // 相對中心的水平位移（玩球時會跑）
+function animate(now) {
+  let sx = 1, sy = 1, dy = 0, rot = 0;
+  const t = now / 1000;
+  if (S.sleeping) { const b = Math.sin(t * 1.5) * .03; sx = 1 + b; sy = 1 - b; rot = -.08; }
+  else { const b = Math.sin(t * 3) * .02; sx = 1 - b; sy = 1 + b; } // 呼吸
+  if (anim) {
+    const k = (now - anim.t0) / anim.dur;
+    if (k >= 1) anim = null;
+    else if (anim.type === 'jump') { dy = -Math.sin(k * Math.PI) * 120; sy *= 1 + Math.sin(k * Math.PI) * .08; }
+    else if (anim.type === 'chomp') { const c = Math.abs(Math.sin(k * Math.PI * 4)); sx *= 1 + c * .1; sy *= 1 - c * .1; }
+    else if (anim.type === 'shake') { rot = Math.sin(k * Math.PI * 6) * .15 * (1 - k); }
+    else if (anim.type === 'wiggle') { rot = Math.sin(k * Math.PI * 8) * .1; sx *= 1 + Math.sin(k * Math.PI * 8) * .05; }
+  }
+  const flip = petDir < 0 ? -1 : 1;
+  petEl.style.transform = `translateX(calc(-50% + ${petX}px)) translateY(${dy}px) rotate(${rot}rad) scale(${sx * flip},${sy})`;
+}
+let petDir = 1;
+
+/* ---------- 想要什麼（頭上的對話框） ---------- */
+function updateThought() {
+  if (S.sleeping) { thought.classList.remove('show'); return; }
+  const low = NEEDS.filter(n => S[n.k] < 35).sort((a, b) => S[a.k] - S[b.k])[0];
+  if (low) { thought.textContent = low.e; thought.classList.add('show'); }
+  else thought.classList.remove('show');
+}
+
+/* ---------- 摸摸頭 ---------- */
+let rubbing = false, lastRub = 0, rubAcc = 0;
+petEl.addEventListener('pointerdown', e => {
+  initAudio(); e.preventDefault();
+  if (mode === 'bath') { rubbing = true; return; }
+  if (S.sleeping) { tone(300, .4, 'sine', .1, .8); fx('💤', e.clientX - stage.getBoundingClientRect().left, e.clientY - stage.getBoundingClientRect().top, { vy: -80, life: 1.2, size: 40 }); return; }
+  S.fun = clamp(S.fun + 4);
+  voice(2); play('jump', 450); burst('💖', 5, 36); vib(10);
+});
+stage.addEventListener('pointermove', e => {
+  if (mode !== 'bath' || !rubbing) return;
+  const s = stage.getBoundingClientRect(), x = e.clientX - s.left, y = e.clientY - s.top;
+  const now = performance.now(); rubAcc++;
+  if (now - lastRub > 70) {
+    lastRub = now;
+    fx('🫧', x + (Math.random() - .5) * 40, y, { vx: (Math.random() - .5) * 60, vy: -60 - Math.random() * 60, life: 1.4, size: 30 + Math.random() * 30 });
+    noise(.08, 1500 + Math.random() * 1500, 3, .08);
+    S.clean = clamp(S.clean + 0.8);
+    if (Math.random() < .3) play('wiggle', 400);
+    if (S.clean >= 100) finishBath();
+  }
+});
+addEventListener('pointerup', () => rubbing = false);
+addEventListener('pointercancel', () => rubbing = false);
+
+/* ---------- 按鈕 ---------- */
+let mode = null, busy = false;
+function setMode(m) {
+  mode = m;
+  $('bath').classList.toggle('on', m === 'bath');
+}
+$('feed').onclick = () => {
+  initAudio(); if (S.sleeping || busy) return; setMode(null);
+  if (S.food >= 98) { play('shake', 600); tone(500, .15, 'sine', .15, .7); tone(400, .2, 'sine', .15, .7, .15); fx('🙅', petBox().x, petBox().y - petBox().h * .5, { vy: -60, life: 1, size: 50 }); return; }
+  busy = true;
+  const list = FOODS[S.pet], food = list[(Math.random() * list.length) | 0];
+  const b = $('feed').getBoundingClientRect(), s = stage.getBoundingClientRect(), p = petBox();
+  const x0 = b.left - s.left + b.width / 2, y0 = b.top - s.top, x1 = p.x, y1 = p.y;
+  const T = .55, vx = (x1 - x0) / T, g = 1400, vy = (y1 - y0 - g * T * T / 2) / T;
+  fx(food, x0, y0, { vx, vy, g, life: T, size: 70, spin: 4 });
+  tone(600, .2, 'sine', .1, 1.5);
+  setTimeout(() => {
+    play('chomp', 700);
+    for (let i = 0; i < 4; i++) { noise(.06, 900 + Math.random() * 600, 1.5, .3, i * .16); tone(200, .05, 'sine', .2, .6, i * .16); }
+    setTimeout(() => { voice(2); burst('✨', 4, 30); }, 650);
+    S.food = clamp(S.food + 25); busy = false; vib([10, 40, 10]);
+  }, T * 1000);
+};
+$('bath').onclick = () => {
+  initAudio(); if (S.sleeping) return;
+  if (mode === 'bath') { setMode(null); return; }
+  setMode('bath');
+  noise(.6, 3000, .5, .15); tone(400, .3, 'sine', .1, 1.5);
+  fx('🧼', petBox().x, petBox().y - petBox().h * .6, { vy: -40, life: 1.2, size: 60 });
+};
+function finishBath() {
+  setMode(null); rubbing = false;
+  for (let i = 0; i < 6; i++) tone(900 + i * 150, .15, 'sine', .12, 1.2, i * .07);
+  burst('✨', 8, 36); voice(2); play('jump', 500);
+}
+$('play').onclick = () => {
+  initAudio(); if (S.sleeping || busy) return; setMode(null);
+  if (S.energy < 12) { play('shake', 600); voice(1); thought.textContent = '💤'; thought.classList.add('show'); return; }
+  busy = true;
+  const s = stage.getBoundingClientRect(), p = petBox();
+  const side = Math.random() < .5 ? -1 : 1;
+  const targetX = side * Math.min(s.width * .3, 260);
+  const x0 = s.width / 2 - side * s.width * .45, groundY = p.y + p.h * .35;
+  ballEl.style.display = 'block';
+  tone(700, .15, 'sine', .15, 1.5);
+  const t0 = performance.now(), T = 1.4, startX = petX;
+  petDir = side;
+  (function step(now) {
+    const k = Math.min(1, (now - t0) / 1000 / T);
+    // 球：從畫面一側拋過來，彈兩下
+    const bx = x0 + (s.width / 2 + targetX - x0) * k;
+    const bounce = Math.abs(Math.sin(k * Math.PI * 2.5)) * (1 - k * .6) * s.height * .35;
+    ballEl.style.transform = `translate(${bx - 45}px,${groundY - bounce - 90}px) rotate(${k * 12}rad)`;
+    // 寵物：跑過去
+    petX = startX + (targetX - startX) * Math.min(1, k * 1.2);
+    if (k > .82 && !anim) { play('jump', 500); }
+    if (k < 1) requestAnimationFrame(step);
+    else {
+      tone(500, .1, 'square', .1, 1.5); voice(2); burst('⭐', 6, 34); vib([10, 30, 10]);
+      ballEl.style.display = 'none';
+      S.fun = clamp(S.fun + 20); S.energy = clamp(S.energy - 6); S.food = clamp(S.food - 3);
+      // 慢慢走回中間
+      const back0 = performance.now(), from = petX;
+      petDir = -side;
+      (function home(n) { const q = Math.min(1, (n - back0) / 900); petX = from * (1 - q); if (q < 1) requestAnimationFrame(home); else { petDir = 1; busy = false; } })(back0);
+    }
+  })(t0);
+};
+$('sleep').onclick = () => {
+  initAudio(); if (busy) return; setMode(null);
+  S.sleeping = !S.sleeping;
+  document.body.classList.toggle('night', S.sleeping);
+  $('sleep').classList.toggle('on', S.sleeping);
+  if (S.sleeping) { [784, 659, 523, 392].forEach((f, i) => tone(f, .5, 'sine', .12, 0, i * .25)); }
+  else { [392, 523, 659, 784].forEach((f, i) => tone(f, .2, 'triangle', .14, 0, i * .1)); voice(2); play('jump', 500); }
+};
+
+/* ---------- 換動物 ---------- */
+const picker = $('picker'), box = picker.querySelector('.box');
+for (const e of Object.keys(PETS)) {
+  const b = document.createElement('button'); b.className = 'emoji'; b.textContent = e;
+  b.onclick = () => { initAudio(); S.pet = e; petEl.textContent = e; picker.classList.remove('show'); voice(2); play('jump', 500); burst('💖', 6, 36); save(); };
+  box.appendChild(b);
+}
+$('switch').onclick = () => picker.classList.add('show');
+picker.addEventListener('pointerdown', e => { if (e.target === picker) picker.classList.remove('show'); });
+
+/* ---------- 主迴圈 ---------- */
+petEl.textContent = S.pet;
+if (firstTime) picker.classList.add('show');
+let last = performance.now(), zTimer = 0;
+function frame(now) {
+  const d = Math.min(.1, (now - last) / 1000); last = now;
+  for (const n of NEEDS) {
+    if (S.sleeping && n.k === 'energy') continue;
+    S[n.k] = clamp(S[n.k] - n.rate * d / 60);
+  }
+  if (S.sleeping) {
+    S.energy = clamp(S.energy + 6 * d);
+    zTimer -= d;
+    if (zTimer <= 0) { zTimer = 1.2; const p = petBox(); fx('💤', p.x + p.w * .25, p.y - p.h * .3, { vx: 30, vy: -70, life: 2, size: 44 }); }
+    if (S.energy >= 100) $('sleep').onclick();
+  }
+  renderBars(); updateThought(); animate(now);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
