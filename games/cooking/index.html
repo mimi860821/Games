@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#fff2e0">
+<link rel="manifest" href="../../manifest.webmanifest">
+<link rel="apple-touch-icon" href="../../icons/icon-180.png">
+<link rel="stylesheet" href="../../common/kid.css">
+<title>煮飯家家酒</title>
+<style>
+:root{--bg:#fff2e0;--accent:#ff8c1a}
+#wall{position:absolute;inset:0 0 34% 0;background:#fff2e0;background-image:linear-gradient(90deg,rgba(255,180,120,.18) 50%,transparent 50%),linear-gradient(rgba(255,180,120,.18) 50%,transparent 50%);background-size:60px 60px}
+#counter{position:absolute;left:0;right:0;bottom:0;height:34%;background:#c98a52;box-shadow:inset 0 12px 0 #e0a46a}
+#guest{position:absolute;left:6%;bottom:30%;font-size:min(24vmin,190px);transition:transform .4s cubic-bezier(.3,1.4,.5,1),left .8s}
+#guest.away{left:-30%}
+#wish{position:absolute;left:4%;bottom:calc(30% + min(25vmin,200px));background:#fff;border-radius:30px;padding:8px 16px;font-size:min(8vmin,56px);box-shadow:0 4px 0 rgba(0,0,0,.1);display:flex;gap:6px;transition:opacity .3s}
+#wish::after{content:"";position:absolute;left:30%;bottom:-12px;border:10px solid transparent;border-top-color:#fff}
+#stove{position:absolute;left:50%;bottom:30%;transform:translateX(-50%);width:min(44vmin,340px);height:min(8vmin,60px);background:#555;border-radius:12px}
+#fire{position:absolute;left:50%;bottom:calc(30% + min(5vmin,40px));transform:translateX(-50%);font-size:min(9vmin,70px);opacity:0;transition:opacity .3s;letter-spacing:-.2em}
+#fire.on{opacity:1;animation:flick .3s infinite alternate}
+@keyframes flick{to{transform:translateX(-50%) scaleY(1.15)}}
+#pot{position:absolute;left:50%;bottom:calc(30% + min(8vmin,60px));transform:translateX(-50%);width:min(40vmin,310px);height:min(26vmin,200px);touch-action:none}
+#pot .body{position:absolute;inset:18% 0 0 0;background:linear-gradient(#9aa7b3,#6f7c88);border-radius:10px 10px 46% 46%/10px 10px 40% 40%;box-shadow:inset -14px 0 0 rgba(0,0,0,.1)}
+#pot .rim{position:absolute;left:-4%;right:-4%;top:10%;height:18%;border-radius:50%;background:#b8c3cc;overflow:hidden}
+#pot .soup{position:absolute;left:6%;right:6%;top:22%;height:60%;border-radius:50%;background:var(--soup,#7fd0ff);transition:background .6s}
+#pot .h{position:absolute;top:30%;width:12%;height:14%;border:6px solid #6f7c88;border-radius:12px}
+#pot .h.l{left:-10%}#pot .h.r{right:-10%}
+#inpot{position:absolute;left:10%;right:10%;top:-6%;height:50%;pointer-events:none}
+#inpot span{position:absolute;font-size:min(7vmin,52px);transition:transform .3s}
+#spoon{position:absolute;font-size:min(12vmin,90px);pointer-events:none;display:none;z-index:6}
+#steam{position:absolute;left:50%;bottom:calc(30% + min(34vmin,260px));transform:translateX(-50%);pointer-events:none}
+#shelf{position:absolute;left:0;right:0;bottom:max(10px,env(safe-area-inset-bottom));height:28%;display:flex;flex-wrap:nowrap;align-items:center;justify-content:center;gap:clamp(4px,1vw,12px);padding:0 12px;z-index:5}
+.ing{flex:none;width:clamp(54px,min(8.4vw,12vh),100px);height:clamp(54px,min(8.4vw,12vh),100px);border-radius:22px;border:0;background:#fff7ec;box-shadow:0 5px 0 rgba(0,0,0,.18);font-size:clamp(30px,min(5.2vw,7vh),58px);cursor:pointer;-webkit-tap-highlight-color:transparent}
+.ing:active{transform:translateY(4px)}
+#bowl{position:absolute;right:8%;bottom:30%;font-size:min(18vmin,140px);display:none;cursor:pointer;z-index:7;animation:hop 1s ease-in-out infinite;touch-action:none}
+@keyframes hop{50%{transform:translateY(-12px)}}
+#hint{position:absolute;left:50%;top:4%;transform:translateX(-50%);background:#fff;border-radius:24px;padding:8px 18px;font-size:clamp(18px,3vmin,26px);font-weight:800;box-shadow:0 4px 0 rgba(0,0,0,.08);white-space:nowrap}
+</style>
+</head>
+<body>
+<div class="top">
+  <a class="round emoji" href="../../" aria-label="回到遊戲選單">🏠</a>
+  <div class="mid"></div>
+  <button class="round emoji" id="reset" aria-label="倒掉重煮">🔄</button>
+</div>
+<div class="stage" id="stage">
+  <div id="wall"></div><div id="counter"></div>
+  <div id="hint"></div>
+  <div id="guest" class="emoji away">🐻</div>
+  <div id="wish" class="emoji"></div>
+  <div id="stove"></div><div id="fire" class="emoji">🔥🔥🔥</div>
+  <div id="pot"><div class="h l"></div><div class="h r"></div><div class="body"></div><div class="rim"><div class="soup"></div></div><div id="inpot"></div></div>
+  <div id="steam"></div>
+  <div id="spoon" class="emoji">🥄</div>
+  <div id="bowl" class="emoji">🍲</div>
+  <div id="shelf"></div>
+</div>
+<script src="../../common/kid.js"></script>
+<script>
+(() => {
+const $ = id => document.getElementById(id);
+const K = Kid, stage = $('stage'), pot = $('pot');
+const INGS = [['🥕', '紅蘿蔔', '#ff9a3c'], ['🌽', '玉米', '#ffd84d'], ['🍅', '番茄', '#ff5a4d'], ['🥦', '花椰菜', '#6cc45a'], ['🥔', '馬鈴薯', '#e8c27a'],
+  ['🍄', '香菇', '#c99a74'], ['🥚', '蛋', '#ffe9a0'], ['🐟', '魚', '#b8d8f0'], ['🍗', '雞腿', '#d9934f'], ['🧅', '洋蔥', '#f0dcef']];
+const GUESTS = ['🐻', '🐰', '🐶', '🐱', '🐼', '🐸', '🐷', '🐵', '🦊', '🐨'];
+let inPot = [], phase = 'add', stir = 0, guest = null, wish = [];
+const setHint = t => $('hint').textContent = t;
+
+const shelf = $('shelf');
+for (const [e, n, c] of INGS) {
+  const b = document.createElement('button'); b.className = 'ing emoji'; b.textContent = e; b.setAttribute('aria-label', n);
+  b.onclick = () => addIng(b, e, n, c); shelf.appendChild(b);
+}
+function addIng(btn, e, n, c) {
+  if (phase !== 'add' && phase !== 'stir') return;
+  if (inPot.length >= 6) { K.tone(300, .15, 'sine', .12); K.say('鍋子滿了，攪一攪吧'); return; }
+  const sr = stage.getBoundingClientRect(), br = btn.getBoundingClientRect(), pr = pot.getBoundingClientRect();
+  const x0 = br.left + br.width / 2, y0 = br.top, x1 = pr.left + pr.width / 2 + K.rand(-40, 40), y1 = pr.top + pr.height * .2;
+  const T = .5, g = 1800, vx = (x1 - x0) / T, vy = (y1 - y0 - g * T * T / 2) / T;
+  K.fx(e, x0, y0, { vx, vy, g, life: T, size: 60, spin: 6 }); K.tone(600, .15, 'sine', .1, 1.4);
+  setTimeout(() => {
+    inPot.push({ e, n, c }); K.noise(.15, 500, 1, .4); K.tone(180, .15, 'sine', .3, .5); K.vib(10);
+    for (let i = 0; i < 5; i++) K.fx('💧', x1, y1, { vx: K.rand(-150, 150), vy: K.rand(-300, -150), g: 900, life: .6, size: 20 });
+    const sp = document.createElement('span'); sp.className = 'emoji'; sp.textContent = e; sp.style.left = K.rand(5, 75) + '%'; sp.style.top = K.rand(10, 50) + '%'; $('inpot').appendChild(sp);
+    // 湯的顏色跟著食材變
+    const mix = inPot.map(x => x.c); $('pot').style.setProperty('--soup', mix.length ? mix[mix.length - 1] : '#7fd0ff');
+    K.say(n);
+    if (phase === 'add') { phase = 'stir'; setHint('🥄 用手指在鍋子裡轉圈圈攪一攪'); }
+  }, T * 1000);
+}
+
+/* ---------- 攪拌：在鍋子上轉圈圈 ---------- */
+let sPtr = null, lastA = null, bubT = 0;
+pot.addEventListener('pointerdown', e => { if (phase !== 'stir') { if (phase === 'add') K.say('先放食材進去喔'); return; } sPtr = e.pointerId; try { pot.setPointerCapture(e.pointerId); } catch (_) {} lastA = null; $('fire').classList.add('on'); moveSpoon(e); });
+pot.addEventListener('pointermove', e => { if (e.pointerId === sPtr) moveSpoon(e); });
+const endStir = e => { if (e.pointerId === sPtr) { sPtr = null; $('spoon').style.display = 'none'; } };
+pot.addEventListener('pointerup', endStir); pot.addEventListener('pointercancel', endStir);
+function moveSpoon(e) {
+  const sr = stage.getBoundingClientRect(), pr = pot.getBoundingClientRect(), sp = $('spoon');
+  sp.style.display = 'block'; sp.style.left = (e.clientX - sr.left - 30) + 'px'; sp.style.top = (e.clientY - sr.top - 70) + 'px';
+  const a = Math.atan2(e.clientY - (pr.top + pr.height * .4), e.clientX - (pr.left + pr.width / 2));
+  if (lastA !== null) { let d = a - lastA; if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI; stir += Math.abs(d); }
+  lastA = a;
+  document.querySelectorAll('#inpot span').forEach((s, i) => s.style.transform = `rotate(${stir * 40 + i * 50}deg) translate(${Math.sin(stir + i) * 10}px)`);
+  const now = performance.now(); if (now - bubT > 120) { bubT = now; K.noise(.1, 700 + Math.random() * 400, 3, .15); K.tone(K.rand(300, 500), .05, 'sine', .1, 1.5); steam(); }
+  if (stir > Math.PI * 2 * 2.5) done();
+}
+function steam() { const r = $('steam').getBoundingClientRect(); K.fx(K.pick(['💨', '♨️', '🫧']), r.left + K.rand(-80, 80), r.top, { vy: -80, g: 0, life: 1.2, size: 30 + stir * 2 }); }
+function done() {
+  phase = 'serve'; sPtr = null; $('spoon').style.display = 'none'; $('fire').classList.remove('on');
+  const name = inPot.slice(0, 2).map(x => x.n).join('') + '湯';
+  K.bingo(); K.burst(innerWidth / 2, innerHeight * .5, ['✨', '⭐'], 8); setTimeout(() => K.say(`${name}煮好了！端給${'客人'}吃吧`), 400);
+  setHint('🍲 點湯，端給客人'); $('bowl').style.display = 'block';
+}
+$('bowl').onclick = () => {
+  if (phase !== 'serve') return; phase = 'eat'; $('bowl').style.display = 'none';
+  const g = $('guest').getBoundingClientRect();
+  K.fx('🍲', g.left + g.width / 2, g.top + g.height * .5, { vy: 0, g: 0, life: 1.4, size: 80, spin: 0 });
+  let n = 0; const chew = setInterval(() => { $('guest').style.transform = `scale(${n % 2 ? 1.08 : .94},${n % 2 ? .94 : 1.06})`; K.noise(.06, 900, 1.5, .3); if (++n > 6) { clearInterval(chew); $('guest').style.transform = ''; ate(); } }, 180);
+};
+function ate() {
+  const loved = wish.some(w => inPot.some(x => x.e === w));
+  K.cheer(); K.burst($('guest').getBoundingClientRect().left + 80, $('guest').getBoundingClientRect().top + 40, loved ? ['💖', '😋', '⭐'] : ['😋', '✨'], loved ? 10 : 6);
+  K.say(loved ? '好好吃！有我最喜歡的！謝謝你！' : '嗯～好好吃！謝謝你！');
+  if (loved) K.party();
+  setTimeout(nextGuest, 2800);
+}
+function clearPot() { inPot = []; stir = 0; $('inpot').innerHTML = ''; $('pot').style.setProperty('--soup', '#7fd0ff'); $('bowl').style.display = 'none'; $('fire').classList.remove('on'); }
+function nextGuest() {
+  clearPot(); phase = 'add';
+  $('guest').classList.add('away'); $('wish').style.opacity = 0;
+  setTimeout(() => {
+    let g; do { g = K.pick(GUESTS); } while (g === guest); guest = g;
+    wish = K.shuffle(INGS).slice(0, 2).map(x => x[0]);
+    $('guest').textContent = g; $('guest').classList.remove('away'); K.tone(700, .1, 'sine', .15); K.tone(900, .15, 'sine', .15, 0, .12);
+    setTimeout(() => { $('wish').textContent = wish.join(''); $('wish').style.opacity = 1; K.say('肚子好餓，幫我煮湯好嗎？'); setHint('點食材放進鍋子裡'); }, 700);
+  }, 500);
+}
+$('reset').onclick = () => { if (phase === 'eat') return; clearPot(); phase = 'add'; K.noise(.4, 400, .7, .3); setHint('點食材放進鍋子裡'); };
+nextGuest();
+})();
+</script>
+</body>
+</html>

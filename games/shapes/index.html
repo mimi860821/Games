@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#eaf6ff">
+<link rel="manifest" href="../../manifest.webmanifest">
+<link rel="apple-touch-icon" href="../../icons/icon-180.png">
+<link rel="stylesheet" href="../../common/kid.css">
+<title>形狀配對</title>
+<style>
+:root{--bg:#eaf6ff;--accent:#3f8ee8}
+#board{position:absolute;left:4%;right:4%;top:2%;height:46%;border-radius:32px;background:#e0a96d;background-image:repeating-linear-gradient(8deg,rgba(0,0,0,.04) 0 6px,transparent 6px 22px);box-shadow:inset 0 -10px 0 rgba(0,0,0,.12),0 8px 0 rgba(0,0,0,.12);display:flex;align-items:center;justify-content:space-evenly;padding:0 2%}
+.hole{width:var(--hs);height:var(--hs);position:relative}
+.hole svg{width:100%;height:100%;filter:drop-shadow(0 -4px 0 rgba(0,0,0,.25))}
+.hole.glow svg{filter:drop-shadow(0 0 10px #fff) drop-shadow(0 0 4px #fff)}
+.piece{position:absolute;width:var(--ps);height:var(--ps);touch-action:none;cursor:grab;z-index:5;transition:transform .15s}
+.piece svg{width:100%;height:100%;filter:drop-shadow(0 6px 0 rgba(0,0,0,.18))}
+.piece.drag{transform:scale(1.15);z-index:10;transition:none}
+.piece.done{transition:left .25s,top .25s,width .25s,height .25s;pointer-events:none;z-index:3}
+.piece.done svg{filter:none}
+#levels{display:flex;gap:8px}
+.lv{width:52px;height:52px;border-radius:16px;border:3px solid transparent;background:#fff;font-size:22px;font-weight:900;color:#3b3355;box-shadow:0 3px 0 rgba(0,0,0,.1);cursor:pointer}
+.lv.on{border-color:var(--accent)}
+</style>
+</head>
+<body>
+<div class="top">
+  <a class="round emoji" href="../../" aria-label="回到遊戲選單">🏠</a>
+  <div class="mid"></div>
+  <div id="levels"></div>
+</div>
+<div class="stage" id="stage"><div id="board"></div></div>
+<script src="../../common/kid.js"></script>
+<script>
+(() => {
+const $ = id => document.getElementById(id);
+const K = Kid;
+// 100×100 的形狀
+const SHAPES = [
+  { id: 'circle', n: '圓形', d: 'M50 8a42 42 0 1 0 .01 0z' },
+  { id: 'square', n: '正方形', d: 'M12 12h76v76H12z' },
+  { id: 'triangle', n: '三角形', d: 'M50 8L92 88H8z' },
+  { id: 'star', n: '星星', d: 'M50 5l12.4 28 30.6 3-23 20.5 6.8 30-26.8-15.8-26.8 15.8 6.8-30-23-20.5 30.6-3z' },
+  { id: 'heart', n: '愛心', d: 'M50 88C20 66 6 50 6 32 6 18 17 8 30 8c9 0 16 5 20 12 4-7 11-12 20-12 13 0 24 10 24 24 0 18-14 34-44 56z' },
+  { id: 'moon', n: '月亮', d: 'M62 6A44 44 0 1 0 94 70 36 36 0 1 1 62 6z' },
+  { id: 'diamond', n: '菱形', d: 'M50 4L90 50 50 96 10 50z' },
+];
+const COLORS = ['#ff5a5a', '#ff9a3c', '#ffcf2e', '#5cc46b', '#3fb6e8', '#a46bff', '#ff6fb5'];
+const svg = (d, fill) => `<svg viewBox="0 0 100 100"><path d="${d}" fill="${fill}" stroke="rgba(0,0,0,.12)" stroke-width="2" stroke-linejoin="round"/></svg>`;
+const LEVELS = [3, 4, 5, 7];
+let level = K.store.get('shapes-level', 0), left = 0, pieces = [], holes = [];
+const lvEl = $('levels');
+LEVELS.forEach((n, i) => { const b = document.createElement('button'); b.className = 'lv'; b.textContent = n; b.onclick = () => { level = i; K.tone(440 + i * 80, .15, 'triangle', .15); round(); }; lvEl.appendChild(b); });
+
+const stage = $('stage'), board = $('board');
+function round() {
+  lvEl.querySelectorAll('.lv').forEach((b, i) => b.classList.toggle('on', i === level)); K.store.set('shapes-level', level);
+  pieces.forEach(p => p.el.remove()); pieces = []; board.innerHTML = '';
+  const n = LEVELS[level], chosen = K.shuffle(SHAPES).slice(0, n);
+  const sr = stage.getBoundingClientRect(), br = board.getBoundingClientRect();
+  const hs = Math.min(br.height * .7, (br.width * .94) / n - 16, 190), ps = hs * .92;
+  stage.style.setProperty('--hs', hs + 'px'); stage.style.setProperty('--ps', ps + 'px');
+  holes = chosen.map(s => { const h = document.createElement('div'); h.className = 'hole'; h.innerHTML = svg(s.d, 'rgba(60,30,0,.45)'); board.appendChild(h); return { s, el: h }; });
+  // 形狀放在下方，位置打散
+  const order = K.shuffle(chosen), top0 = br.bottom - sr.top + 20, areaH = sr.height - top0 - ps - 10;
+  const cols = Math.min(order.length, Math.max(1, Math.floor(sr.width / (ps * 1.25)))), rows = Math.ceil(order.length / cols);
+  order.forEach((s, i) => {
+    const c = i % cols, r = Math.floor(i / cols);
+    const x = (sr.width / cols) * (c + .5) - ps / 2 + K.rand(-15, 15), y = top0 + (rows > 1 ? (areaH / (rows - 1 || 1)) * r : areaH / 2) + K.rand(-10, 10);
+    const el = document.createElement('div'); el.className = 'piece'; el.innerHTML = svg(s.d, COLORS[SHAPES.indexOf(s) % COLORS.length]);
+    el.style.left = x + 'px'; el.style.top = y + 'px'; stage.appendChild(el);
+    const p = { s, el, x, y, ox: x, oy: y, done: false }; pieces.push(p);
+    el.addEventListener('pointerdown', e => grab(e, p));
+  });
+  left = n;
+  setTimeout(() => K.say('把形狀放進一樣的洞洞裡'), 300);
+}
+let drag = null;
+function grab(e, p) {
+  e.preventDefault(); if (p.done || drag) return;
+  try { p.el.setPointerCapture(e.pointerId); } catch (_) {}
+  const sr = stage.getBoundingClientRect();
+  drag = { p, id: e.pointerId, dx: e.clientX - sr.left - p.x, dy: e.clientY - sr.top - p.y };
+  p.el.classList.add('drag'); K.tone(600, .08, 'sine', .15, 1.4); K.vib(8);
+}
+function holeAt(p) {
+  const sr = stage.getBoundingClientRect(), ps = p.el.offsetWidth, cx = p.x + ps / 2 + sr.left, cy = p.y + ps / 2 + sr.top;
+  let best = null, bd = 1e9;
+  for (const h of holes) { const r = h.el.getBoundingClientRect(), d = Math.hypot(cx - (r.left + r.width / 2), cy - (r.top + r.height / 2)); if (d < r.width * .75 && d < bd) { bd = d; best = h; } }
+  return best;
+}
+addEventListener('pointermove', e => {
+  if (!drag || e.pointerId !== drag.id) return;
+  const sr = stage.getBoundingClientRect(), p = drag.p;
+  p.x = e.clientX - sr.left - drag.dx; p.y = e.clientY - sr.top - drag.dy; p.el.style.left = p.x + 'px'; p.el.style.top = p.y + 'px';
+  const h = holeAt(p); holes.forEach(x => x.el.classList.toggle('glow', x === h));
+});
+function drop(e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  const p = drag.p; drag = null; p.el.classList.remove('drag'); holes.forEach(x => x.el.classList.remove('glow'));
+  const h = holeAt(p);
+  if (!h) return;
+  if (h.s === p.s && !h.filled) {
+    h.filled = true; p.done = true; left--;
+    const sr = stage.getBoundingClientRect(), r = h.el.getBoundingClientRect();
+    p.el.classList.add('done'); p.el.style.left = (r.left - sr.left) + 'px'; p.el.style.top = (r.top - sr.top) + 'px'; p.el.style.width = r.width + 'px'; p.el.style.height = r.height + 'px';
+    K.noise(.08, 700, 1, .4); K.bingo(); K.vib([10, 30, 10]); K.burst(r.left + r.width / 2, r.top + r.height / 2, ['⭐', '✨'], 5);
+    setTimeout(() => K.say(p.s.n), 350);
+    if (left === 0) setTimeout(() => { K.cheer(); K.party(); K.say('全部放好了！好棒！'); setTimeout(() => { if (level < 2) level++; round(); }, 3000); }, 900);
+  } else {
+    K.buzz(); setTimeout(() => K.say(`這是${p.s.n}喔`), 500);
+    p.el.style.transition = 'left .4s cubic-bezier(.3,1.4,.5,1),top .4s cubic-bezier(.3,1.4,.5,1)';
+    p.x = p.ox; p.y = p.oy; p.el.style.left = p.x + 'px'; p.el.style.top = p.y + 'px';
+    setTimeout(() => p.el.style.transition = '', 420);
+    const right = holes.find(x => x.s === p.s); right.el.classList.add('glow'); setTimeout(() => right.el.classList.remove('glow'), 1200);
+  }
+}
+addEventListener('pointerup', drop); addEventListener('pointercancel', drop);
+addEventListener('resize', () => { if (!drag) round(); });
+round();
+})();
+</script>
+</body>
+</html>

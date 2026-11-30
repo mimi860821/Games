@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0b1036">
+<link rel="manifest" href="../../manifest.webmanifest">
+<link rel="apple-touch-icon" href="../../icons/icon-180.png">
+<link rel="stylesheet" href="../../common/kid.css">
+<title>煙火星空</title>
+<style>
+:root{--bg:#0b1036;--accent:#ffd34d}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+.top{position:absolute;left:0;right:0;top:0}
+#hint{position:absolute;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translateX(-50%);color:#fff;opacity:.6;font-size:clamp(16px,2.6vmin,22px);font-weight:700;white-space:nowrap;pointer-events:none;transition:opacity 1s}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="top"><a class="round emoji" href="../../" aria-label="回到遊戲選單">🏠</a><div class="mid"></div><span style="width:56px"></span></div>
+<div id="hint">點一下放煙火 🎆　用手指畫出星星 ⭐</div>
+<script src="../../common/kid.js"></script>
+<script>
+(() => {
+const K = Kid, cv = document.getElementById('c'), ctx = cv.getContext('2d');
+let W, H, DPR;
+function resize() { DPR = Math.min(devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight; cv.width = W * DPR; cv.height = H * DPR; ctx.setTransform(DPR, 0, 0, DPR, 0, 0); }
+addEventListener('resize', resize); resize();
+const sky = Array.from({ length: 120 }, () => ({ x: Math.random(), y: Math.random() * .75, r: Math.random() * 1.4 + .3, p: Math.random() * 6 }));
+const houses = Array.from({ length: 14 }, (_, i) => ({ x: i / 13, w: K.rand(.05, .09), h: K.rand(.06, .14), win: Math.random() < .7 }));
+const rockets = [], sparks = [], stars = [];
+const COLORS = [['#ff5a5a', '#ffb3b3'], ['#ffcf2e', '#fff3a8'], ['#5cdc7b', '#c4ffd2'], ['#3fb6e8', '#bdeaff'], ['#b98cff', '#e8d9ff'], ['#ff6fb5', '#ffd0e8'], ['#ff9a3c', '#ffd9b3']];
+const PENTA = [0, 2, 4, 7, 9];
+const note = i => 392 * Math.pow(2, (PENTA[i % 5] + 12 * Math.floor(i / 5)) / 12);
+
+function launch(x, y) {
+  rockets.push({ x, y: H + 10, tx: x + K.rand(-20, 20), ty: Math.max(H * .12, y), t: 0, c: K.pick(COLORS), shape: K.pick(['ball', 'ball', 'heart', 'star', 'ring']) });
+  K.tone(300, .7, 'sine', .08, 3); K.noise(.6, 3000, 1, .06, 0, 'bandpass', 6000);
+}
+function explode(r) {
+  const n = 96, base = Math.min(W, H) * .0035;
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2; let sx, sy;
+    if (r.shape === 'heart') { const t = a; sx = 16 * Math.pow(Math.sin(t), 3) / 16; sy = -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) / 16; }
+    else if (r.shape === 'star') { const k = (Math.floor(i / (n / 10)) % 2 ? .5 : 1) * (1 - Math.abs(((i % (n / 10)) / (n / 10)) - .5) * .4); sx = Math.cos(a) * k; sy = Math.sin(a) * k; }
+    else if (r.shape === 'ring') { sx = Math.cos(a); sy = Math.sin(a); }
+    else { const k = Math.random(); sx = Math.cos(a) * (.4 + k * .6); sy = Math.sin(a) * (.4 + k * .6); }
+    const sp = base * 140;
+    sparks.push({ x: r.x, y: r.y, vx: sx * sp, vy: sy * sp, life: K.rand(1.2, 1.8), max: 1.8, c: Math.random() < .3 ? r.c[1] : r.c[0], s: K.rand(3, 5) });
+  }
+  K.noise(.9, 200, .6, .5, 0, 'lowpass', 60); K.tone(90, .5, 'sine', .4, .5);
+  for (let i = 0; i < 6; i++) K.noise(.05, 4000 + Math.random() * 3000, 1, .12, .25 + Math.random() * .6, 'highpass');
+  K.vib(20); flash = .25;
+}
+let flash = 0;
+
+/* ---------- 觸控：點＝煙火，畫＝星星 ---------- */
+const ptrs = new Map(); let ni = 0;
+cv.addEventListener('pointerdown', e => { e.preventDefault(); K.audio(); try { cv.setPointerCapture(e.pointerId); } catch (_) {} ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, moved: false, lx: e.clientX, ly: e.clientY }); document.getElementById('hint').style.opacity = 0; });
+cv.addEventListener('pointermove', e => {
+  const p = ptrs.get(e.pointerId); if (!p) return;
+  if (!p.moved && Math.hypot(e.clientX - p.sx, e.clientY - p.sy) > 14) p.moved = true;
+  if (p.moved && Math.hypot(e.clientX - p.lx, e.clientY - p.ly) > 34) {
+    p.lx = e.clientX; p.ly = e.clientY;
+    stars.push({ x: e.clientX, y: e.clientY, t: performance.now(), r: K.rand(10, 18), c: K.pick(['#fff6a8', '#ffffff', '#ffd6f2', '#c9f0ff']), ph: Math.random() * 6, link: p.prev });
+    p.prev = stars[stars.length - 1];
+    if (stars.length > 260) stars.shift();
+    K.pluck(note(Math.max(0, Math.round((1 - e.clientY / H) * 10)) + (ni++ % 2)), 'bell', .14);
+  }
+  p.x = e.clientX; p.y = e.clientY;
+});
+function up(e) { const p = ptrs.get(e.pointerId); if (!p) return; ptrs.delete(e.pointerId); if (!p.moved) launch(p.sx, p.sy); }
+cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+
+function starPath(x, y, r, rot) { ctx.beginPath(); for (let i = 0; i < 10; i++) { const a = rot + i * Math.PI / 5 - Math.PI / 2, rr = i % 2 ? r * .45 : r; ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } ctx.closePath(); }
+let lastT = performance.now();
+function frame(now) {
+  const dt = Math.min(.05, (now - lastT) / 1000); lastT = now; const t = now / 1000;
+  const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#05082a'); g.addColorStop(1, '#2a2470'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  if (flash > 0) { ctx.fillStyle = `rgba(255,255,255,${flash * .25})`; ctx.fillRect(0, 0, W, H); flash -= dt; }
+  for (const s of sky) { ctx.globalAlpha = .4 + .6 * Math.abs(Math.sin(t * .8 + s.p)); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(s.x * W, s.y * H, s.r, 0, 6.283); ctx.fill(); }
+  ctx.globalAlpha = 1;
+  // 月亮
+  ctx.fillStyle = '#fff6c8'; ctx.beginPath(); ctx.arc(W * .84, H * .18, Math.min(W, H) * .07, 0, 6.283); ctx.fill();
+  ctx.fillStyle = '#05082a'; ctx.beginPath(); ctx.arc(W * .84 + Math.min(W, H) * .03, H * .18 - Math.min(W, H) * .02, Math.min(W, H) * .062, 0, 6.283); ctx.fill();
+  // 畫出來的星星（連成星座）
+  for (const s of stars) { const age = (now - s.t) / 1000; s.a = Math.max(0, Math.min(1, age * 4, (40 - age) / 5)); }
+  ctx.lineWidth = 2;
+  for (const s of stars) if (s.link && s.a > 0 && s.link.a > 0) { ctx.strokeStyle = `rgba(255,255,255,${.25 * Math.min(s.a, s.link.a)})`; ctx.beginPath(); ctx.moveTo(s.link.x, s.link.y); ctx.lineTo(s.x, s.y); ctx.stroke(); }
+  for (const s of stars) if (s.a > 0) { const tw = .75 + .25 * Math.sin(t * 4 + s.ph); ctx.globalAlpha = s.a; ctx.fillStyle = s.c; ctx.shadowColor = s.c; ctx.shadowBlur = 14; starPath(s.x, s.y, s.r * tw, t * .5 + s.ph); ctx.fill(); }
+  ctx.shadowBlur = 0; ctx.globalAlpha = 1;
+  for (let i = stars.length - 1; i >= 0; i--) if ((now - stars[i].t) / 1000 > 40) stars.splice(i, 1);
+  // 煙火
+  for (const r of rockets) { r.t += dt / .7; const k = Math.min(1, r.t), e = 1 - Math.pow(1 - k, 2); r.x = r.x + (r.tx - r.x) * .1; r.cy = H + 10 + (r.ty - H - 10) * e;
+    ctx.fillStyle = '#ffe9a8'; ctx.beginPath(); ctx.arc(r.x, r.cy, 3, 0, 6.283); ctx.fill();
+    sparks.push({ x: r.x + K.rand(-2, 2), y: r.cy + 6, vx: K.rand(-20, 20), vy: K.rand(20, 60), life: .4, max: .4, c: '#ffcc66', s: 1.6, trail: 1 });
+    if (k >= 1) { r.y = r.cy; r.done = true; explode(r); } }
+  for (let i = rockets.length - 1; i >= 0; i--) if (rockets[i].done) rockets.splice(i, 1);
+  ctx.globalCompositeOperation = 'lighter';
+  for (const s of sparks) { s.life -= dt; s.vx *= Math.pow(.25, dt); s.vy = s.vy * Math.pow(.25, dt) + (s.trail ? 0 : 60 * dt); s.x += s.vx * dt; s.y += s.vy * dt;
+    ctx.globalAlpha = Math.max(0, s.life / s.max); ctx.fillStyle = s.c; ctx.beginPath(); ctx.arc(s.x, s.y, s.s, 0, 6.283); ctx.fill(); }
+  ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+  for (let i = sparks.length - 1; i >= 0; i--) if (sparks[i].life <= 0) sparks.splice(i, 1);
+  // 房子剪影
+  for (const h of houses) { const x = h.x * W, w = h.w * W, hh = h.h * H; ctx.fillStyle = '#0a0b24'; ctx.fillRect(x - w / 2, H - hh, w, hh); ctx.beginPath(); ctx.moveTo(x - w / 2 - 4, H - hh); ctx.lineTo(x, H - hh - w * .45); ctx.lineTo(x + w / 2 + 4, H - hh); ctx.fill();
+    if (h.win) { ctx.fillStyle = '#ffd77a'; ctx.fillRect(x - w * .15, H - hh * .6, w * .3, w * .25); } }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
