@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#f3f0ff">
+<link rel="manifest" href="../../manifest.webmanifest">
+<link rel="apple-touch-icon" href="../../icons/icon-180.png">
+<title>認識顏色</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;background:#f3f0ff;color:#3b3355;
+  font-family:-apple-system,BlinkMacSystemFont,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif}
+body{position:fixed;inset:0;display:flex;flex-direction:column}
+.emoji{font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif;line-height:1}
+#top{flex:none;display:flex;align-items:center;gap:12px;padding:max(12px,env(safe-area-inset-top)) 16px 4px}
+.round{flex:none;width:56px;height:56px;border-radius:50%;border:0;background:#fff;box-shadow:0 3px 0 rgba(0,0,0,.12);font-size:30px;display:flex;align-items:center;justify-content:center;text-decoration:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
+#ask{flex:1;display:flex;align-items:center;justify-content:center;gap:14px;font-size:clamp(30px,6vmin,56px);font-weight:800;min-height:72px}
+#swatch{width:clamp(44px,8vmin,72px);height:clamp(44px,8vmin,72px);border-radius:50%;border:5px solid #fff;box-shadow:0 3px 0 rgba(0,0,0,.15)}
+#field{position:relative;flex:1;min-height:0}
+.balloon{position:absolute;width:var(--bs);height:calc(var(--bs)*1.2);cursor:pointer;-webkit-tap-highlight-color:transparent;animation:float 3s ease-in-out infinite;transition:transform .2s}
+.balloon .body{position:absolute;inset:0 0 auto 0;height:calc(var(--bs)*1.12);border-radius:50% 50% 48% 48%/55% 55% 45% 45%;background:var(--c);box-shadow:inset calc(var(--bs)*-.08) calc(var(--bs)*-.06) 0 rgba(0,0,0,.12)}
+.balloon .body::before{content:"";position:absolute;left:20%;top:16%;width:18%;height:24%;border-radius:50%;background:rgba(255,255,255,.55);transform:rotate(25deg)}
+.balloon .knot{position:absolute;left:50%;top:calc(var(--bs)*1.08);width:16px;height:12px;margin-left:-8px;background:var(--c);clip-path:polygon(50% 0,100% 100%,0 100%)}
+.balloon .str{position:absolute;left:50%;top:calc(var(--bs)*1.17);width:2px;height:calc(var(--bs)*.5);background:rgba(0,0,0,.25)}
+.balloon.white .body{border:3px solid #ddd}
+@keyframes float{0%,100%{translate:0 0}50%{translate:0 -14px}}
+.balloon.no{animation:shake .45s}
+@keyframes shake{0%,100%{translate:0 0}25%{translate:-14px 0}75%{translate:14px 0}}
+.balloon.pop{animation:pop .35s forwards}
+@keyframes pop{0%{transform:scale(1)}40%{transform:scale(1.25)}100%{transform:scale(0);opacity:0}}
+.fx{position:fixed;pointer-events:none;z-index:9}
+#start{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(243,240,255,.9);z-index:20}
+#start button{width:min(40vmin,220px);height:min(40vmin,220px);border-radius:50%;border:0;background:#7c5cff;color:#fff;font-size:min(18vmin,110px);box-shadow:0 8px 0 #5a3fd1;cursor:pointer}
+#levels{display:flex;gap:8px}
+.lv{width:56px;height:56px;border-radius:18px;border:3px solid transparent;background:#fff;box-shadow:0 3px 0 rgba(0,0,0,.12);font-size:24px;font-weight:800;color:#3b3355;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.lv.on{border-color:#7c5cff}
+@media (max-width:640px){#levels .lv:nth-child(n+3){display:none}}
+</style>
+</head>
+<body>
+<div id="top">
+  <a class="round emoji" href="../../" aria-label="回到遊戲選單">🏠</a>
+  <div id="ask"><span id="swatch"></span><span id="word"></span></div>
+  <button class="round emoji" id="say" aria-label="再唸一次">🔊</button>
+  <div id="levels"></div>
+</div>
+<div id="field"></div>
+<div id="start"><button class="emoji" aria-label="開始">▶️</button></div>
+<script>
+(() => {
+const $ = id => document.getElementById(id);
+const field = $('field');
+['contextmenu', 'gesturestart', 'selectstart', 'dragstart'].forEach(e => addEventListener(e, v => v.preventDefault()));
+document.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+
+/* ---------- 聲音 ---------- */
+let AC, M;
+function initAudio() { if (!AC) { const C = window.AudioContext || window.webkitAudioContext; if (!C) return; AC = new C(); M = AC.createGain(); M.gain.value = 1.1; M.connect(AC.destination); } if (AC.state === 'suspended') AC.resume(); }
+function tone(f, d, ty = 'sine', v = .15, sl = 0, dl = 0) {
+  if (!AC) return; const t = AC.currentTime + dl, o = AC.createOscillator(), g = AC.createGain();
+  o.type = ty; o.frequency.setValueAtTime(f, t); if (sl) o.frequency.exponentialRampToValueAtTime(Math.max(20, f * sl), t + d);
+  g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(v, t + .01); g.gain.exponentialRampToValueAtTime(.0001, t + d);
+  o.connect(g); g.connect(M); o.start(t); o.stop(t + d + .05);
+}
+const vib = p => { try { navigator.vibrate && navigator.vibrate(p); } catch (e) {} };
+
+/* ---------- 說話：用平板內建的語音，不需要網路 ---------- */
+let voice = null;
+function pickVoice() {
+  const vs = (window.speechSynthesis && speechSynthesis.getVoices()) || [];
+  voice = vs.find(v => /zh[-_]TW/i.test(v.lang)) || vs.find(v => /zh[-_](HK|Hant)/i.test(v.lang)) || vs.find(v => /^zh/i.test(v.lang)) || null;
+}
+if (window.speechSynthesis) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+function say(text) {
+  if (!window.speechSynthesis) return;
+  try {
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = voice ? voice.lang : 'zh-TW'; if (voice) u.voice = voice; u.rate = .85; u.pitch = 1.15;
+    speechSynthesis.speak(u);
+  } catch (e) {}
+}
+
+/* ---------- 顏色 ---------- */
+const COLORS = [
+  { n: '紅色', c: '#ff3b3b', f: 262 }, { n: '黃色', c: '#ffd60a', f: 330 }, { n: '藍色', c: '#2f7bff', f: 392 }, { n: '綠色', c: '#2fbf4a', f: 294 },
+  { n: '橘色', c: '#ff8c1a', f: 349 }, { n: '紫色', c: '#9b5cff', f: 440 }, { n: '粉紅色', c: '#ff7ac8', f: 494 }, { n: '咖啡色', c: '#8b5a2b', f: 220 },
+  { n: '黑色', c: '#222222', f: 196 }, { n: '白色', c: '#ffffff', f: 523 },
+];
+// 關卡：幾個氣球、用到幾種顏色（先學紅黃藍綠）
+const LEVELS = [{ k: 2, pool: 4 }, { k: 3, pool: 6 }, { k: 4, pool: 8 }, { k: 6, pool: 10 }];
+let level = 0, target = null, lock = false, streak = 0;
+try { level = Math.min(LEVELS.length - 1, +localStorage.getItem('colors-level') || 0); } catch (e) {}
+const levelsEl = $('levels');
+LEVELS.forEach((L, i) => {
+  const b = document.createElement('button'); b.className = 'lv'; b.textContent = L.k;
+  b.setAttribute('aria-label', L.k + ' 個氣球');
+  b.onclick = () => { initAudio(); level = i; streak = 0; tone(440 + i * 80, .15, 'triangle', .15); round(); };
+  levelsEl.appendChild(b);
+});
+
+function round() {
+  levelsEl.querySelectorAll('.lv').forEach((b, i) => b.classList.toggle('on', i === level));
+  try { localStorage.setItem('colors-level', level); } catch (e) {}
+  const L = LEVELS[level];
+  const pool = COLORS.slice(0, L.pool);
+  let picks;
+  do { picks = [...pool].sort(() => Math.random() - .5).slice(0, L.k); } while (target && picks.length > 1 && picks[0] === target && Math.random() < .7);
+  target = picks[(Math.random() * picks.length) | 0];
+  $('swatch').style.background = target.c; $('word').textContent = '找' + target.n;
+  field.innerHTML = '';
+  const r = field.getBoundingClientRect();
+  const cols = L.k <= 3 ? L.k : Math.ceil(L.k / 2), rows = Math.ceil(L.k / cols);
+  const cw = r.width / cols, ch = r.height / rows;
+  const bs = Math.min(cw * .62, ch / 1.75, 240);
+  field.style.setProperty('--bs', bs + 'px');
+  picks.forEach((col, i) => {
+    const cx = (i % cols + .5) * cw, cy = (Math.floor(i / cols) + .5) * ch;
+    const b = document.createElement('div'); b.className = 'balloon' + (col.n === '白色' ? ' white' : '');
+    b.style.setProperty('--c', col.c);
+    b.style.left = (cx - bs / 2 + (Math.random() - .5) * cw * .15) + 'px';
+    b.style.top = (cy - bs * .8 + (Math.random() - .5) * ch * .1) + 'px';
+    b.style.animationDelay = (-Math.random() * 3) + 's';
+    b.innerHTML = '<div class="str"></div><div class="knot"></div><div class="body"></div>';
+    b.addEventListener('pointerdown', e => { e.preventDefault(); tap(b, col); });
+    field.appendChild(b);
+  });
+  lock = false;
+  setTimeout(() => say('找' + target.n), 250);
+}
+function tap(b, col) {
+  initAudio();
+  if (lock) return;
+  if (col === target) {
+    lock = true; streak++;
+    b.classList.add('pop'); vib([10, 30, 10]);
+    tone(180, .08, 'square', .2, .5); tone(col.f * 2, .3, 'triangle', .2, 0, .05);
+    [0, 4, 7, 12].forEach((s, i) => tone(col.f * Math.pow(2, s / 12) * 2, .25, 'sine', .14, 0, .2 + i * .09));
+    const r = b.getBoundingClientRect();
+    burst(r.left + r.width / 2, r.top + r.height / 2, col.c);
+    say('對了！' + col.n);
+    // 連續答對 4 次就多一個氣球（最多到第 3 關，之後由大人自己選）
+    if (streak >= 4 && level < 2) { level++; streak = 0; }
+    setTimeout(round, 1700);
+  } else {
+    b.classList.remove('no'); void b.offsetWidth; b.classList.add('no');
+    tone(col.f, .3, 'sine', .14);
+    say('這是' + col.n);
+    streak = 0;
+  }
+}
+function fx(html, x, y, vx, vy, size, life = 1.2) {
+  const el = document.createElement('div'); el.className = 'fx'; el.innerHTML = html; el.style.fontSize = size + 'px'; document.body.appendChild(el);
+  const t0 = performance.now();
+  (function step(now) { const t = (now - t0) / 1000; if (t > life) return el.remove();
+    el.style.transform = `translate(${x + vx * t - size / 2}px,${y + vy * t + 500 * t * t - size / 2}px) rotate(${t * 4}rad)`; el.style.opacity = Math.min(1, (life - t) * 2);
+    requestAnimationFrame(step); })(t0);
+}
+function burst(x, y, c) {
+  for (let i = 0; i < 14; i++) { const a = Math.random() * 6.283, s = 200 + Math.random() * 300;
+    fx(`<div style="width:1em;height:.6em;border-radius:3px;background:${c};${c === '#ffffff' ? 'border:1px solid #ccc' : ''}"></div>`, x, y, Math.cos(a) * s, Math.sin(a) * s - 150, 18 + Math.random() * 10); }
+  for (let i = 0; i < 4; i++) { const a = -Math.PI / 2 + (Math.random() - .5) * 2, s = 250 + Math.random() * 150; fx('<span class="emoji">⭐</span>', x, y, Math.cos(a) * s, Math.sin(a) * s, 36); }
+}
+$('say').onclick = () => { initAudio(); if (target) say('找' + target.n); };
+$('start').querySelector('button').onclick = () => { initAudio(); $('start').remove(); say(' '); round(); };
+addEventListener('resize', () => { if (!$('start')) round(); });
+})();
+</script>
+</body>
+</html>
