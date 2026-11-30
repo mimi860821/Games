@@ -18,7 +18,13 @@ body{position:fixed;inset:0;display:flex;flex-direction:column}
 .emoji{font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif;line-height:1}
 #top{flex:none;display:flex;align-items:center;gap:10px;padding:max(10px,env(safe-area-inset-top)) 12px 8px;overflow-x:auto}
 .round{flex:none;width:56px;height:56px;border-radius:50%;border:0;background:#fff;box-shadow:0 3px 0 rgba(0,0,0,.12);font-size:30px;display:flex;align-items:center;justify-content:center;text-decoration:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
-#pages{flex:1;display:flex;gap:10px;justify-content:center}
+@font-face{font-family:'Noto Emoji Lines';src:url(fonts/noto-emoji-lines.woff2) format('woff2');font-weight:600}
+#nav{flex:1;display:flex;gap:12px;justify-content:center;align-items:center}
+#cur{width:84px;height:64px;font-size:42px;border-color:#ff9a3c}
+#grid{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:10}
+#grid.show{display:flex}
+#grid .box{background:#fff;border-radius:28px;padding:18px;display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:12px;width:min(92vw,820px);max-height:86vh;overflow-y:auto;touch-action:pan-y}
+#grid .page{width:100%;height:76px;font-size:44px;background:#fff7e8}
 .page{flex:none;width:64px;height:56px;border-radius:16px;border:3px solid transparent;background:#fff;box-shadow:0 3px 0 rgba(0,0,0,.12);font-size:34px;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .page.on{border-color:#ff9a3c}
 #wrap{position:relative;flex:1;min-height:0;margin:0 12px}
@@ -34,18 +40,19 @@ body{position:fixed;inset:0;display:flex;flex-direction:column}
 <body>
 <div id="top">
   <a class="round emoji" href="../../" aria-label="回到遊戲選單">🏠</a>
-  <div id="pages"></div>
+  <div id="nav"><button class="round emoji" id="prev" aria-label="上一張">⬅️</button><button class="page emoji" id="cur" aria-label="選圖片"></button><button class="round emoji" id="next" aria-label="下一張">➡️</button></div>
   <button class="round emoji" id="clear" aria-label="重新開始這張">🧽</button>
 </div>
 <div id="wrap"><canvas id="paint"></canvas><canvas id="lines"></canvas></div>
 <div id="colors"></div>
+<div id="grid"><div class="box"></div></div>
 <script>
 (() => {
 const $ = id => document.getElementById(id);
 const wrap = $('wrap'), paint = $('paint'), lines = $('lines');
 const pc = paint.getContext('2d', { willReadFrequently: true }), lc = lines.getContext('2d', { willReadFrequently: true });
 ['contextmenu', 'gesturestart', 'selectstart', 'dragstart'].forEach(e => addEventListener(e, v => v.preventDefault()));
-document.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+document.addEventListener('touchmove', e => { if (!e.target.closest('#grid .box')) e.preventDefault(); }, { passive: false });
 
 /* ---------- 聲音 ---------- */
 let AC, M, NB;
@@ -100,13 +107,31 @@ const PAGES = [
   { e: '🐢', draw: c => { ellipse(c, 480, 520, 300, 210); circle(c, 840, 470, 90); circle(c, 870, 450, 14); ellipse(c, 280, 720, 70, 60); ellipse(c, 680, 720, 70, 60); poly(c, [190, 560, 110, 600, 190, 610]);
       poly(c, [380, 400, 580, 400, 640, 520, 580, 640, 380, 640, 320, 520]); } },
 ];
+// Google 的 Noto Emoji 黑白線條字型（OFL 授權，只保留用到的圖，存在 fonts/ 裡，離線也能用）
+const GLYPHS = '🐶 🐱 🐰 🐼 🐘 🐸 🐷 🐮 🐵 🐥 🐳 🐞 🍓 🍦 🎂 🍩 🚌 🚀 ✈ 🚒 ⛵ 🌈 ⭐ 🌸 🌻 🏰 🎈 🧸 ☂ 👕'.split(' ');
+for (const g of GLYPHS) PAGES.push({ e: g, glyph: g });
+const LINE_FONT = "600 100px 'Noto Emoji Lines'";
+let fontReady = false;
+if (document.fonts && document.fonts.load) document.fonts.load(LINE_FONT, GLYPHS.join('')).then(() => { fontReady = true; drawLines(); }).catch(() => {});
+
 let pageIdx = 1;
-const pagesEl = $('pages');
+const gridEl = $('grid'), gridBox = gridEl.querySelector('.box');
+function goPage(i) {
+  pageIdx = (i + PAGES.length) % PAGES.length;
+  $('cur').textContent = PAGES[pageIdx].e;
+  gridBox.querySelectorAll('.page').forEach((x, j) => x.classList.toggle('on', j === pageIdx));
+  newPage(); tone(523, .12, 'sine', .15); tone(784, .2, 'sine', .15, 0, .1);
+}
 PAGES.forEach((p, i) => {
-  const b = document.createElement('button'); b.className = 'page emoji' + (i === pageIdx ? ' on' : ''); b.textContent = p.e;
-  b.onclick = () => { initAudio(); pageIdx = i; pagesEl.querySelectorAll('.page').forEach(x => x.classList.toggle('on', x === b)); newPage(); tone(523, .12, 'sine', .15); tone(784, .2, 'sine', .15, 0, .1); };
-  pagesEl.appendChild(b);
+  const b = document.createElement('button'); b.className = 'page emoji'; b.textContent = p.e;
+  b.onclick = () => { initAudio(); gridEl.classList.remove('show'); goPage(i); };
+  gridBox.appendChild(b);
 });
+$('cur').textContent = PAGES[pageIdx].e;
+$('cur').onclick = () => { initAudio(); gridEl.classList.add('show'); };
+gridEl.addEventListener('pointerdown', e => { if (e.target === gridEl) gridEl.classList.remove('show'); });
+$('prev').onclick = () => { initAudio(); goPage(pageIdx - 1); };
+$('next').onclick = () => { initAudio(); goPage(pageIdx + 1); };
 
 /* ---------- 畫布 ---------- */
 let DPR = 1, CW = 0, CH = 0;
@@ -125,7 +150,19 @@ function setup() {
 }
 function drawLines() {
   lc.clearRect(0, 0, CW, CH);
-  const p = PAGES[pageIdx]; if (!p.draw) return;
+  const p = PAGES[pageIdx];
+  if (p.glyph) {
+    if (!fontReady) return;
+    const size = Math.min(CW, CH) * .82;
+    lc.save(); lc.fillStyle = '#222'; lc.font = `600 ${size}px 'Noto Emoji Lines'`; lc.textAlign = 'center'; lc.textBaseline = 'middle';
+    const m = lc.measureText(p.glyph);
+    const h = (m.actualBoundingBoxAscent || size * .8) + (m.actualBoundingBoxDescent || size * .1);
+    const yoff = ((m.actualBoundingBoxAscent || 0) - (m.actualBoundingBoxDescent || 0)) / 2;
+    const k = Math.min(1, (CH * .9) / h, (CW * .9) / Math.max(1, m.width));
+    lc.translate(CW / 2, CH / 2); lc.scale(k, k); lc.fillText(p.glyph, 0, yoff);
+    lc.restore(); return;
+  }
+  if (!p.draw) return;
   const s = Math.min(CW, CH) / 1000 * .92;
   lc.save(); lc.translate((CW - 1000 * s) / 2, (CH - 1000 * s) / 2); lc.scale(s, s);
   lc.lineWidth = 14; lc.lineJoin = 'round'; lc.lineCap = 'round'; lc.strokeStyle = '#222';

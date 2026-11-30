@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#fbeedd">
+<link rel="manifest" href="../../manifest.webmanifest">
+<link rel="apple-touch-icon" href="../../icons/icon-180.png">
+<title>整理屋子</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;background:#fbeedd;color:#4a3b2a;
+  font-family:-apple-system,BlinkMacSystemFont,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif}
+body{position:fixed;inset:0}
+.emoji{font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif;line-height:1}
+#wall{position:absolute;left:0;right:0;top:0;height:40%;background:#fbeedd;background-image:radial-gradient(circle at 20px 20px,rgba(255,180,120,.25) 0 6px,transparent 7px);background-size:60px 60px}
+#floor{position:absolute;left:0;right:0;bottom:0;top:40%;background:#e7c39a;background-image:repeating-linear-gradient(90deg,transparent 0 118px,rgba(0,0,0,.06) 118px 122px)}
+#window{position:absolute;top:8%;left:50%;width:min(22vw,200px);height:min(16vw,140px);transform:translateX(-50%);background:linear-gradient(#9ad8ff,#d9f2ff);border:10px solid #fff;border-radius:12px;box-shadow:0 4px 0 rgba(0,0,0,.08)}
+#window::after{content:"";position:absolute;left:50%;top:0;bottom:0;width:8px;margin-left:-4px;background:#fff}
+.round{position:absolute;width:56px;height:56px;border-radius:50%;border:0;background:rgba(255,255,255,.8);box-shadow:0 3px 0 rgba(0,0,0,.1);font-size:30px;display:flex;align-items:center;justify-content:center;text-decoration:none;cursor:pointer;-webkit-tap-highlight-color:transparent;z-index:20}
+#home{top:max(12px,env(safe-area-inset-top));left:max(12px,env(safe-area-inset-left))}
+#levels{position:absolute;top:max(12px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));display:flex;gap:8px;z-index:20}
+.lv{width:52px;height:52px;border-radius:16px;border:3px solid transparent;background:rgba(255,255,255,.85);box-shadow:0 3px 0 rgba(0,0,0,.1);font-size:22px;font-weight:800;color:#4a3b2a;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.lv.on{border-color:#ff8c1a}
+#places{position:absolute;left:0;right:0;bottom:max(14px,env(safe-area-inset-bottom));display:flex;justify-content:center;gap:clamp(8px,2vw,20px);padding:0 12px;z-index:5}
+.place{position:relative;width:var(--pw);height:var(--ph);border-radius:26px;background:rgba(255,255,255,.75);box-shadow:0 6px 0 rgba(0,0,0,.12);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;transition:box-shadow .2s}
+.place .icon{font-size:calc(var(--ph)*.42)}
+.place .label{font-size:clamp(16px,calc(var(--ph)*.15),26px);font-weight:800}
+.place .inside{position:absolute;top:6px;left:6px;right:6px;display:flex;flex-wrap:wrap;justify-content:center;gap:2px;font-size:calc(var(--ph)*.16);opacity:.95}
+.place.glow{box-shadow:0 0 0 6px #ffd34d,0 6px 0 rgba(0,0,0,.12)}
+.place.hint{animation:hint .5s 3}
+@keyframes hint{0%,100%{box-shadow:0 0 0 0 #ff8c1a,0 6px 0 rgba(0,0,0,.12)}50%{box-shadow:0 0 0 12px #ff8c1a,0 6px 0 rgba(0,0,0,.12)}}
+.place.bump{animation:bump .35s}
+@keyframes bump{0%,100%{transform:scale(1)}40%{transform:scale(1.08,.92)}70%{transform:scale(.97,1.04)}}
+.item{position:absolute;font-size:var(--is);z-index:8;cursor:grab;will-change:left,top,transform;touch-action:none}
+.item.drag{transform:scale(1.25) rotate(-6deg);z-index:15;filter:drop-shadow(0 12px 8px rgba(0,0,0,.25))}
+.item.wiggle{animation:wig 1.6s ease-in-out infinite}
+@keyframes wig{0%,100%{rotate:0deg}50%{rotate:6deg}}
+.fx{position:absolute;pointer-events:none;z-index:18}
+</style>
+</head>
+<body>
+<div id="wall"></div><div id="floor"></div><div id="window"></div>
+<a class="round emoji" id="home" href="../../" aria-label="回到遊戲選單">🏠</a>
+<div id="levels"></div>
+<div id="places"></div>
+<script>
+(() => {
+const $ = id => document.getElementById(id);
+['contextmenu', 'gesturestart', 'selectstart', 'dragstart'].forEach(e => addEventListener(e, v => v.preventDefault()));
+document.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+
+/* ---------- 聲音與語音 ---------- */
+let AC, M, NB;
+function initAudio() { if (!AC) { const C = window.AudioContext || window.webkitAudioContext; if (!C) return; AC = new C(); M = AC.createGain(); M.gain.value = 1.2; M.connect(AC.destination); } if (AC.state === 'suspended') AC.resume(); }
+function tone(f, d, ty = 'sine', v = .15, sl = 0, dl = 0) {
+  if (!AC) return; const t = AC.currentTime + dl, o = AC.createOscillator(), g = AC.createGain();
+  o.type = ty; o.frequency.setValueAtTime(f, t); if (sl) o.frequency.exponentialRampToValueAtTime(Math.max(20, f * sl), t + d);
+  g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(v, t + .01); g.gain.exponentialRampToValueAtTime(.0001, t + d);
+  o.connect(g); g.connect(M); o.start(t); o.stop(t + d + .05);
+}
+function noise(d, f, q, v, dl = 0) {
+  if (!AC) return; if (!NB) { NB = AC.createBuffer(1, AC.sampleRate, AC.sampleRate); const a = NB.getChannelData(0); for (let i = 0; i < a.length; i++) a[i] = Math.random() * 2 - 1; }
+  const t = AC.currentTime + dl, s = AC.createBufferSource(); s.buffer = NB; const fl = AC.createBiquadFilter(); fl.type = 'bandpass'; fl.frequency.value = f; fl.Q.value = q;
+  const g = AC.createGain(); g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.0001, t + d); s.connect(fl); fl.connect(g); g.connect(M); s.start(t); s.stop(t + d + .05);
+}
+const vib = p => { try { navigator.vibrate && navigator.vibrate(p); } catch (e) {} };
+let voice = null;
+function pickVoice() { const vs = (window.speechSynthesis && speechSynthesis.getVoices()) || []; voice = vs.find(v => /zh[-_]TW/i.test(v.lang)) || vs.find(v => /^zh/i.test(v.lang)) || null; }
+if (window.speechSynthesis) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+function say(t) { if (!window.speechSynthesis) return; try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = voice ? voice.lang : 'zh-TW'; if (voice) u.voice = voice; u.rate = .9; u.pitch = 1.15; speechSynthesis.speak(u); } catch (e) {} }
+
+/* ---------- 地方與東西 ---------- */
+// sound: 放進去時的聲音；ok: 放對時說的話
+const PLACES = [
+  { id: 'toy', icon: '📦', name: '玩具箱', ok: '玩具收進玩具箱', items: ['🧸', '🚗', '⚽', '🧩', '🪀', '🦆', '🎲'],
+    sound: () => { noise(.12, 500, 1, .4); tone(392, .3, 'triangle', .2, 0, .03); } },
+  { id: 'trash', icon: '🗑️', name: '垃圾桶', ok: '垃圾丟進垃圾桶', items: ['🥤', '🧃', '📰', '🥡', '🍂'],
+    sound: () => { noise(.25, 300, .8, .5); tone(140, .2, 'sine', .3, .6); } },
+  { id: 'sink', icon: '🚰', name: '水槽', ok: '碗盤放進水槽', items: ['🥣', '🍽️', '🥄', '🥛', '🍴'],
+    sound: () => { noise(.5, 2500, .6, .2); tone(900, .12, 'sine', .15, .6, .05); tone(700, .12, 'sine', .15, .6, .2); } },
+  { id: 'dog', icon: '🛖', name: '狗窩', ok: '狗狗回狗窩睡覺囉', items: ['🐕', '🦴'],
+    sound: () => { tone(520, .15, 'square', .1, .6); tone(520, .15, 'square', .1, .6, .2); } },
+  { id: 'laundry', icon: '🧺', name: '洗衣籃', ok: '衣服放進洗衣籃', items: ['👕', '🧦', '👖', '👗'],
+    sound: () => noise(.3, 900, .7, .3) },
+  { id: 'books', icon: '📚', name: '書架', ok: '書放回書架', items: ['📕', '📗', '📘', '📙'],
+    sound: () => { noise(.06, 1500, 2, .4); tone(300, .1, 'sine', .2, .8); } },
+];
+const PICKUP = { '🐕': () => { tone(600, .1, 'square', .1, .6); tone(600, .1, 'square', .1, .6, .15); }, '🦆': () => tone(700, .15, 'sawtooth', .08, .7) };
+// 關卡：幾個地方（狗窩與玩具箱一定在，比較好認）
+const LEVELS = [2, 3, 4, 6];
+let level = 0, round = 0;
+try { level = Math.min(LEVELS.length - 1, +localStorage.getItem('house-level') || 0); } catch (e) {}
+const levelsEl = $('levels');
+LEVELS.forEach((n, i) => {
+  const b = document.createElement('button'); b.className = 'lv'; b.textContent = n; b.setAttribute('aria-label', n + ' 個地方');
+  b.onclick = () => { initAudio(); level = i; tone(440 + i * 80, .15, 'triangle', .15); setup(); };
+  levelsEl.appendChild(b);
+});
+
+const placesEl = $('places');
+let places = [], items = [], left = 0, PW = 150, PH = 150, IS = 80;
+function setup() {
+  levelsEl.querySelectorAll('.lv').forEach((b, i) => b.classList.toggle('on', i === level));
+  try { localStorage.setItem('house-level', level); } catch (e) {}
+  items.forEach(t => t.el.remove()); items = []; placesEl.innerHTML = ''; places = [];
+  const n = LEVELS[level];
+  const order = ['toy', 'dog', 'trash', 'sink', 'laundry', 'books'];
+  const chosen = [...order.slice(0, 2), ...[...order.slice(2)].sort(() => Math.random() - .5)].slice(0, n).sort(() => Math.random() - .5);
+  // 尺寸
+  const W = innerWidth, H = innerHeight;
+  PW = Math.min(200, (W - 24 - (n - 1) * 14) / n); PH = Math.min(PW * 1.05, H * .26, 190);
+  IS = Math.max(54, Math.min(100, Math.min(W, H) * .11));
+  document.body.style.setProperty('--pw', PW + 'px'); document.body.style.setProperty('--ph', PH + 'px'); document.body.style.setProperty('--is', IS + 'px');
+  for (const id of chosen) {
+    const P = PLACES.find(p => p.id === id);
+    const el = document.createElement('div'); el.className = 'place';
+    el.innerHTML = `<div class="inside emoji"></div><div class="icon emoji">${P.icon}</div><div class="label">${P.name}</div>`;
+    placesEl.appendChild(el);
+    places.push({ P, el, inside: el.querySelector('.inside') });
+  }
+  // 每個地方 1～3 樣東西，總數最多 9
+  const per = n <= 2 ? 2 : n <= 4 ? 2 : 1;
+  const list = [];
+  for (const pl of places) {
+    const pool = [...pl.P.items].sort(() => Math.random() - .5);
+    const k = pl.P.id === 'dog' ? 1 + (per > 1 && Math.random() < .5 ? 1 : 0) : per + (n >= 6 && Math.random() < .5 ? 1 : 0);
+    const ks = pl.P.id === 'dog' ? ['🐕', '🦴'].slice(0, k) : pool.slice(0, k);
+    for (const e of ks) list.push({ e, home: pl });
+  }
+  list.sort(() => Math.random() - .5);
+  left = list.length;
+  const top = H * .14, bottom = H - PH - 40 - IS, spots = [];
+  list.forEach((it, i) => {
+    let x, y, tries = 0;
+    do { x = 20 + Math.random() * (W - IS - 40); y = top + Math.random() * Math.max(10, bottom - top); tries++; }
+    while (tries < 80 && (spots.some(s => Math.hypot(s.x - x, s.y - y) < IS * 1.25) || (x < 90 && y < 90) || (x > W - 260 && y < 80)));
+    spots.push({ x, y });
+    const el = document.createElement('div'); el.className = 'item emoji' + (it.e === '🐕' ? ' wiggle' : ''); el.textContent = it.e;
+    el.style.left = x + 'px'; el.style.top = y + 'px'; el.style.transform = 'scale(0)'; el.style.transition = 'transform .35s cubic-bezier(.3,1.6,.5,1)';
+    document.body.appendChild(el);
+    setTimeout(() => { el.style.transform = ''; tone(500 + i * 40, .1, 'sine', .08, 1.5); }, 150 + i * 90);
+    setTimeout(() => { el.style.transition = ''; }, 600 + i * 90);
+    const t = { ...it, el, x, y, ox: x, oy: y, done: false };
+    el.addEventListener('pointerdown', ev => grab(ev, t));
+    items.push(t);
+  });
+  setTimeout(() => say(round === 0 ? '我們來整理屋子吧！' : '又亂了，再整理一次！'), 300);
+}
+
+/* ---------- 拖拉 ---------- */
+let drag = null;
+function grab(ev, t) {
+  ev.preventDefault(); initAudio();
+  if (t.done || drag) return;
+  try { t.el.setPointerCapture(ev.pointerId); } catch (_) {}
+  const r = t.el.getBoundingClientRect();
+  drag = { t, id: ev.pointerId, dx: ev.clientX - r.left, dy: ev.clientY - r.top };
+  t.el.classList.add('drag'); (PICKUP[t.e] || (() => tone(600, .08, 'sine', .12, 1.3)))(); vib(8);
+}
+function placeAt(cx, cy) {
+  let best = null, bd = 1e9;
+  for (const pl of places) {
+    const r = pl.el.getBoundingClientRect(), pad = IS * .5;
+    if (cx > r.left - pad && cx < r.right + pad && cy > r.top - pad * 1.6 && cy < r.bottom + pad) {
+      const d = Math.hypot(cx - (r.left + r.width / 2), cy - (r.top + r.height / 2)); if (d < bd) { bd = d; best = pl; }
+    }
+  }
+  return best;
+}
+addEventListener('pointermove', ev => {
+  if (!drag || ev.pointerId !== drag.id) return;
+  const t = drag.t; t.x = ev.clientX - drag.dx; t.y = ev.clientY - drag.dy;
+  t.el.style.left = t.x + 'px'; t.el.style.top = t.y + 'px';
+  const over = placeAt(t.x + IS / 2, t.y + IS / 2);
+  places.forEach(pl => pl.el.classList.toggle('glow', pl === over));
+});
+function release(ev) {
+  if (!drag || ev.pointerId !== drag.id) return;
+  const t = drag.t; drag = null; t.el.classList.remove('drag'); places.forEach(pl => pl.el.classList.remove('glow'));
+  const pl = placeAt(t.x + IS / 2, t.y + IS / 2);
+  if (!pl) { tone(260, .12, 'sine', .12, .8); return; } // 放在地上就留在那裡
+  if (pl === t.home) putAway(t, pl);
+  else wrong(t, pl);
+}
+addEventListener('pointerup', release); addEventListener('pointercancel', release);
+
+function putAway(t, pl) {
+  t.done = true; left--;
+  const r = pl.el.getBoundingClientRect();
+  t.el.style.transition = 'left .3s ease-in,top .3s ease-in,transform .3s,opacity .3s';
+  t.el.style.left = (r.left + r.width / 2 - IS / 2) + 'px'; t.el.style.top = (r.top + r.height * .3 - IS / 2) + 'px'; t.el.style.transform = 'scale(.35)'; t.el.style.opacity = '0';
+  setTimeout(() => {
+    t.el.remove(); pl.inside.textContent += t.e === '🐕' ? '💤' : t.e;
+    pl.el.classList.remove('bump'); void pl.el.offsetWidth; pl.el.classList.add('bump');
+    pl.P.sound(); vib([10, 20, 10]);
+    stars(r.left + r.width / 2, r.top, 4);
+    if (left === 0) done(); else say(pl.P.ok);
+  }, 300);
+}
+function wrong(t, pl) {
+  tone(330, .18, 'sine', .12, .8); tone(260, .22, 'sine', .12, .8, .15);
+  say(`${t.home.P.name === '狗窩' ? '狗狗' : '這個'}要放${t.home.P.name}喔`);
+  t.el.style.transition = 'left .45s cubic-bezier(.3,1.4,.5,1),top .45s cubic-bezier(.3,1.4,.5,1)';
+  t.x = t.ox; t.y = t.oy; t.el.style.left = t.x + 'px'; t.el.style.top = t.y + 'px';
+  setTimeout(() => t.el.style.transition = '', 460);
+  const h = t.home.el; h.classList.remove('hint'); void h.offsetWidth; h.classList.add('hint');
+}
+function fx(e, x, y, vx, vy, size, life = 1.2, g = 600) {
+  const el = document.createElement('div'); el.className = 'fx emoji'; el.textContent = e; el.style.fontSize = size + 'px'; document.body.appendChild(el);
+  const t0 = performance.now();
+  (function step(now) { const t = (now - t0) / 1000; if (t > life) return el.remove();
+    el.style.transform = `translate(${x + vx * t - size / 2}px,${y + vy * t + g * t * t / 2 - size / 2}px) rotate(${t * 3}rad)`; el.style.opacity = Math.min(1, (life - t) * 2);
+    requestAnimationFrame(step); })(t0);
+}
+function stars(x, y, n) { for (let i = 0; i < n; i++) { const a = -Math.PI / 2 + (Math.random() - .5) * 2, s = 250 + Math.random() * 200; fx('⭐', x, y, Math.cos(a) * s, Math.sin(a) * s, 34); } }
+function done() {
+  say('屋子好乾淨！你好棒！');
+  [523, 659, 784, 1047].forEach((f, i) => tone(f, .35, 'triangle', .18, 0, .2 + i * .13));
+  for (let i = 0; i < 30; i++) setTimeout(() => fx(['🎉', '⭐', '✨', '💖'][i % 4], Math.random() * innerWidth, innerHeight + 20, (Math.random() - .5) * 200, -850 - Math.random() * 400, 40 + Math.random() * 30, 2.2, 700), i * 45);
+  vib([20, 40, 20, 40, 60]);
+  setTimeout(() => { round++; if (level < 2) level++; setup(); }, 3800); // 前兩關會自動多一個地方
+}
+addEventListener('resize', () => { if (!drag) setup(); });
+setup();
+})();
+</script>
+</body>
+</html>
