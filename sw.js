@@ -1,5 +1,5 @@
 // 離線快取：先拿網路上的最新版，沒網路時用快取。新增遊戲時把路徑加進 FILES。
-const CACHE = 'games-v4';
+const CACHE = 'games-v5';
 const FILES = [
   './',
   './index.html',
@@ -15,6 +15,8 @@ const FILES = [
   './games/tidy-up/',
   './games/colors/',
   './games/cars/',
+  './games/tidy-house/',
+  './games/coloring/fonts/noto-emoji-lines.woff2',
 ];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
