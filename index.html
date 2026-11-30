@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="小遊戲">
+<meta name="theme-color" content="#1d2b3a">
+<title>小遊戲</title>
+<style>
+:root{--bg:#1d2b3a;--card:#2a3d52;--text:#fff;--sub:#b9c8d8}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;background:var(--bg);color:var(--text);
+  font-family:-apple-system,BlinkMacSystemFont,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+main{max-width:1100px;margin:0 auto;padding:max(24px,env(safe-area-inset-top)) 16px 32px}
+h1{font-size:clamp(28px,5vw,44px);text-align:center;margin:8px 0 28px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:20px}
+.card{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;
+  aspect-ratio:1;border-radius:28px;background:var(--card);color:var(--text);text-decoration:none;
+  box-shadow:0 6px 0 rgba(0,0,0,.25);transition:transform .1s;-webkit-tap-highlight-color:transparent}
+.card:active{transform:scale(.96) translateY(4px);box-shadow:0 2px 0 rgba(0,0,0,.25)}
+.icon{font-size:clamp(72px,12vw,110px);line-height:1}
+.name{font-size:clamp(24px,3.4vw,32px);font-weight:700}
+</style>
+</head>
+<body>
+<main>
+  <h1>🎮 小遊戲</h1>
+  <div class="grid">
+    <a class="card" href="games/fruit-slice/" style="background:#c0453f"><span class="icon">🍉</span><span class="name">切切樂</span></a>
+    <!-- 新遊戲：複製上面一行，改 href、圖示、名稱與顏色 -->
+  </div>
+</main>
+</body>
+</html>
