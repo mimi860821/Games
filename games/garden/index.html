@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#a8e0ff">
+<link rel="manifest" href="../../manifest.webmanifest">
+<link rel="apple-touch-icon" href="../../icons/icon-180.png">
+<link rel="stylesheet" href="../../common/kid.css">
+<title>種花園</title>
+<style>
+:root{--bg:#a8e0ff;--accent:#ff8c1a;--u:min(1vw,1.3vh)}
+#scene{position:absolute;inset:0;overflow:hidden;background:linear-gradient(#8fd3ff,#dff4ff 55%,#8ccf6a 55%)}
+.top{position:absolute;left:0;right:0;top:0}
+#sun{position:absolute;right:7%;top:9%;width:calc(var(--u)*16);height:calc(var(--u)*16);cursor:pointer;-webkit-tap-highlight-color:transparent;z-index:4}
+#sun .ray{position:absolute;inset:-25%;background:repeating-conic-gradient(rgba(255,214,60,.55) 0 10deg,transparent 10deg 30deg);border-radius:50%;animation:spin 14s linear infinite;-webkit-mask:radial-gradient(transparent 42%,#000 43%);mask:radial-gradient(transparent 42%,#000 43%)}
+#sun .disk{position:absolute;inset:0;border-radius:50%;background:radial-gradient(circle at 40% 38%,#fff6a0,#ffd23c 60%,#ffb300);box-shadow:0 0 calc(var(--u)*4) #ffe066;display:flex;align-items:center;justify-content:center;font-size:calc(var(--u)*6)}
+#sun.shine .ray{animation:spin 2s linear infinite;inset:-60%}
+#sun.shine .disk{transform:scale(1.15);transition:transform .3s}
+#sun.hint,#cloud.hint{animation:hint 1s infinite alternate}
+@keyframes hint{to{filter:drop-shadow(0 0 14px #fff) drop-shadow(0 0 6px #ff8c1a)}}
+@keyframes spin{to{transform:rotate(360deg)}}
+#cloud{position:absolute;left:18%;top:10%;width:calc(var(--u)*22);height:calc(var(--u)*11);cursor:pointer;-webkit-tap-highlight-color:transparent;z-index:4;transition:left 1s ease-in-out,top 1s ease-in-out}
+#cloud .b{position:absolute;background:#fff;border-radius:50%;box-shadow:inset 0 calc(var(--u)*-1) 0 #dbe9f5}
+#cloud.rain .b{background:#c9d6e3;box-shadow:inset 0 calc(var(--u)*-1) 0 #a9b8c7}
+#bed{position:absolute;left:4%;right:4%;top:60%;height:24%;background:#8a5a34;border-radius:calc(var(--u)*4);box-shadow:inset 0 calc(var(--u)*1.4) 0 rgba(0,0,0,.18),0 calc(var(--u)*1) 0 #6b4426;display:flex;justify-content:space-around;align-items:center;padding:0 2%}
+.plot{position:relative;width:calc(var(--u)*15);height:100%;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.plot .soil{position:absolute;left:8%;right:8%;top:42%;height:30%;border-radius:50%;background:#6b4426;transition:background .5s}
+.plot.wet .soil{background:#3f2614;box-shadow:0 0 0 calc(var(--u)*.6) rgba(120,190,255,.5)}
+.plot .mound{position:absolute;left:30%;right:30%;top:40%;height:16%;border-radius:50% 50% 30% 30%;background:#a06a3c;display:none}
+.plot.s1 .mound{display:block}
+.plot .plant{position:absolute;left:50%;bottom:44%;transform:translateX(-50%);line-height:1;transform-origin:50% 100%;font-size:0;transition:font-size .5s cubic-bezier(.3,1.5,.5,1)}
+.plot.pop .plant{animation:pop .5s}
+@keyframes pop{40%{transform:translateX(-50%) scale(1.3)}}
+.plot.wig .plant{animation:wig .5s}
+@keyframes wig{25%{transform:translateX(-50%) rotate(-10deg)}75%{transform:translateX(-50%) rotate(10deg)}}
+.plot .need{position:absolute;left:50%;top:-6%;transform:translateX(-50%);font-size:calc(var(--u)*4);opacity:0;transition:opacity .3s;pointer-events:none}
+.plot.empty .need{opacity:.85;animation:bob 1s infinite alternate}
+@keyframes bob{to{transform:translateX(-50%) translateY(-20%)}}
+.visitor{position:absolute;font-size:calc(var(--u)*5);line-height:1;pointer-events:none;z-index:5}
+#can{position:absolute;left:3%;bottom:max(2%,env(safe-area-inset-bottom));width:calc(var(--u)*17);height:calc(var(--u)*13);touch-action:none;cursor:grab;z-index:8}
+#can svg{width:100%;height:100%}
+#can.drag{position:fixed;transform:rotate(30deg);transform-origin:40% 50%}
+#can.hint svg{filter:drop-shadow(0 0 10px #fff) drop-shadow(0 0 6px #2fa8e0)}
+.drop{position:fixed;width:7px;height:12px;border-radius:50% 50% 50% 50%/60% 60% 40% 40%;background:#5cc4f5;pointer-events:none;z-index:9}
+#again{position:absolute;left:50%;bottom:max(14px,env(safe-area-inset-bottom));transform:translateX(-50%);height:70px;font-size:26px;padding:0 24px;display:none;z-index:9}
+#again .emoji{font-size:38px}
+#msg{position:absolute;left:50%;top:max(14px,env(safe-area-inset-top));transform:translateX(-50%);background:#fff;border-radius:24px;padding:10px 20px;font-size:clamp(18px,3vmin,26px);font-weight:800;box-shadow:0 4px 0 rgba(0,0,0,.08);white-space:nowrap;z-index:22;pointer-events:none}
+</style>
+</head>
+<body>
+<div id="scene">
+  <div id="cloud"><div class="b" style="left:0;top:35%;width:40%;height:60%"></div><div class="b" style="left:22%;top:0;width:45%;height:85%"></div><div class="b" style="left:52%;top:22%;width:46%;height:70%"></div></div>
+  <div id="sun"><div class="ray"></div><div class="disk emoji">😊</div></div>
+  <div id="bed"></div>
+  <div id="can"><svg viewBox="0 0 170 130" aria-hidden="true">
+    <path d="M118 56 L160 24 L166 32 L128 70 Z" fill="#2fa8e0"/><ellipse cx="163" cy="27" rx="9" ry="13" transform="rotate(40 163 27)" fill="#1d8cc2"/>
+    <rect x="30" y="44" width="92" height="76" rx="16" fill="#3fb6e8"/><rect x="30" y="44" width="92" height="16" rx="8" fill="#7fd0ff"/>
+    <path d="M44 46 Q76 4 108 46" fill="none" stroke="#1d8cc2" stroke-width="10" stroke-linecap="round"/>
+    <circle cx="62" cy="86" r="12" fill="#ffd34d"/><circle cx="90" cy="92" r="8" fill="#ff8fb8"/></svg></div>
+  <button class="pill" id="again"><span class="emoji">🌱</span>再種一次</button>
+</div>
+<div class="top"><a class="round emoji" href="../../" aria-label="回到遊戲選單">🏠</a></div>
+<div id="msg"></div>
+<script src="../../common/kid.js"></script>
+<script>
+(() => {
+const K = Kid, $ = id => document.getElementById(id);
+const FLOWERS = [['🌷', '鬱金香'], ['🌻', '向日葵'], ['🌹', '玫瑰花'], ['🌼', '小黃花'], ['🌸', '櫻花'], ['🌺', '扶桑花']];
+const SIZE = [0, 0, 6, 8, 7, 11]; // 各階段大小（單位 u）
+let plots = [], gen = 0, busy = false;
+const msg = t => $('msg').textContent = t;
+const N = () => innerWidth < innerHeight ? 4 : 5;
+
+function build() {
+  gen++; $('bed').innerHTML = ''; document.querySelectorAll('.visitor').forEach(v => v.remove()); $('again').style.display = 'none';
+  plots = Array.from({ length: N() }, () => {
+    const el = document.createElement('div'); el.className = 'plot empty';
+    el.innerHTML = '<div class="soil"></div><div class="mound"></div><div class="plant emoji"></div><div class="need emoji">👆</div>';
+    $('bed').appendChild(el);
+    const p = { el, st: 0, wet: false, f: K.pick(FLOWERS) };
+    el.addEventListener('pointerdown', e => { e.preventDefault(); K.audio(); tapPlot(p); });
+    return p;
+  });
+  hint();
+}
+function render(p) {
+  const el = p.el, pl = el.querySelector('.plant');
+  el.className = 'plot' + (p.st === 0 ? ' empty' : '') + (p.st === 1 ? ' s1' : '') + (p.wet ? ' wet' : '');
+  pl.textContent = p.st === 2 ? '🌱' : p.st === 3 ? '🌿' : p.st >= 4 ? p.f[0] : '';
+  pl.style.fontSize = `calc(var(--u)*${SIZE[p.st]})`;
+}
+function hint() {
+  const empty = plots.some(p => p.st === 0), dry = plots.some(p => p.st > 0 && p.st < 5 && !p.wet), wet = plots.some(p => p.wet && p.st < 5);
+  $('can').classList.toggle('hint', !empty && dry);
+  $('cloud').classList.toggle('hint', !empty && dry);
+  $('sun').classList.toggle('hint', !empty && !dry && wet);
+  if (empty) msg('點泥土，種下種子 🌰');
+  else if (dry) msg('幫種子澆水 💧（水壺或雲）');
+  else if (wet) msg('點太陽，曬曬太陽 ☀️');
+}
+function tapPlot(p) {
+  if (p.st === 0) {
+    p.st = 1; render(p);
+    const r = p.el.getBoundingClientRect();
+    for (let i = 0; i < 3; i++) K.noise(.1, 700, 1, .25, i * .15);
+    K.fx('🟤', r.left + r.width * .4, r.top + r.height * .5, { vx: -120, vy: -260, size: 18 }); K.fx('🟤', r.left + r.width * .6, r.top + r.height * .5, { vx: 120, vy: -260, size: 18 });
+    K.fx('🌰', r.left + r.width / 2, r.top - 20, { vx: 0, vy: 80, g: 600, life: .5, size: 30 });
+    K.pluck(660, 'xylo', .3, .4); K.say(plots.every(q => q.st > 0) ? '種好了！來澆水' : '放種子');
+    hint();
+  } else if (p.st === 5) {
+    p.el.classList.remove('wig'); void p.el.offsetWidth; p.el.classList.add('wig');
+    K.pluck(K.pick([784, 880, 988, 1047, 1175]), 'bell', .2); K.say(p.f[1]);
+  } else { p.el.classList.remove('wig'); void p.el.offsetWidth; p.el.classList.add('wig'); K.tone(500, .1, 'sine', .1); }
+}
+function water(p) {
+  if (p.st === 0 || p.st === 5 || p.wet) return false;
+  p.wet = true; render(p); K.pluck(520, 'xylo', .2); hint(); return true;
+}
+// 太陽：濕濕的都長大一點
+$('sun').addEventListener('pointerdown', e => {
+  e.preventDefault(); K.audio(); if (busy) return;
+  const grow = plots.filter(p => p.wet && p.st > 0 && p.st < 5);
+  $('sun').classList.add('shine'); setTimeout(() => $('sun').classList.remove('shine'), 1500);
+  [523, 659, 784, 1047].forEach((f, i) => K.pluck(f, 'music', .18, i * .1));
+  if (!grow.length) { K.say(plots.some(p => p.st > 0 && p.st < 5) ? '要先澆水喔' : '太陽暖暖的'); return; }
+  busy = true; const my = gen;
+  grow.forEach((p, i) => setTimeout(() => {
+    if (gen !== my) return;
+    p.wet = false; p.st++; render(p); p.el.classList.remove('pop'); void p.el.offsetWidth; p.el.classList.add('pop');
+    K.tone(400 + p.st * 120, .3, 'sine', .14, 1.5); const r = p.el.getBoundingClientRect(); K.burst(r.left + r.width / 2, r.top + r.height * .2, ['✨'], 3, 26);
+    if (p.st === 5) bloom(p);
+  }, 600 + i * 250));
+  setTimeout(() => {
+    if (gen !== my) return; busy = false;
+    const max = Math.max(...grow.map(p => p.st));
+    if (plots.every(p => p.st === 5)) done();
+    else { K.say(max === 2 ? '長出小芽了！' : max === 3 ? '長出葉子了！' : max === 4 ? '開出小花了！再長大一點' : '開花了！'); hint(); }
+  }, 700 + grow.length * 250);
+});
+function bloom(p) {
+  K.bingo();
+  const v = document.createElement('div'); v.className = 'visitor emoji'; v.textContent = K.pick(['🦋', '🐝', '🦋', '🐞']);
+  $('scene').appendChild(v); const ph = Math.random() * 6, sp = K.rand(1.2, 2);
+  (function fly(t) {
+    if (!v.isConnected) return; const r = p.el.getBoundingClientRect(), s = t / 1000 * sp + ph;
+    v.style.left = (r.left + r.width / 2 + Math.cos(s) * r.width * .6 - 20) + 'px'; v.style.top = (r.top - r.height * .15 + Math.sin(s * 2) * r.height * .2) + 'px';
+    v.style.transform = `scaleX(${Math.sin(s) > 0 ? -1 : 1})`;
+    requestAnimationFrame(fly);
+  })(performance.now());
+}
+function done() {
+  const my = gen; msg('花園好漂亮！🌸'); K.cheer(); K.party(); K.say('哇！花都開了，花園好漂亮');
+  setTimeout(() => { if (gen === my) $('again').style.display = 'flex'; }, 2500);
+}
+$('again').onclick = () => { K.audio(); K.say('再種一次'); build(); };
+
+// 雲：飄過來下雨，全部澆水
+$('cloud').addEventListener('pointerdown', e => {
+  e.preventDefault(); K.audio(); const c = $('cloud'); if (c.classList.contains('rain')) return;
+  const bed = $('bed').getBoundingClientRect();
+  c.classList.add('rain'); c.style.left = `calc(50% - var(--u)*11)`; c.style.top = '28%';
+  K.say('下雨囉！');
+  const t0 = performance.now(), my = gen;
+  setTimeout(() => {
+    for (let i = 0; i < 16; i++) K.noise(.12, K.rand(3000, 6000), 1, .08, i * .1);
+    (function rain(now) {
+      const cr = c.getBoundingClientRect();
+      for (let k = 0; k < 3; k++) dropFx(K.rand(bed.left, bed.right), cr.bottom - 10, bed.top + bed.height * .5);
+      if (now - t0 < 2600) requestAnimationFrame(rain);
+      else { if (gen === my) plots.forEach(water); c.classList.remove('rain'); c.style.left = ''; c.style.top = ''; }
+    })(performance.now());
+  }, 900);
+});
+function dropFx(x, y, y2) {
+  const d = document.createElement('div'); d.className = 'drop'; d.style.left = x + 'px'; d.style.top = y + 'px'; document.body.appendChild(d);
+  d.animate([{ transform: 'translateY(0)' }, { transform: `translateY(${y2 - y}px)` }], { duration: 500, easing: 'ease-in' }).onfinish = () => d.remove();
+}
+
+// 水壺：拖到植物上面澆水
+const can = $('can');
+can.addEventListener('pointerdown', e => {
+  e.preventDefault(); K.audio(); try { can.setPointerCapture(e.pointerId); } catch (_) {}
+  const r = can.getBoundingClientRect(), ox = e.clientX - r.left, oy = e.clientY - r.top;
+  can.classList.add('drag'); let last = 0;
+  const move = m => {
+    can.style.left = (m.clientX - ox) + 'px'; can.style.top = (m.clientY - oy) + 'px';
+    const cr = can.getBoundingClientRect(), sx = cr.right - cr.width * .08, sy = cr.bottom - cr.height * .3, now = performance.now();
+    if (now - last > 60) { last = now; dropFx(sx + K.rand(-6, 6), sy, sy + 90); if (Math.random() < .3) K.noise(.1, 4000, 1, .05); }
+    const p = plots.find(p => { const b = p.el.getBoundingClientRect(); return sx > b.left - 10 && sx < b.right + 10 && sy < b.bottom && sy > b.top - b.height * 1.6; });
+    if (p) water(p);
+  };
+  const end = () => { can.removeEventListener('pointermove', move); can.removeEventListener('pointerup', end); can.removeEventListener('pointercancel', end); can.classList.remove('drag'); can.style.left = can.style.top = ''; };
+  can.addEventListener('pointermove', move); can.addEventListener('pointerup', end); can.addEventListener('pointercancel', end);
+  move(e);
+});
+
+build();
+setTimeout(() => K.say('我們來種花！點泥土種種子'), 600);
+})();
+</script>
+</body>
+</html>
