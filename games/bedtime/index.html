@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#3a3570">
+<link rel="manifest" href="../../manifest.webmanifest">
+<link rel="apple-touch-icon" href="../../icons/icon-180.png">
+<link rel="stylesheet" href="../../common/kid.css">
+<title>晚安睡覺</title>
+<style>
+:root{--bg:#3a3570;--accent:#ffd34d;--u:min(1vw,1.35vh)}
+.top{position:absolute;left:0;right:0;top:0}
+#room{position:absolute;inset:0;overflow:hidden}
+#wall{position:absolute;inset:0 0 30% 0;background:#b8b0e8;background-image:radial-gradient(circle,rgba(255,255,255,.25) 0 calc(var(--u)*.8),transparent calc(var(--u)*.9));background-size:calc(var(--u)*9) calc(var(--u)*9)}
+#floor{position:absolute;inset:70% 0 0 0;background:#c99a6b;background-image:repeating-linear-gradient(90deg,rgba(0,0,0,.06) 0 2px,transparent 2px calc(var(--u)*14))}
+#rug{position:absolute;left:22%;right:22%;top:80%;height:12%;border-radius:50%;background:#ff9fb8;box-shadow:inset 0 0 0 calc(var(--u)*1.2) #ffc7d6}
+/* 窗戶 */
+#win{position:absolute;left:7%;top:12%;width:calc(var(--u)*24);height:calc(var(--u)*22);border:calc(var(--u)*1.3) solid #fff;border-radius:calc(var(--u)*2);background:linear-gradient(#1b1f5c,#4a3f8f);overflow:hidden;transition:background 1.5s}
+#win::before,#win::after{content:'';position:absolute;background:#fff}
+#win::before{left:50%;top:0;bottom:0;width:calc(var(--u)*1);transform:translateX(-50%)}
+#win::after{top:50%;left:0;right:0;height:calc(var(--u)*1);transform:translateY(-50%)}
+#moon{position:absolute;right:12%;top:8%;font-size:calc(var(--u)*8);transition:transform 1.5s,opacity 1.5s}
+.wstar{position:absolute;font-size:calc(var(--u)*2.4);animation:tw 1.6s infinite alternate;opacity:.6}
+@keyframes tw{to{opacity:1;transform:scale(1.3)}}
+body.day #win{background:linear-gradient(#7fd3ff,#d8f3ff)}
+body.day #moon{transform:translateY(160%);opacity:0}
+body.day .wstar{opacity:0!important}
+#sun{position:absolute;left:14%;top:110%;font-size:calc(var(--u)*9);transition:top 1.5s}
+body.day #sun{top:10%}
+/* 燈 */
+.lamp{position:absolute;cursor:pointer;-webkit-tap-highlight-color:transparent;z-index:6}
+.lamp .glow{position:absolute;pointer-events:none;border-radius:50%;background:radial-gradient(rgba(255,236,150,.75),rgba(255,236,150,0) 70%);transition:opacity .4s}
+.lamp.off .glow{opacity:0}
+#ceil{left:50%;top:0;transform:translateX(-50%);width:calc(var(--u)*14);height:calc(var(--u)*26);display:flex;flex-direction:column;align-items:center}
+#ceil .cord{width:3px;flex:1;background:#5a5480}
+#ceil .bulb{font-size:calc(var(--u)*9);line-height:1;transition:filter .4s}
+#ceil.off .bulb{filter:grayscale(1) brightness(.55)}
+#ceil .glow{left:50%;bottom:calc(var(--u)*-10);width:calc(var(--u)*34);height:calc(var(--u)*34);transform:translateX(-50%)}
+#floorlamp{right:5%;top:28%;width:calc(var(--u)*14);height:calc(var(--u)*46)}
+#floorlamp .shade{position:absolute;left:0;right:0;top:0;height:calc(var(--u)*10);background:#ffcf5a;clip-path:polygon(20% 0,80% 0,100% 100%,0 100%);transition:background .4s}
+#floorlamp .pole{position:absolute;left:50%;top:calc(var(--u)*10);bottom:calc(var(--u)*2);width:calc(var(--u)*1.2);transform:translateX(-50%);background:#6b5a4a}
+#floorlamp .base{position:absolute;left:20%;right:20%;bottom:0;height:calc(var(--u)*2.2);border-radius:calc(var(--u)*2) calc(var(--u)*2) 0 0;background:#6b5a4a}
+#floorlamp .glow{left:50%;top:calc(var(--u)*-6);width:calc(var(--u)*34);height:calc(var(--u)*34);transform:translateX(-50%)}
+#floorlamp.off .shade{background:#9c8f7a}
+#tv{right:25%;top:33%;width:calc(var(--u)*17);height:calc(var(--u)*13)}
+#tv .scr{position:absolute;inset:0;border-radius:calc(var(--u)*1.6);border:calc(var(--u)*1.2) solid #333;background:#58c7ff;overflow:hidden;display:flex;align-items:center;justify-content:center;font-size:calc(var(--u)*6)}
+#tv .scr span{animation:bob .8s infinite alternate}
+@keyframes bob{to{transform:translateY(-12%) rotate(8deg)}}
+#tv .legs{position:absolute;left:20%;right:20%;bottom:calc(var(--u)*-3);height:calc(var(--u)*3);border-left:calc(var(--u)*1) solid #333;border-right:calc(var(--u)*1) solid #333}
+#tv .glow{left:50%;top:50%;width:calc(var(--u)*34);height:calc(var(--u)*30);transform:translate(-50%,-50%);background:radial-gradient(rgba(120,210,255,.55),rgba(120,210,255,0) 70%)}
+#tv.off .scr{background:#1d2233}
+#tv.off .scr span{display:none}
+.lamp.off:not(.hint){filter:none}
+.lamp.hint{animation:hint 1s infinite alternate}
+@keyframes hint{to{filter:drop-shadow(0 0 10px #fff)}}
+/* 床 */
+#beds{position:absolute;left:0;right:calc(var(--u)*17);top:57%;display:flex;justify-content:center;gap:calc(var(--u)*3);z-index:7}
+.bed{position:relative;width:calc(var(--u)*24);height:calc(var(--u)*24);cursor:pointer;-webkit-tap-highlight-color:transparent}
+.bed .head{position:absolute;left:0;right:0;top:0;height:calc(var(--u)*16);border-radius:calc(var(--u)*6) calc(var(--u)*6) 0 0;background:var(--wood)}
+.bed .mat{position:absolute;left:calc(var(--u)*-1);right:calc(var(--u)*-1);top:calc(var(--u)*12);bottom:calc(var(--u)*3);border-radius:calc(var(--u)*2);background:#fff;box-shadow:0 calc(var(--u)*.8) 0 rgba(0,0,0,.15)}
+.bed .leg{position:absolute;bottom:0;width:calc(var(--u)*2);height:calc(var(--u)*4);background:var(--wood)}
+.bed .pillow{position:absolute;left:18%;right:18%;top:calc(var(--u)*9);height:calc(var(--u)*6);border-radius:calc(var(--u)*3);background:#f4f4ff}
+.bed .ani{position:absolute;left:50%;top:calc(var(--u)*2.5);font-size:calc(var(--u)*13);line-height:1;transform:translateX(-50%);transition:transform .6s;transform-origin:50% 90%}
+.bed.awake .ani{animation:jump .9s infinite}
+.bed.awake:nth-child(2) .ani{animation-delay:.3s}.bed.awake:nth-child(3) .ani{animation-delay:.6s}
+@keyframes jump{0%,100%{transform:translateX(-50%) translateY(0)}40%{transform:translateX(-50%) translateY(-28%) rotate(-6deg)}}
+.bed.sleep .ani{transform:translateX(-50%) translateY(8%) rotate(-14deg);animation:breathe 2.6s infinite}
+@keyframes breathe{50%{transform:translateX(-50%) translateY(6%) rotate(-14deg) scale(1.04)}}
+.bed .blanket{position:absolute;left:calc(var(--u)*-1.5);right:calc(var(--u)*-1.5);bottom:calc(var(--u)*2.6);height:calc(var(--u)*4);border-radius:calc(var(--u)*2.4) calc(var(--u)*2.4) calc(var(--u)*1.4) calc(var(--u)*1.4);background:var(--bl);background-image:radial-gradient(circle,rgba(255,255,255,.5) 0 calc(var(--u)*.7),transparent calc(var(--u)*.8));background-size:calc(var(--u)*4) calc(var(--u)*4);transition:height .7s cubic-bezier(.3,1.3,.5,1);z-index:2;box-shadow:0 calc(var(--u)*.6) 0 rgba(0,0,0,.12)}
+.bed.sleep .blanket{height:calc(var(--u)*8.5)}
+#dark{position:absolute;inset:0;background:#0b0a2a;pointer-events:none;opacity:0;transition:opacity .8s;z-index:8}
+#msg{position:absolute;left:50%;top:max(14px,env(safe-area-inset-top));transform:translateX(-50%);background:#fff;border-radius:24px;padding:10px 20px;font-size:clamp(18px,3vmin,26px);font-weight:800;box-shadow:0 4px 0 rgba(0,0,0,.08);white-space:nowrap;z-index:12;pointer-events:none}
+#morning{position:absolute;left:50%;bottom:max(16px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:12;display:none;height:76px;font-size:28px;padding:0 26px}
+#morning .emoji{font-size:42px}
+</style>
+</head>
+<body>
+<div id="room">
+  <div id="wall"></div><div id="floor"></div><div id="rug"></div>
+  <div id="win"><span id="sun" class="emoji">☀️</span><span id="moon" class="emoji">🌙</span></div>
+  <div class="lamp" id="ceil"><div class="cord"></div><div class="bulb emoji">💡</div><div class="glow"></div></div>
+  <div class="lamp" id="tv"><div class="glow"></div><div class="legs"></div><div class="scr"><span class="emoji">🐳</span></div></div>
+  <div class="lamp" id="floorlamp"><div class="glow"></div><div class="shade"></div><div class="pole"></div><div class="base"></div></div>
+  <div id="beds"></div>
+  <div id="dark"></div>
+</div>
+<div class="top"><a class="round emoji" href="../../" aria-label="回到遊戲選單">🏠</a></div>
+<div id="msg"></div>
+<button class="pill" id="morning"><span class="emoji">🌞</span>早安！</button>
+<script src="../../common/kid.js"></script>
+<script>
+(() => {
+const K = Kid, $ = id => document.getElementById(id);
+const ANIMALS = [['🐻', '熊熊'], ['🐰', '兔兔'], ['🐱', '小貓'], ['🐶', '小狗'], ['🐼', '熊貓'], ['🐷', '小豬'], ['🐨', '無尾熊'], ['🦊', '狐狸'], ['🐯', '小老虎']];
+const WOOD = ['#c47a4a', '#8fb7e0', '#e08fb0'], BL = ['#5cb8ff', '#ff8fb0', '#8edb7a', '#ffc94d', '#b98cff'];
+const LIGHTS = [['ceil', '大燈'], ['tv', '電視'], ['floorlamp', '檯燈']];
+let beds = [], gen = 0, done = false;
+const msg = t => $('msg').textContent = t;
+
+// 窗外的星星
+for (let i = 0; i < 9; i++) { const s = document.createElement('span'); s.className = 'wstar emoji'; s.textContent = '⭐'; s.style.left = K.rand(5, 85) + '%'; s.style.top = K.rand(8, 80) + '%'; s.style.animationDelay = K.rand(0, 1.6) + 's'; $('win').appendChild(s); }
+
+function lightsOn() { return LIGHTS.filter(([id]) => !$(id).classList.contains('off')).length; }
+function update() {
+  const on = lightsOn(), sleeping = beds.filter(b => b.sleep).length;
+  $('dark').style.opacity = done ? .62 : (3 - on) * .17;
+  LIGHTS.forEach(([id]) => $(id).classList.toggle('hint', on > 0 && sleeping === beds.length && !$(id).classList.contains('off')));
+  if (done) return;
+  if (sleeping === beds.length && on === 0) return goodnight();
+  if (sleeping < beds.length && on === 3) msg('要睡覺囉！幫大家蓋被子 🛏️');
+  else if (sleeping < beds.length) msg(`還有 ${beds.length - sleeping} 個還沒睡喔`);
+  else msg('把燈都關掉 💡');
+}
+LIGHTS.forEach(([id, n]) => {
+  $(id).addEventListener('pointerdown', e => {
+    e.preventDefault(); K.audio(); if (done) return;
+    const el = $(id), off = el.classList.toggle('off');
+    K.tone(off ? 1400 : 1900, .05, 'square', .12); K.tone(off ? 900 : 1300, .04, 'square', .08, 0, .04);
+    if (id === 'tv' && !off) K.pluck(784, 'music', .15, .1);
+    K.say(off ? `關${n}` : `開${n}`);
+    update();
+  });
+});
+
+function makeBeds() {
+  $('beds').innerHTML = '';
+  beds = K.shuffle(ANIMALS).slice(0, 3).map(([e, n], i) => {
+    const el = document.createElement('div'); el.className = 'bed awake';
+    el.style.setProperty('--wood', WOOD[i]); el.style.setProperty('--bl', BL[(i + gen) % BL.length]);
+    el.innerHTML = `<div class="head"></div><div class="leg" style="left:4%"></div><div class="leg" style="right:4%"></div><div class="mat"></div><div class="pillow"></div><div class="ani emoji">${e}</div><div class="blanket"></div>`;
+    $('beds').appendChild(el);
+    const b = { e, n, el, sleep: false };
+    el.addEventListener('pointerdown', ev => { ev.preventDefault(); K.audio(); tapBed(b); });
+    return b;
+  });
+}
+function yawn(dl = 0) { K.tone(520, .9, 'sine', .14, .55, dl); K.tone(780, .9, 'sine', .05, .55, dl); }
+function tapBed(b) {
+  const r = b.el.getBoundingClientRect();
+  if (done) { K.fx('💤', r.left + r.width * .7, r.top, { vx: 30, vy: -70, g: 0, life: 1.6, size: 34 }); return; }
+  if (!b.sleep) {
+    b.sleep = true; b.el.className = 'bed sleep';
+    yawn(); K.noise(.5, 1200, .7, .12, .1, 'lowpass', 300);
+    setTimeout(() => K.say(`哈～欠，晚安${b.n}`), 150);
+    K.fx('💤', r.left + r.width * .7, r.top + r.height * .2, { vx: 30, vy: -70, g: 0, life: 1.8, size: 40 });
+  } else {
+    K.say('噓～'); K.noise(.6, 3000, .8, .06, 0, 'highpass');
+    K.fx('💤', r.left + r.width * .7, r.top + r.height * .2, { vx: 30, vy: -70, g: 0, life: 1.6, size: 34 });
+  }
+  update();
+}
+// 睡著的動物會冒出 💤、打呼
+setInterval(() => {
+  const sl = beds.filter(b => b.sleep); if (!sl.length) return;
+  const b = K.pick(sl), r = b.el.getBoundingClientRect();
+  K.fx('💤', r.left + r.width * .65, r.top + r.height * .15, { vx: 25, vy: -50, g: 0, life: 2.2, size: K.rand(24, 38), spin: .5 });
+}, 1100);
+
+function goodnight() {
+  done = true; const my = gen; msg('大家晚安 🌙');
+  update();
+  K.say('大家晚安，好夢喔');
+  // 音樂盒版小星星
+  const N = { C: 523, D: 587, E: 659, F: 698, G: 784, A: 880 };
+  'C C G G A A G - F F E E D D C'.split(' ').forEach((n, i) => { if (N[n]) K.pluck(N[n], 'bell', .16, 1.4 + i * .55); });
+  for (let i = 0; i < 16; i++) setTimeout(() => { if (gen === my) K.fx(K.pick(['⭐', '✨', '🌟']), K.rand(0, innerWidth), K.rand(innerHeight * .1, innerHeight * .5), { vx: 0, vy: -10, g: 0, life: 2.4, size: K.rand(20, 36), spin: .5 }); }, 600 + i * 450);
+  setTimeout(() => { if (gen === my) $('morning').style.display = 'flex'; }, 5000);
+}
+$('morning').onclick = () => {
+  gen++; done = false; $('morning').style.display = 'none';
+  document.body.classList.add('day');
+  K.tone(160, .25, 'square', .08); [523, 659, 784, 1047].forEach((f, i) => K.pluck(f, 'xylo', .3, i * .12));
+  K.say('早安！起床囉！');
+  LIGHTS.forEach(([id]) => $(id).classList.remove('off'));
+  beds.forEach(b => { b.sleep = false; b.el.className = 'bed awake'; });
+  $('dark').style.opacity = 0; msg('早安！☀️');
+  const my = gen;
+  setTimeout(() => { if (gen !== my) return; document.body.classList.remove('day'); makeBeds(); update(); K.say('天黑了，該睡覺囉'); }, 3800);
+};
+makeBeds(); update();
+setTimeout(() => K.say('要睡覺囉，幫大家蓋被子'), 600);
+})();
+</script>
+</body>
+</html>

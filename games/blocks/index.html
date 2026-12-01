@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#fff3d6">
+<link rel="manifest" href="../../manifest.webmanifest">
+<link rel="apple-touch-icon" href="../../icons/icon-180.png">
+<link rel="stylesheet" href="../../common/kid.css">
+<title>疊積木</title>
+<style>
+:root{--bg:#fff3d6;--accent:#ff8c1a}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+.top{position:absolute;left:0;right:0;top:0;pointer-events:none}
+.top>*{pointer-events:auto}
+#push{height:64px;font-size:24px}
+#push .emoji{font-size:36px}
+#count{position:absolute;left:50%;top:max(14px,env(safe-area-inset-top));transform:translateX(-50%);font-size:clamp(28px,6vmin,52px);font-weight:900;color:#ff8c1a;text-shadow:0 3px 0 #fff;pointer-events:none;z-index:4}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="top"><a class="round emoji" href="../../" aria-label="回到遊戲選單">🏠</a><div class="mid"></div><button class="pill" id="push"><span class="emoji">👋</span>推倒！</button></div>
+<div id="count"></div>
+<script src="../../common/kid.js"></script>
+<script>
+(() => {
+const K = Kid, $ = id => document.getElementById(id), cv = $('c'), ctx = cv.getContext('2d');
+let W, H, DPR, U, G, TRAY;
+function resize() {
+  DPR = Math.min(devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight; cv.width = W * DPR; cv.height = H * DPR; ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  U = Math.min(W / 18, H / 15); TRAY = U * 2.9; G = H - TRAY - U * .3;
+}
+addEventListener('resize', resize); resize();
+
+const COLORS = ['#ff5a5a', '#ffb02e', '#ffd93b', '#5cc96b', '#3fb6e8', '#8a6cff', '#ff6fb5'];
+// 積木的種類（單位：U）：寬、高、形狀；能不能在上面再疊
+const KINDS = [
+  { w: 2, h: 2, s: 'box' }, { w: 4, h: 1, s: 'box' }, { w: 1, h: 2, s: 'box' }, { w: 1.6, h: 1.6, s: 'cyl' },
+  { w: 3, h: 1.5, s: 'arch' }, { w: 2, h: 1.6, s: 'tri', top: true }, { w: 2, h: 1, s: 'dome', top: true },
+];
+const NUM = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一', '十二', '十三', '十四', '十五', '十六', '十七', '十八', '十九', '二十'];
+let tower = [], falling = [], debris = [], drag = null, wob = 0, crashing = false, ci = 0;
+let tray = [];
+function fillTray() { tray = KINDS.map(k => ({ ...k, c: COLORS[ci++ % COLORS.length] })); }
+fillTray();
+function trayLayout() {
+  const n = tray.length, gap = U * .5, tot = tray.reduce((a, b) => a + b.w * U * .7, 0) + gap * (n - 1);
+  let x = (W - tot) / 2;
+  return tray.map(b => { const w = b.w * U * .7, h = b.h * U * .7, r = { b, x, y: H - TRAY / 2 - h / 2 + U * .1, w, h }; x += w + gap; return r; });
+}
+
+/* ---------- 畫積木 ---------- */
+function shapePath(s, x, y, w, h) {
+  ctx.beginPath();
+  if (s === 'tri') { ctx.moveTo(x, y + h); ctx.lineTo(x + w / 2, y); ctx.lineTo(x + w, y + h); ctx.closePath(); }
+  else if (s === 'dome') { ctx.moveTo(x, y + h); ctx.ellipse(x + w / 2, y + h, w / 2, h, 0, Math.PI, 0); ctx.closePath(); }
+  else if (s === 'arch') { ctx.moveTo(x, y + h); ctx.lineTo(x, y); ctx.lineTo(x + w, y); ctx.lineTo(x + w, y + h); ctx.lineTo(x + w * .72, y + h); ctx.ellipse(x + w / 2, y + h, w * .22, h * .55, 0, 0, Math.PI, true); ctx.closePath(); }
+  else if (s === 'cyl') { ctx.roundRect(x, y, w, h, w * .3); }
+  else ctx.roundRect(x, y, w, h, Math.min(w, h) * .14);
+}
+function drawBlock(b, x, y, w, h, rot = 0, alpha = 1) {
+  ctx.save(); ctx.globalAlpha = alpha; ctx.translate(x + w / 2, y + h / 2); ctx.rotate(rot); x = -w / 2; y = -h / 2;
+  shapePath(b.s, x, y, w, h); ctx.fillStyle = b.c; ctx.fill();
+  ctx.save(); ctx.clip(); ctx.fillStyle = 'rgba(255,255,255,.28)'; ctx.fillRect(x, y, w, h * .22); ctx.fillStyle = 'rgba(0,0,0,.12)'; ctx.fillRect(x, y + h * .82, w, h * .2); ctx.restore();
+  ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.18)'; ctx.stroke();
+  if (b.s === 'box' && w > U * .9 && h > U * .9) { ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.font = `bold ${Math.min(w, h) * .55}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('★', 0, 2); }
+  ctx.restore();
+}
+
+/* ---------- 拖曳與放下 ---------- */
+cv.addEventListener('pointerdown', e => {
+  e.preventDefault(); K.audio();
+  const x = e.clientX, y = e.clientY;
+  if (crashing) return;
+  if (y > H - TRAY - U * .2) {
+    const hit = trayLayout().find(r => x > r.x - U * .3 && x < r.x + r.w + U * .3);
+    if (hit) { try { cv.setPointerCapture(e.pointerId); } catch (_) {} drag = { id: e.pointerId, b: { ...hit.b }, x, y }; K.tone(660, .08, 'sine', .12); }
+    return;
+  }
+  swipe = { id: e.pointerId, x, y, t: performance.now() };
+  const blk = tower.slice().reverse().find(b => x > b.x && x < b.x + b.w && y > b.y && y < b.y + b.h);
+  if (blk) { blk.wig = performance.now(); knock(blk.w); }
+});
+let swipe = null;
+cv.addEventListener('pointermove', e => {
+  if (drag && drag.id === e.pointerId) { drag.x = e.clientX; drag.y = e.clientY; return; }
+  if (swipe && swipe.id === e.pointerId && tower.length && !crashing) {
+    const dx = e.clientX - swipe.x, dt = performance.now() - swipe.t;
+    const hit = tower.some(b => e.clientX > b.x && e.clientX < b.x + b.w && e.clientY > b.y && e.clientY < b.y + b.h);
+    if (hit && Math.abs(dx) > U * 1.2 && dt < 400) { crash(Math.sign(dx)); swipe = null; }
+  }
+});
+function end(e) {
+  if (swipe && swipe.id === e.pointerId) swipe = null;
+  if (!drag || drag.id !== e.pointerId) return;
+  const d = drag; drag = null;
+  if (d.y > H - TRAY - U * .2) return; // 放回盒子裡
+  const w = d.b.w * U, h = d.b.h * U;
+  falling.push({ ...d.b, w, h, x: Math.max(4, Math.min(W - w - 4, d.x - w / 2)), y: d.y - h - U * .4, vy: 0 });
+}
+cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+$('push').onclick = () => { K.audio(); if (tower.length && !crashing) crash(Math.random() < .5 ? -1 : 1); };
+
+function knock(w) { K.pluck(K.rand(180, 260) * (2.5 / Math.max(1, w / U)), 'xylo', .35); K.noise(.05, 1800, 1, .12); }
+function landY(b) {
+  let top = G, sup = [];
+  for (const t of tower) if (b.x + b.w > t.x + 4 && b.x < t.x + t.w - 4) { if (t.y < top - 1) { top = t.y; sup = [t]; } else if (Math.abs(t.y - top) <= 1) sup.push(t); }
+  return { top, sup };
+}
+
+/* ---------- 推倒 ---------- */
+function crash(dir) {
+  if (!tower.length) return;
+  crashing = true; wob = 0;
+  for (const b of tower) {
+    const hgt = (G - b.y) / H;
+    debris.push({ ...b, vx: dir * K.rand(80, 260) * (0.5 + hgt * 2) + K.rand(-60, 60), vy: K.rand(-260, -60), vr: K.rand(-4, 4) + dir * 2, r: 0, life: 3.2 });
+  }
+  const n = tower.length; tower = [];
+  K.say(K.pick(['嘩啦啦！倒了！', '轟隆隆！', '哇～全部倒了！']));
+  for (let i = 0; i < Math.min(14, n * 2); i++) knockLater(i * .07 + K.rand(0, .05));
+  K.noise(.8, 600, .5, .35, 0, 'lowpass', 120); K.vib([30, 40, 60]);
+  $('count').textContent = '';
+  setTimeout(() => { crashing = false; }, 1200);
+}
+function knockLater(dl) { K.pluck(K.rand(160, 420), 'xylo', .3, dl); K.noise(.05, K.rand(1200, 2600), 1, .14, dl); }
+
+/* ---------- 畫面 ---------- */
+let lastT = performance.now();
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(.05, (now - lastT) / 1000); lastT = now; const t = now / 1000;
+  // 背景
+  ctx.fillStyle = '#fff3d6'; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = '#ffe7b3'; for (let x = 0; x < W; x += U * 2) ctx.fillRect(x, 0, U, G);
+  ctx.fillStyle = '#d9a066'; ctx.fillRect(0, G, W, H - G);
+  ctx.fillStyle = 'rgba(0,0,0,.06)'; for (let x = (t * 0) % (U * 3); x < W; x += U * 3) ctx.fillRect(x, G, 2, H - G);
+  // 盒子（下面的積木區）
+  ctx.fillStyle = '#b06a3a'; ctx.beginPath(); ctx.roundRect(U * .3, H - TRAY, W - U * .6, TRAY - U * .15, [U * .5, U * .5, 0, 0]); ctx.fill();
+  ctx.fillStyle = '#c98250'; ctx.beginPath(); ctx.roundRect(U * .5, H - TRAY + U * .25, W - U, TRAY - U * .5, U * .4); ctx.fill();
+  for (const r of trayLayout()) drawBlock(r.b, r.x, r.y, r.w, r.h);
+
+  // 落下中的積木
+  for (const f of falling) {
+    f.vy += 2600 * dt; f.y += f.vy * dt;
+    const { top, sup } = landY(f);
+    if (f.y + f.h >= top) {
+      f.y = top - f.h; f.done = true;
+      const lo = sup.length ? Math.min(...sup.map(s => s.x)) : -1e9, hi = sup.length ? Math.max(...sup.map(s => s.x + s.w)) : 1e9;
+      const cx = f.x + f.w / 2, pointy = sup.some(s => s.top);
+      if (sup.length && (cx < lo || cx > hi || pointy)) {
+        // 沒放穩：滑下去
+        const dir = pointy ? (cx < (lo + hi) / 2 ? -1 : 1) : (cx < lo ? -1 : 1);
+        debris.push({ ...f, vx: dir * 180, vy: -120, vr: dir * 5, r: 0, life: 3 });
+        K.tone(600, .4, 'sine', .12, .4); K.say('哎呀，掉下來了');
+      } else {
+        tower.push({ ...f, land: now });
+        knock(f.w); K.vib(12);
+        const n = tower.length; $('count').textContent = n;
+        if (n <= NUM.length) K.say(NUM[n - 1], { rate: 1 });
+      }
+    }
+  }
+  falling = falling.filter(f => !f.done);
+
+  // 太高就開始搖晃，然後倒下
+  const topY = tower.length ? Math.min(...tower.map(b => b.y)) : G;
+  if (!crashing && topY < H * .14 && tower.length > 2) {
+    if (wob === 0) { K.say('哇！好高喔！'); }
+    wob += dt;
+    if (wob > 2.2) crash(Math.random() < .5 ? -1 : 1);
+  } else if (!crashing) wob = Math.max(0, wob - dt);
+
+  for (const b of tower) {
+    const lift = Math.max(0, 1 - (now - b.land) / 160) * U * .12;
+    const hgt = (G - (b.y + b.h)) / (G - H * .14);
+    const sway = wob > 0 ? Math.sin(t * 9) * wob * 6 * hgt : 0;
+    const wig = b.wig && now - b.wig < 300 ? Math.sin((now - b.wig) / 25) * .04 : 0;
+    drawBlock(b, b.x + sway, b.y - lift, b.w, b.h, wig + (wob > 0 ? Math.sin(t * 9) * .015 * wob * hgt : 0));
+  }
+  for (const f of falling) drawBlock(f, f.x, f.y, f.w, f.h);
+  for (const d of debris) {
+    d.vy += 1800 * dt; d.x += d.vx * dt; d.y += d.vy * dt; d.r += d.vr * dt; d.life -= dt;
+    const hh = (Math.abs(d.w * Math.sin(d.r)) + Math.abs(d.h * Math.cos(d.r))) / 2;
+    if (d.y + d.h / 2 + hh > G) { d.y = G - d.h / 2 - hh; if (d.vy > 250) knockLater(0); d.vy *= -.35; d.vx *= .7; d.vr *= .6; }
+    drawBlock(d, d.x, d.y, d.w, d.h, d.r, Math.min(1, d.life * 1.5));
+  }
+  debris = debris.filter(d => d.life > 0 && d.x > -300 && d.x < W + 300);
+
+  // 手上拿著的積木
+  if (drag) {
+    const w = drag.b.w * U, h = drag.b.h * U, x = drag.x - w / 2, y = drag.y - h - U * .4;
+    const { top } = landY({ x, w });
+    ctx.fillStyle = 'rgba(0,0,0,.08)'; ctx.fillRect(x, top - 6, w, 6);
+    drawBlock(drag.b, x, y, w, h, Math.sin(t * 6) * .03);
+  }
+}
+requestAnimationFrame(frame);
+setTimeout(() => K.say('把積木疊高高'), 600);
+})();
+</script>
+</body>
+</html>
