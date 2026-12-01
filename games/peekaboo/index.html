@@ -27,10 +27,6 @@
 #tray{position:absolute;left:0;right:0;bottom:max(12px,env(safe-area-inset-bottom));display:flex;justify-content:center;gap:18px;z-index:6;min-height:90px}
 .ani{font-size:clamp(56px,min(11vw,11vh),96px);line-height:1;touch-action:none;cursor:grab;position:relative}
 .ani.drag{position:fixed;z-index:20;transform:scale(1.2);pointer-events:none}
-#mom{position:absolute;font-size:min(20vmin,150px);line-height:1;z-index:8;transition:left 1s ease-in-out,top 1s ease-in-out;display:none;pointer-events:none}
-#bubble{position:absolute;z-index:9;background:#fff;border-radius:24px;padding:6px 14px;font-size:clamp(18px,3vmin,26px);font-weight:800;box-shadow:0 3px 0 rgba(0,0,0,.1);display:none;white-space:nowrap;pointer-events:none}
-#go{position:absolute;left:50%;bottom:max(14px,env(safe-area-inset-bottom));transform:translateX(-50%);display:none;gap:12px;z-index:7}
-#go .pill{height:64px;font-size:24px}
 #msg{position:absolute;left:50%;top:3%;transform:translateX(-50%);background:#fff;border-radius:24px;padding:8px 18px;font-size:clamp(18px,3vmin,26px);font-weight:800;box-shadow:0 4px 0 rgba(0,0,0,.08);white-space:nowrap;z-index:5}
 </style>
 </head>
@@ -45,8 +41,6 @@
   <div id="msg"></div>
   <div id="spots"></div>
   <div id="tray"></div>
-  <div id="go"><button class="pill" id="momgo"><span class="emoji">👩</span>媽媽來找</button><button class="pill" id="realgo"><span class="emoji">🙋</span>好了！</button></div>
-  <div id="mom" class="emoji">👩</div><div id="bubble"></div>
 </div>
 <script src="../../common/kid.js"></script>
 <script>
@@ -94,7 +88,7 @@ function reveal(s, by = '') {
 
 /* ---------- 找找看 ---------- */
 function startFind() {
-  gen++; mode = 'find'; phase = 'find'; found = 0; $('tray').innerHTML = ''; $('go').style.display = 'none'; $('mom').style.display = 'none'; $('bubble').style.display = 'none';
+  gen++; mode = 'find'; phase = 'find'; found = 0; $('tray').innerHTML = '';
   makeSpots();
   const n = K.pick([2, 3]); hiders = K.shuffle(ANIMALS).slice(0, n);
   K.shuffle(spots).slice(0, n).forEach((s, i) => setWho(s, hiders[i]));
@@ -116,7 +110,7 @@ function win() {
 
 /* ---------- 我來藏：小朋友把動物藏起來，媽媽來找 ---------- */
 function startHide() {
-  gen++; mode = 'hide'; phase = 'hide'; found = 0; $('go').style.display = 'none'; $('mom').style.display = 'none'; $('bubble').style.display = 'none';
+  gen++; mode = 'hide'; phase = 'hide'; found = 0;
   makeSpots(); hiders = K.shuffle(ANIMALS).slice(0, 3);
   const tray = $('tray'); tray.innerHTML = '';
   hiders.forEach(a => { const el = document.createElement('div'); el.className = 'ani emoji'; el.textContent = a[0]; el.addEventListener('pointerdown', e => grab(e, el, a)); tray.appendChild(el); });
@@ -139,36 +133,10 @@ function release(e) {
   if (s && !s.who) {
     setWho(s, a); el.remove(); s.el.classList.remove('wiggle'); void s.el.offsetWidth; s.el.classList.add('wiggle');
     K.noise(.12, 900, 1, .3); K.tone(500, .12, 'sine', .15, .6); K.say('噓～'); K.vib(10);
-    if (!$('tray').children.length) { phase = 'ready'; msg('藏好了！誰要來找？'); $('go').style.display = 'flex'; K.say('藏好了！'); }
+    if (!$('tray').children.length) { phase = 'seek'; msg('藏好了！請媽媽點點看，動物躲在哪裡？'); setTimeout(() => K.say('藏好了！媽媽快來找'), 700); }
   }
 }
 addEventListener('pointerup', release); addEventListener('pointercancel', release);
-
-// 真的媽媽：按「好了！」之後，點躲藏的地方找
-$('realgo').onclick = () => { phase = 'seek'; $('go').style.display = 'none'; msg('請媽媽點點看，動物躲在哪裡？'); K.say('一、二、三，媽媽來找囉！'); };
-// 遊戲裡的媽媽：一個一個地方去找
-$('momgo').onclick = () => {
-  phase = 'momseek'; $('go').style.display = 'none'; msg('媽媽來找囉！'); K.say('一、二、三，我要來找囉！');
-  const mom = $('mom'), bub = $('bubble'), sr = stage.getBoundingClientRect();
-  mom.style.transition = 'none'; mom.style.left = (sr.width / 2 - 60) + 'px'; mom.style.top = (sr.height * .78) + 'px'; mom.style.display = 'block';
-  // 先找一兩個空的地方，再找到動物，比較好玩
-  const empties = K.shuffle(spots.filter(s => !s.who)), full = K.shuffle(spots.filter(s => s.who)), order = [];
-  full.forEach((s, i) => { if (empties[i]) order.push(empties[i]); order.push(s); });
-  let i = 0;
-  const visit = () => {
-    if (phase !== 'momseek') return;
-    if (i >= order.length) return;
-    const s = order[i++], r = s.el.getBoundingClientRect();
-    mom.style.transition = 'left 1s ease-in-out,top 1s ease-in-out';
-    mom.style.left = (r.left - sr.left + r.width * .55) + 'px'; mom.style.top = (r.top - sr.top + r.height * .25) + 'px';
-    for (let k = 0; k < 4; k++) K.tone(300 + k * 40, .08, 'sine', .08, 1, k * .2);
-    setTimeout(() => {
-      bub.textContent = '在這裡嗎？'; bub.style.left = (r.left - sr.left + r.width * .5) + 'px'; bub.style.top = (r.top - sr.top - 10) + 'px'; bub.style.display = 'block'; K.say('在這裡嗎？');
-      setTimeout(() => { bub.style.display = 'none'; const ok = reveal(s, '媽媽'); if (ok && found === hiders.length) { win(); return; } setTimeout(visit, ok ? 1600 : 1300); }, 1100);
-    }, 1050);
-  };
-  setTimeout(visit, 1500);
-};
 
 $('m-find').onclick = () => { $('m-find').classList.add('on'); $('m-hide').classList.remove('on'); startFind(); };
 $('m-hide').onclick = () => { $('m-hide').classList.add('on'); $('m-find').classList.remove('on'); startHide(); };
