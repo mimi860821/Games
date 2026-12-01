@@ -1,5 +1,5 @@
 // 離線快取：先拿網路上的最新版，沒網路時用快取。新增遊戲時把路徑加進 FILES。
-const CACHE = 'games-v9';
+const CACHE = 'games-v10';
 const FILES = [
   './',
   './index.html',
@@ -38,6 +38,9 @@ const FILES = [
   './games/animals/sounds/frog.mp3',
   './games/animals/sounds/elephant.mp3',
   './games/animals/sounds/goat.mp3',
+  './games/animals/sounds/duck.mp3',
+  './games/animals/sounds/owl.mp3',
+  './games/animals/sounds/bird.mp3',
   './games/coloring/fonts/noto-emoji-lines.woff2',
 ];
 self.addEventListener('install', e => {
