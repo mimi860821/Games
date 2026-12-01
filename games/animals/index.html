@@ -130,7 +130,7 @@ function card(a, onTap) {
 
 /* ---------- 聽聽看：點動物就叫 ---------- */
 function listen() {
-  document.body.classList.remove('quiz'); board.innerHTML = '';
+  document.body.classList.remove('quiz'); board.innerHTML = ''; chain++; if (current) current.pause();
   for (const a of ANIMALS) card(a, c => {
     board.querySelectorAll('.card.play').forEach(x => x.classList.remove('play'));
     c.classList.remove('play'); void c.offsetWidth; c.classList.add('play'); vib(10);
@@ -141,7 +141,13 @@ function listen() {
 }
 
 /* ---------- 猜猜看：聽聲音找動物 ---------- */
-let qLevel = 0, streak = 0, answer = null, lock = false;
+let qLevel = 0, streak = 0, answer = null, lock = false, chain = 0;
+// 題目的叫聲一直重複播放，直到答對或離開猜猜看；chain 換新就會停掉舊的重複
+function loopAnswer(my) {
+  if (my !== chain || lock || !document.body.classList.contains('quiz') || !answer) return;
+  playAnimal(answer, () => setTimeout(() => loopAnswer(my), 1200));
+}
+const restartLoop = (delay = 400) => { const my = ++chain; setTimeout(() => loopAnswer(my), delay); };
 const Q_CHOICES = [2, 3, 4];
 function quiz() {
   document.body.classList.add('quiz'); board.innerHTML = ''; lock = false;
@@ -150,7 +156,7 @@ function quiz() {
   answer = picks[(Math.random() * k) | 0];
   for (const a of picks) card(a, c => pick(a, c));
   layout(k);
-  setTimeout(() => playAnimal(answer), 400);
+  restartLoop(400);
 }
 function pick(a, c) {
   if (lock) return;
@@ -165,7 +171,8 @@ function pick(a, c) {
   } else {
     streak = 0;
     c.classList.remove('no'); void c.offsetWidth; c.classList.add('no'); buzz();
-    setTimeout(() => { bubble(a.n); playAnimal(a); }, 800); // 讓小朋友聽聽看這隻是怎麼叫的
+    const my = ++chain; if (current) current.pause();
+    setTimeout(() => { if (my !== chain) return; bubble(a.n); playAnimal(a, () => { if (my === chain) restartLoop(900); }); }, 800); // 讓小朋友聽聽看這隻是怎麼叫的，再回到題目
   }
 }
 function fx(e, x, y, vx, vy, size, life = 1.2) {
@@ -179,7 +186,7 @@ function stars(x, y) { for (let i = 0; i < 6; i++) { const a = -Math.PI / 2 + (M
 
 $('m-listen').onclick = () => { initAudio(); $('m-listen').classList.add('on'); $('m-quiz').classList.remove('on'); listen(); };
 $('m-quiz').onclick = () => { initAudio(); $('m-quiz').classList.add('on'); $('m-listen').classList.remove('on'); say('聽聽看，是誰在叫？'); setTimeout(quiz, 1200); };
-$('again').onclick = () => { initAudio(); if (answer) playAnimal(answer); };
+$('again').onclick = () => { initAudio(); if (answer && !lock) restartLoop(0); };
 addEventListener('resize', () => layout(board.children.length));
 listen();
 })();
