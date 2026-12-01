@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#a8e0ff">
+<link rel="manifest" href="../../manifest.webmanifest">
+<link rel="apple-touch-icon" href="../../icons/icon-180.png">
+<link rel="stylesheet" href="../../common/kid.css">
+<title>小火車送貨</title>
+<style>
+:root{--bg:#a8e0ff;--accent:#ff5a5a;--u:min(1vw,1.25vh)}
+canvas{position:absolute;inset:0;width:100%;height:100%}
+.top{position:absolute;left:0;right:0;top:0}
+#train{position:absolute;left:0;top:0;display:flex;align-items:flex-end;gap:calc(var(--u)*1.6);z-index:3;will-change:transform}
+.car{position:relative;height:calc(var(--u)*13)}
+.wagon{width:calc(var(--u)*17)}
+.wagon .box{position:absolute;left:0;right:0;bottom:calc(var(--u)*2.4);height:calc(var(--u)*7.5);background:var(--c);border-radius:calc(var(--u)*1.2);box-shadow:inset 0 calc(var(--u)*-1.2) 0 rgba(0,0,0,.18),inset 0 calc(var(--u)*.8) 0 rgba(255,255,255,.3);z-index:2}
+.wagon .box::after{content:'';position:absolute;left:8%;right:8%;top:30%;height:calc(var(--u)*1);background:rgba(255,255,255,.35);border-radius:99px}
+.wagon .load{position:absolute;left:0;right:0;bottom:calc(var(--u)*6.6);display:flex;justify-content:center;gap:calc(var(--u)*.3);font-size:calc(var(--u)*6.5);line-height:1;z-index:1}
+.wagon .load span{animation:plop .35s}
+@keyframes plop{from{transform:translateY(-60%) scale(1.3)}}
+.wagon.hit .box{animation:bump .3s}
+@keyframes bump{50%{transform:translateY(8%)}}
+.wagon.glow .box{outline:calc(var(--u)*.7) solid #fff;outline-offset:2px}
+.couple{position:absolute;right:calc(var(--u)*-2);bottom:calc(var(--u)*3.6);width:calc(var(--u)*2.4);height:calc(var(--u)*.8);background:#555}
+.wheel{position:absolute;bottom:0;width:calc(var(--u)*3.6);height:calc(var(--u)*3.6);border-radius:50%;background:#444;border:calc(var(--u)*.6) solid #222;z-index:3}
+.wheel::before,.wheel::after{content:'';position:absolute;left:50%;top:0;bottom:0;width:calc(var(--u)*.5);margin-left:calc(var(--u)*-.25);background:#bbb}
+.wheel::after{transform:rotate(90deg)}
+.engine{width:calc(var(--u)*24)}
+.engine .cab{position:absolute;left:0;bottom:calc(var(--u)*2.4);width:calc(var(--u)*9);height:calc(var(--u)*12);background:#ff5a5a;border-radius:calc(var(--u)*1.2) calc(var(--u)*1.2) 0 0;box-shadow:inset 0 calc(var(--u)*-1.2) 0 rgba(0,0,0,.18)}
+.engine .roof{position:absolute;left:calc(var(--u)*-.8);bottom:calc(var(--u)*14);width:calc(var(--u)*10.6);height:calc(var(--u)*1.6);background:#333;border-radius:calc(var(--u)*.8)}
+.engine .win{position:absolute;left:calc(var(--u)*2);bottom:calc(var(--u)*8);width:calc(var(--u)*5);height:calc(var(--u)*4);background:#bfe8ff;border-radius:calc(var(--u)*.8);display:flex;align-items:center;justify-content:center;font-size:calc(var(--u)*3.6)}
+.engine .boiler{position:absolute;left:calc(var(--u)*8.5);right:calc(var(--u)*1);bottom:calc(var(--u)*2.4);height:calc(var(--u)*7);background:#3fb6e8;border-radius:0 calc(var(--u)*3.5) calc(var(--u)*3.5) 0;box-shadow:inset 0 calc(var(--u)*-1.2) 0 rgba(0,0,0,.18)}
+.engine .band{position:absolute;bottom:calc(var(--u)*2.4);width:calc(var(--u)*1);height:calc(var(--u)*7);background:#ffd34d}
+.engine .chim{position:absolute;right:calc(var(--u)*5);bottom:calc(var(--u)*9);width:calc(var(--u)*3);height:calc(var(--u)*4.5);background:#333;border-radius:calc(var(--u)*1) calc(var(--u)*1) 0 0}
+.engine .bell{position:absolute;right:calc(var(--u)*10);bottom:calc(var(--u)*9);width:calc(var(--u)*2.4);height:calc(var(--u)*2.2);background:#ffd34d;border-radius:50% 50% 20% 20%}
+.engine .light{position:absolute;right:0;bottom:calc(var(--u)*6.6);width:calc(var(--u)*2);height:calc(var(--u)*2);background:#fff6a8;border-radius:50%;box-shadow:0 0 calc(var(--u)*2) #fff6a8}
+.engine .catcher{position:absolute;right:calc(var(--u)*-2);bottom:0;width:0;height:0;border-bottom:calc(var(--u)*3.4) solid #555;border-left:calc(var(--u)*3) solid transparent}
+.puff{position:absolute;z-index:4;border-radius:50%;background:rgba(255,255,255,.85);pointer-events:none}
+#tunnel{position:absolute;z-index:5;pointer-events:none;display:none}
+#tunnel .m{position:absolute;inset:0;background:#5aa83a;border-radius:50% 50% 0 0/80% 80% 0 0;box-shadow:inset 0 calc(var(--u)*2) 0 rgba(255,255,255,.15)}
+#tunnel .arch{position:absolute;bottom:0;width:calc(var(--u)*10);height:calc(var(--u)*18);background:#7a6a5a;border-radius:calc(var(--u)*5) calc(var(--u)*5) 0 0;border:calc(var(--u)*1.2) solid #9b8b7a;border-bottom:0}
+#dock{position:absolute;left:0;right:0;display:flex;justify-content:center;gap:clamp(8px,2.4vw,26px);z-index:6}
+.cargo{font-size:clamp(48px,min(9vw,11vh),92px);line-height:1;touch-action:none;cursor:grab;transition:transform .3s}
+.cargo.used{visibility:hidden}
+.cargo.drag{position:fixed;z-index:30;transition:none;transform:scale(1.2);pointer-events:none}
+#msg{position:absolute;left:50%;top:max(14px,env(safe-area-inset-top));transform:translateX(-50%);background:#fff;border-radius:24px;padding:10px 20px;font-size:clamp(18px,3vmin,26px);font-weight:800;box-shadow:0 4px 0 rgba(0,0,0,.08);white-space:nowrap;z-index:22;pointer-events:none}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="train"></div>
+<div id="tunnel"><div class="m"></div><div class="arch" style="left:6%"></div><div class="arch" style="right:6%"></div></div>
+<div id="dock"></div>
+<div class="top"><a class="round emoji" href="../../" aria-label="回到遊戲選單">🏠</a></div>
+<div id="msg"></div>
+<script src="../../common/kid.js"></script>
+<script>
+(() => {
+const K = Kid, $ = id => document.getElementById(id), cv = $('c'), ctx = cv.getContext('2d');
+let W, H, DPR, RAIL;
+function resize() { DPR = Math.min(devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight; cv.width = W * DPR; cv.height = H * DPR; ctx.setTransform(DPR, 0, 0, DPR, 0, 0); RAIL = H * .66; $('dock').style.top = (RAIL + H * .07) + 'px'; }
+addEventListener('resize', resize); resize();
+const msg = t => $('msg').textContent = t;
+const COLORS = [
+  { n: '紅色', c: '#ff5a5a', items: ['🍎', '🍓', '🍅', '🚗', '🌶️', '🍒'] },
+  { n: '黃色', c: '#ffcf2e', items: ['🍌', '🌽', '🐥', '⭐', '🧀', '🍋'] },
+  { n: '綠色', c: '#5cc96b', items: ['🥦', '🐸', '🍏', '🥒', '🌲', '🦖'] },
+  { n: '藍色', c: '#3fb6e8', items: ['🐳', '🧢', '💎', '🦋', '🫐', '🐬'] },
+  { n: '紫色', c: '#9b6bff', items: ['🍇', '🍆', '🔮', '☂️', '🦄', '👾'] },
+];
+const DRIVERS = ['🐻', '🐰', '🐱', '🐶', '🐼', '🐵'];
+let wagons = [], x = 0, target = 0, speed = 0, phase = 'in', wheel = 0, scroll = 0, gen = 0, journey = 0;
+
+function build() {
+  const t = $('train'); t.innerHTML = '';
+  wagons = K.shuffle(COLORS).slice(0, 3).map(col => {
+    const el = document.createElement('div'); el.className = 'car wagon'; el.style.setProperty('--c', col.c);
+    el.innerHTML = '<div class="load emoji"></div><div class="box"></div><div class="wheel" style="left:12%"></div><div class="wheel" style="right:12%"></div><div class="couple"></div>';
+    t.appendChild(el); return { col, el, n: 0 };
+  });
+  const en = document.createElement('div'); en.className = 'car engine';
+  en.innerHTML = `<div class="boiler"></div><div class="band" style="left:calc(var(--u)*12)"></div><div class="band" style="left:calc(var(--u)*17)"></div><div class="chim"></div><div class="bell"></div><div class="light"></div><div class="cab"></div><div class="roof"></div><div class="win emoji">${K.pick(DRIVERS)}</div><div class="catcher"></div><div class="wheel" style="left:6%;width:calc(var(--u)*5);height:calc(var(--u)*5)"></div><div class="wheel" style="left:44%"></div><div class="wheel" style="left:66%"></div>`;
+  en.addEventListener('pointerdown', e => { e.preventDefault(); K.audio(); whistle(); });
+  t.appendChild(en);
+  // 月台上的貨物：每個車廂兩個
+  const goods = K.shuffle(wagons.flatMap(w => K.shuffle(w.col.items).slice(0, 2).map(e => ({ e, col: w.col }))));
+  $('dock').innerHTML = '';
+  goods.forEach(g => { const d = document.createElement('div'); d.className = 'cargo emoji'; d.textContent = g.e; d.addEventListener('pointerdown', ev => grab(ev, d, g)); $('dock').appendChild(d); });
+}
+function whistle() { K.tone(880, .5, 'sine', .14, 1.01); K.tone(1108, .5, 'sine', .1, 1.01); K.tone(880, .7, 'sine', .14, 1.01, .55); K.tone(1108, .7, 'sine', .1, 1.01, .55); puff(6); }
+function trainW() { return $('train').getBoundingClientRect().width; }
+
+/* ---------- 拖貨物上車 ---------- */
+function grab(ev, d, g) {
+  ev.preventDefault(); K.audio(); if (phase !== 'load' || d.classList.contains('used')) return;
+  const r = d.getBoundingClientRect(), ox = ev.clientX - r.left, oy = ev.clientY - r.top;
+  const ghost = d.cloneNode(true); ghost.classList.add('drag'); document.body.appendChild(ghost); d.style.opacity = .3;
+  const move = m => { ghost.style.left = (m.clientX - ox) + 'px'; ghost.style.top = (m.clientY - oy) + 'px';
+    wagons.forEach(w => { const b = w.el.getBoundingClientRect(); w.el.classList.toggle('glow', m.clientX > b.left && m.clientX < b.right && m.clientY > b.top - 60 && m.clientY < b.bottom + 30); }); };
+  move(ev); K.tone(600, .06, 'sine', .1);
+  const end = m => {
+    removeEventListener('pointermove', move); removeEventListener('pointerup', end); removeEventListener('pointercancel', end);
+    ghost.remove(); d.style.opacity = ''; wagons.forEach(w => w.el.classList.remove('glow'));
+    const w = wagons.find(w => { const b = w.el.getBoundingClientRect(); return m.clientX > b.left && m.clientX < b.right && m.clientY > b.top - 60 && m.clientY < b.bottom + 30; });
+    if (!w) return;
+    if (w.col !== g.col) { K.buzz(); K.say(`這是${g.col.n}的，放${g.col.n}車廂`); const right = wagons.find(x => x.col === g.col); right.el.classList.add('glow'); setTimeout(() => right.el.classList.remove('glow'), 1200); return; }
+    d.classList.add('used'); w.n++;
+    w.el.querySelector('.load').insertAdjacentHTML('beforeend', `<span>${g.e}</span>`);
+    w.el.classList.remove('hit'); void w.el.offsetWidth; w.el.classList.add('hit');
+    K.pluck(K.rand(300, 420), 'xylo', .35); K.bingo(); K.say(g.col.n); K.vib(12);
+    if (wagons.every(w => w.n >= 2)) depart();
+    else msg('把東西放進一樣顏色的車廂 🎨');
+  };
+  addEventListener('pointermove', move); addEventListener('pointerup', end); addEventListener('pointercancel', end);
+}
+
+/* ---------- 開車、穿過山洞、送到 ---------- */
+function depart() {
+  phase = 'go'; const my = gen; msg('出發囉！嘟嘟～ 🚂'); K.cheer(); setTimeout(() => { if (gen === my) { whistle(); K.say('裝好了！出發囉，嘟嘟'); } }, 500);
+  setTimeout(() => { if (gen === my) { phase = 'journey'; journey = 0; saidTunnel = false; } }, 1600);
+}
+function arrive() {
+  phase = 'arrive'; const my = gen; msg('送到了！🎉');
+  K.say('送到了！謝謝小火車'); whistle(); K.party();
+  // 貨物跳下車
+  wagons.forEach((w, i) => w.el.querySelectorAll('.load span').forEach((s, j) => { const r = s.getBoundingClientRect(); setTimeout(() => { s.style.visibility = 'hidden'; K.fx(s.textContent, r.left + r.width / 2, r.top + r.height / 2, { vx: K.rand(-120, 120), vy: -420, g: 900, life: 1.4, size: r.height }); K.pluck(600 + i * 120 + j * 60, 'xylo', .25); }, 400 + (i * 2 + j) * 220); }));
+  setTimeout(() => { if (gen === my) { phase = 'out'; } }, 3200);
+}
+function newTrain() {
+  gen++; build(); phase = 'in'; x = -trainW() - 40; scroll = 0; $('tunnel').style.display = 'none';
+  msg('小火車來了！'); whistle();
+}
+
+/* ---------- 煙 ---------- */
+function puff(n = 1) {
+  const ch = document.querySelector('.engine .chim'); if (!ch) return; const r = ch.getBoundingClientRect();
+  for (let i = 0; i < n; i++) {
+    const p = document.createElement('div'); p.className = 'puff'; const s = r.width * K.rand(.8, 1.4);
+    p.style.width = p.style.height = s + 'px'; p.style.left = (r.left + r.width / 2 - s / 2) + 'px'; p.style.top = (r.top - s * .6) + 'px'; document.body.appendChild(p);
+    p.animate([{ transform: 'translate(0,0) scale(.6)', opacity: .9 }, { transform: `translate(${-K.rand(40, 120)}px,${-K.rand(80, 160)}px) scale(1.6)`, opacity: 0 }], { duration: 1400, easing: 'ease-out', delay: i * 120 }).onfinish = () => p.remove();
+  }
+}
+
+/* ---------- 畫面 ---------- */
+let lastT = performance.now(), chug = 0, saidTunnel = false;
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(.05, (now - lastT) / 1000); lastT = now; const t = now / 1000;
+  const tw = trainW(), center = (W - tw) / 2;
+  let v = 0; // 這一格的速度（px/秒），用來轉輪子、捲背景
+  if (phase === 'in') { const nx = x + Math.max(40, (center - x) * 2.2) * dt; v = nx - x; x = Math.min(center, nx); if (x >= center - 1) { x = center; phase = 'load'; msg('把東西放進一樣顏色的車廂 🎨'); K.say('把東西放進一樣顏色的車廂'); } v /= dt; }
+  else if (phase === 'journey') {
+    journey += dt; v = Math.min(700, 120 + journey * 260); scroll += v * dt;
+    // 山洞：從右邊開過來蓋住火車
+    const tn = $('tunnel'), tunW = tw + W * .3, tunH = H * .34;
+    const tx = W - (journey - 1.2) * 520;
+    if (journey > 1.2 && tx > -tunW) { tn.style.display = 'block'; tn.style.width = tunW + 'px'; tn.style.height = tunH + 'px'; tn.style.left = tx + 'px'; tn.style.top = (RAIL - tunH) + 'px'; if (!saidTunnel && tx < W / 2) { saidTunnel = true; K.say('進山洞囉！'); } }
+    else tn.style.display = 'none';
+    if (journey > 6) { phase = 'slow'; }
+  } else if (phase === 'slow') { v = Math.max(0, 700 - (journey - 6) * 450); journey += dt; scroll += v * dt; if (v <= 0) arrive(); }
+  else if (phase === 'out') { v = 500; x += v * dt; if (x > W + 20) newTrain(); }
+  else if (phase === 'go') v = 0;
+  $('train').style.transform = `translate(${x}px,${RAIL - $('train').offsetHeight + 2}px) translateY(${v ? Math.sin(t * 22) * 1.5 : 0}px)`;
+  wheel += v * dt / 12;
+  document.querySelectorAll('#train .wheel').forEach(w => w.style.transform = `rotate(${wheel}rad)`);
+  if (v > 0) { chug += dt * (1.5 + v / 120); if (chug > 1) { chug = 0; K.noise(.09, 900, 1.2, .14); if (Math.random() < .6) puff(); } }
+
+  // 背景：天空、山、樹、鐵軌、月台
+  const sg = ctx.createLinearGradient(0, 0, 0, RAIL); sg.addColorStop(0, '#7fcfff'); sg.addColorStop(1, '#d9f2ff'); ctx.fillStyle = sg; ctx.fillRect(0, 0, W, RAIL);
+  const hb = Math.max(H * .14, $('train').offsetHeight + 16), hill = px => RAIL - hb - Math.sin((px + scroll * .2) / 160) * H * .05;
+  ctx.fillStyle = '#9fd47f'; ctx.beginPath(); ctx.moveTo(0, RAIL); for (let px = 0; px <= W; px += 20) ctx.lineTo(px, hill(px)); ctx.lineTo(W, RAIL); ctx.fill();
+  ctx.font = `${H * .065}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+  const gap = H * .22; for (let px = -((scroll * .6) % gap) - gap; px < W + gap; px += gap) { const k = Math.floor((px + scroll * .6) / gap); ctx.fillText(['🌳', '🌲', '🏡', '🌳', '🌻', '🌲'][((k % 6) + 6) % 6], px, hill(px) + H * .012); }
+  ctx.fillStyle = '#c9a47a'; ctx.fillRect(0, RAIL, W, H - RAIL);
+  ctx.fillStyle = '#8a6a4a'; const sl = 34; for (let px = -((scroll) % sl); px < W; px += sl) ctx.fillRect(px, RAIL + 2, 14, H * .028);
+  ctx.fillStyle = '#9aa3ad'; ctx.fillRect(0, RAIL - 2, W, 6); ctx.fillRect(0, RAIL + H * .02, W, 5);
+  // 月台（裝貨的時候）
+  ctx.fillStyle = '#e8e0d0'; ctx.fillRect(0, RAIL + H * .05, W, H); ctx.fillStyle = '#ffd34d'; ctx.fillRect(0, RAIL + H * .05, W, 8);
+}
+newTrain();
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
