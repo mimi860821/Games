@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#cdeffd">
+<link rel="manifest" href="../../manifest.webmanifest">
+<link rel="apple-touch-icon" href="../../icons/icon-180.png">
+<link rel="stylesheet" href="../../common/kid.css">
+<title>刷牙牙</title>
+<style>
+:root{--bg:#cdeffd;--accent:#2fa8e0}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+.top{position:absolute;left:0;right:0;top:0}
+#tools{position:absolute;right:max(14px,env(safe-area-inset-right));bottom:max(14px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px;z-index:5}
+#tools .pill{height:72px;font-size:24px;padding:0 18px}
+#tools .pill .emoji{font-size:38px}
+#tools .pill.now{border-color:#ff8c1a;animation:glow 1s infinite alternate}
+#tools .pill:disabled{opacity:.35}
+@keyframes glow{to{box-shadow:0 0 0 8px rgba(255,140,26,.35),0 3px 0 rgba(0,0,0,.12)}}
+#msg{position:absolute;left:50%;top:max(14px,env(safe-area-inset-top));transform:translateX(-50%);background:#fff;border-radius:24px;padding:10px 20px;font-size:clamp(18px,3vmin,26px);font-weight:800;box-shadow:0 4px 0 rgba(0,0,0,.08);white-space:nowrap;z-index:4;pointer-events:none}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="top"><a class="round emoji" href="../../" aria-label="回到遊戲選單">🏠</a></div>
+<div id="msg"></div>
+<div id="tools">
+  <button class="pill" id="paste"><span class="emoji">🪥</span>擠牙膏</button>
+  <button class="pill" id="rinse"><span class="emoji">🥤</span>漱口</button>
+</div>
+<script src="../../common/kid.js"></script>
+<script>
+(() => {
+const K = Kid, $ = id => document.getElementById(id), cv = $('c'), ctx = cv.getContext('2d');
+let W, H, DPR;
+function resize() { DPR = Math.min(devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight; cv.width = W * DPR; cv.height = H * DPR; ctx.setTransform(DPR, 0, 0, DPR, 0, 0); }
+addEventListener('resize', () => { resize(); if (geo) layoutTeeth(false); }); resize();
+
+// 動物：臉色、耳朵樣式、名字
+const ANIMALS = [
+  { n: '熊熊', face: '#b07a4a', in: '#e6c39b', ear: 'round' },
+  { n: '小貓', face: '#f2a74b', in: '#ffd9a8', ear: 'cat' },
+  { n: '兔兔', face: '#f3eef2', in: '#ffd0e0', ear: 'bunny' },
+  { n: '小狗', face: '#d9b07a', in: '#f3dcc0', ear: 'dog' },
+  { n: '河馬', face: '#a99ad6', in: '#d8cff5', ear: 'small' },
+  { n: '小豬', face: '#ffb3c6', in: '#ffd6e2', ear: 'cat' },
+];
+let ai = Math.floor(Math.random() * ANIMALS.length), A = ANIMALS[ai];
+let phase = 'paste', pasted = false, teeth = [], germs = [], foam = [], drops = [], water = 0, shine = 0, tickle = 0, geo = null, gen = 0;
+const msg = t => $('msg').textContent = t;
+
+function geom() {
+  const cx = W / 2, my = H * .64, rx = Math.min(W * .28, H * .34), ry = rx * .64;
+  return { cx, my, rx, ry, HR: rx * 1.5, hy: my - rx * .38 };
+}
+function layoutTeeth(fresh) {
+  const g = geo = geom(), n = 6, tw = g.rx * 1.5 / n, th = g.ry * .4;
+  const old = teeth; teeth = [];
+  for (const up of [true, false]) for (let i = 0; i < n; i++) {
+    const x = g.cx + (i - (n - 1) / 2) * tw, dx = (x - g.cx) / g.rx, edge = g.ry * Math.sqrt(Math.max(0, 1 - dx * dx * 1.1));
+    const y = up ? g.my - edge - 6 : g.my + edge - th * .9 + 6;
+    const h = up ? th + 6 : th * .9;
+    const o = old[teeth.length];
+    teeth.push({ x: x - tw / 2 + 3, y, w: tw - 6, h, up, dirt: fresh || !o ? K.rand(.55, 1) : o.dirt });
+  }
+}
+function newAnimal(first) {
+  const my = ++gen;
+  if (!first) { ai = (ai + 1) % ANIMALS.length; A = ANIMALS[ai]; }
+  layoutTeeth(true);
+  germs = [];
+  const tw = teeth[0].w;
+  for (let i = 0; i < 7; i++) { const t = K.pick(teeth); germs.push({ t, ox: K.rand(.2, .8), oy: K.rand(.25, .75), hp: 1, ph: Math.random() * 6, s: tw * K.rand(.75, .95), gone: false }); }
+  foam = []; drops = []; water = 0; shine = 0; pasted = false; phase = 'paste';
+  setTools(); msg(`${A.n}要刷牙囉！先擠牙膏 🪥`);
+  setTimeout(() => { if (gen === my) K.say(`${A.n}要刷牙了，先擠牙膏`); }, first ? 600 : 200);
+}
+function setTools() {
+  $('paste').classList.toggle('now', phase === 'paste' || (phase === 'brush' && !pasted));
+  $('rinse').classList.toggle('now', phase === 'rinse');
+  $('rinse').disabled = phase !== 'rinse';
+  $('paste').disabled = phase === 'rinse' || phase === 'done';
+}
+$('paste').onclick = () => {
+  if (phase !== 'paste' && phase !== 'brush') return;
+  pasted = true; phase = 'brush'; setTools();
+  K.noise(.35, 900, 2, .2, 0, 'bandpass', 400); K.tone(500, .25, 'sine', .08, 1.6, .2);
+  msg('刷刷刷，把細菌趕走！'); K.say('刷刷刷，把細菌趕走');
+};
+$('rinse').onclick = () => {
+  if (phase !== 'rinse') return;
+  phase = 'rinsing'; setTools(); msg('咕嚕咕嚕～');
+  K.say('咕嚕咕嚕，吐掉');
+  for (let i = 0; i < 14; i++) K.noise(.12, K.rand(500, 900), 3, .2, .3 + i * .1);
+  const my = gen, t0 = performance.now();
+  (function rise(now) {
+    if (gen !== my) return;
+    const t = (now - t0) / 1000;
+    water = t < .6 ? t / .6 : t < 1.8 ? 1 : Math.max(0, 1 - (t - 1.8) / .6);
+    foam.forEach(f => f.a = Math.max(0, f.a - .03));
+    if (t < 2.4) return requestAnimationFrame(rise);
+    foam = []; water = 0; phase = 'done'; shine = 1; setTools();
+    K.cheer(); K.vib([20, 40, 20]); msg('牙齒亮晶晶！✨'); setTimeout(() => { if (gen === my) K.say('牙齒亮晶晶！好棒喔'); }, 400);
+    K.burst(W / 2, geo.my, ['✨', '⭐', '🦷'], 8, 44);
+    setTimeout(() => { if (gen === my) newAnimal(false); }, 4200);
+  })(t0);
+};
+
+/* ---------- 用手指刷牙 ---------- */
+let brush = null, lastSound = 0, lastNag = 0;
+cv.addEventListener('pointerdown', e => { e.preventDefault(); K.audio(); try { cv.setPointerCapture(e.pointerId); } catch (_) {} brush = { x: e.clientX, y: e.clientY, id: e.pointerId }; scrub(0); });
+cv.addEventListener('pointermove', e => { if (!brush || brush.id !== e.pointerId) return; const d = Math.hypot(e.clientX - brush.x, e.clientY - brush.y); brush.x = e.clientX; brush.y = e.clientY; scrub(d); });
+const up = e => { if (brush && brush.id === e.pointerId) brush = null; };
+cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+
+function inMouth(x, y) { const g = geo; return ((x - g.cx) / g.rx) ** 2 + ((y - g.my) / g.ry) ** 2 < 1.15; }
+function scrub(d) {
+  const now = performance.now(), x = brush.x, y = brush.y;
+  if (!inMouth(x, y)) return;
+  if (phase === 'paste' || (phase === 'brush' && !pasted)) {
+    if (now - lastNag > 3500) { lastNag = now; K.say('先擠牙膏喔'); }
+    return;
+  }
+  if (phase !== 'brush') { if (phase === 'done' && now - lastSound > 400) { lastSound = now; K.pluck(K.pick([1319, 1568, 1760]), 'bell', .15); K.fx('✨', x, y, { size: 30, vy: -80, g: 0, life: .8 }); } return; }
+  tickle = 1;
+  if (now - lastSound > 90 && d > 2) { lastSound = now; K.noise(.08, K.rand(3000, 5000), 1.2, .14); }
+  if (Math.random() < .004 * d) K.tone(K.rand(700, 900), .18, 'sine', .07, 1.4);
+  const tw = teeth[0].w;
+  for (const t of teeth) if (x > t.x - tw * .4 && x < t.x + t.w + tw * .4 && y > t.y - tw * .5 && y < t.y + t.h + tw * .5) t.dirt = Math.max(0, t.dirt - d / (tw * 7));
+  for (const gm of germs) if (!gm.gone) {
+    const gx = gm.t.x + gm.t.w * gm.ox, gy = gm.t.y + gm.t.h * gm.oy;
+    if (Math.hypot(gx - x, gy - y) < tw * 1.1) { gm.hp -= d / (tw * 5); gm.hit = now; if (gm.hp <= 0) killGerm(gm, gx, gy); }
+  }
+  if (foam.length < 160 && d > 1) foam.push({ x: x + K.rand(-12, 12), y: y + K.rand(-12, 12), r: K.rand(5, 12) * Math.max(.6, tw / 40), a: 1 });
+  if (germs.every(g => g.gone) && teeth.every(t => t.dirt < .12)) {
+    teeth.forEach(t => t.dirt = 0); phase = 'rinse'; setTools();
+    K.bingo(); msg('細菌跑光光了！來漱口 🥤'); K.say('細菌跑光光了！來漱口');
+  }
+}
+function killGerm(gm, gx, gy) {
+  gm.gone = true;
+  drops.push({ e: '🦠', x: gx, y: gy, vx: K.rand(-300, 300), vy: K.rand(-520, -380), r: 0, vr: K.rand(-8, 8), s: gm.s });
+  K.tone(500, .35, 'sine', .14, 2.4); K.tone(900, .2, 'triangle', .05, .5, .12); K.vib(15);
+  const left = germs.filter(g => !g.gone).length;
+  if (left > 0 && Math.random() < .5) K.say(K.pick(['哎呀！', '細菌跑掉了！', '刷乾淨！']));
+}
+
+/* ---------- 畫面 ---------- */
+function ear(x, y, s, side, kind) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(side, 1);
+  const out = A.face, inn = A.in;
+  if (kind === 'round' || kind === 'small') { const r = kind === 'small' ? s * .5 : s; ctx.fillStyle = out; ctx.beginPath(); ctx.arc(0, 0, r, 0, 6.283); ctx.fill(); ctx.fillStyle = inn; ctx.beginPath(); ctx.arc(0, 0, r * .55, 0, 6.283); ctx.fill(); }
+  else if (kind === 'cat') { ctx.rotate(-.25); ctx.fillStyle = out; ctx.beginPath(); ctx.moveTo(-s, s * .6); ctx.lineTo(0, -s * 1.2); ctx.lineTo(s, s * .6); ctx.fill(); ctx.fillStyle = inn; ctx.beginPath(); ctx.moveTo(-s * .55, s * .45); ctx.lineTo(0, -s * .6); ctx.lineTo(s * .55, s * .45); ctx.fill(); }
+  else if (kind === 'bunny') { ctx.rotate(-.18); ctx.fillStyle = out; ctx.beginPath(); ctx.ellipse(0, -s * 1.3, s * .5, s * 1.6, 0, 0, 6.283); ctx.fill(); ctx.fillStyle = inn; ctx.beginPath(); ctx.ellipse(0, -s * 1.3, s * .25, s * 1.25, 0, 0, 6.283); ctx.fill(); }
+  else if (kind === 'dog') { ctx.rotate(.35); ctx.fillStyle = '#8a5a34'; ctx.beginPath(); ctx.ellipse(0, s * .6, s * .55, s * 1.25, 0, 0, 6.283); ctx.fill(); }
+  ctx.restore();
+}
+function drawBrush(x, y, t) {
+  const g = geo, s = g.rx / 260;
+  ctx.save(); ctx.translate(x, y); ctx.rotate(-.55 + (brush ? Math.sin(t * 30) * .06 : 0)); ctx.scale(s, s);
+  // 刷毛的位置就是手指的位置，握把往右下延伸
+  ctx.fillStyle = '#3fb6e8'; ctx.beginPath(); ctx.roundRect(20, -16, 260, 32, 16); ctx.fill();
+  ctx.fillStyle = '#ff6fb5'; ctx.beginPath(); ctx.roundRect(150, -16, 90, 32, 16); ctx.fill();
+  ctx.fillStyle = '#3fb6e8'; ctx.beginPath(); ctx.roundRect(-50, -14, 80, 28, 12); ctx.fill();
+  ctx.fillStyle = '#fff'; for (let i = 0; i < 6; i++) { ctx.beginPath(); ctx.roundRect(-46 + i * 12, -46, 9, 34, 3); ctx.fill(); }
+  ctx.strokeStyle = 'rgba(0,0,0,.1)'; ctx.lineWidth = 2; for (let i = 0; i < 6; i++) ctx.strokeRect(-46 + i * 12, -46, 9, 34);
+  if (pasted && phase === 'brush') { ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.ellipse(-14, -54, 40, 14, 0, 0, 6.283); ctx.fill(); ctx.fillStyle = '#7fd0ff'; ctx.beginPath(); ctx.ellipse(-14, -56, 30, 5, 0, 0, 6.283); ctx.fill(); ctx.fillStyle = '#ff8fb8'; ctx.beginPath(); ctx.ellipse(-10, -50, 24, 3.5, 0, 0, 6.283); ctx.fill(); }
+  ctx.restore();
+}
+let lastT = performance.now();
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(.05, (now - lastT) / 1000); lastT = now; const t = now / 1000;
+  const g = geo;
+  ctx.fillStyle = '#cdeffd'; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = '#b6e4f8'; for (let x = 0; x < W; x += 80) for (let y = 0; y < H; y += 80) if (((x + y) / 80) % 2 === 0) ctx.fillRect(x, y, 80, 80);
+  // 頭
+  const kinds = { round: [-.78, -.62], small: [-.72, -.72], cat: [-.62, -.82], bunny: [-.35, -.92], dog: [-.92, -.35] }[A.ear];
+  for (const side of [-1, 1]) ear(g.cx + side * g.HR * Math.abs(kinds[0]), g.hy + g.HR * kinds[1], g.HR * .3, side, A.ear);
+  ctx.fillStyle = A.face; ctx.beginPath(); ctx.arc(g.cx, g.hy, g.HR, 0, 6.283); ctx.fill();
+  ctx.fillStyle = A.in; ctx.beginPath(); ctx.ellipse(g.cx, g.my + g.ry * .1, g.rx * 1.32, g.ry * 1.55, 0, 0, 6.283); ctx.fill();
+  // 眼睛（被刷的時候會笑瞇瞇）
+  tickle = Math.max(0, tickle - dt * 1.5);
+  const ey = g.my - g.ry - g.rx * .5, er = g.rx * .13, blink = (t % 4) < .12;
+  for (const side of [-1, 1]) {
+    const ex = g.cx + side * g.rx * .62;
+    if (tickle > .2 || phase === 'done' || blink) { ctx.strokeStyle = '#3b2a20'; ctx.lineWidth = er * .45; ctx.lineCap = 'round'; ctx.beginPath(); ctx.arc(ex, ey + er * .3, er * .8, Math.PI * 1.15, Math.PI * 1.85); ctx.stroke(); }
+    else { ctx.fillStyle = '#3b2a20'; ctx.beginPath(); ctx.arc(ex, ey, er, 0, 6.283); ctx.fill(); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(ex + er * .35, ey - er * .35, er * .35, 0, 6.283); ctx.fill(); }
+    ctx.fillStyle = 'rgba(255,120,150,.35)'; ctx.beginPath(); ctx.ellipse(g.cx + side * g.rx * 1.05, g.my - g.ry * .55, er * 1.4, er * .9, 0, 0, 6.283); ctx.fill();
+  }
+  ctx.fillStyle = '#4a2f24'; ctx.beginPath(); ctx.ellipse(g.cx, g.my - g.ry - g.rx * .14, g.rx * .14, g.rx * .09, 0, 0, 6.283); ctx.fill();
+  // 嘴巴
+  ctx.save(); ctx.beginPath(); ctx.ellipse(g.cx, g.my, g.rx, g.ry, 0, 0, 6.283); ctx.fillStyle = '#8c2b3a'; ctx.fill(); ctx.clip();
+  ctx.fillStyle = '#ff7f96'; ctx.beginPath(); ctx.ellipse(g.cx, g.my + g.ry * .72, g.rx * .55, g.ry * .5, 0, 0, 6.283); ctx.fill();
+  ctx.fillStyle = '#ff9fb0'; ctx.fillRect(0, g.my - g.ry - 2, W, 14); ctx.fillRect(0, g.my + g.ry - 12, W, 14);
+  for (const th of teeth) {
+    ctx.fillStyle = '#fffdf6'; ctx.beginPath(); ctx.roundRect(th.x, th.y, th.w, th.h, th.up ? [4, 4, th.w * .35, th.w * .35] : [th.w * .35, th.w * .35, 4, 4]); ctx.fill();
+    if (th.dirt > 0) { ctx.fillStyle = `rgba(214,184,60,${th.dirt * .75})`; ctx.beginPath(); ctx.roundRect(th.x + 3, th.y + (th.up ? th.h * .45 : 3), th.w - 6, th.h * .5, 6); ctx.fill(); }
+    if (shine > 0) { ctx.fillStyle = `rgba(255,255,255,${.6 + .4 * Math.sin(t * 6 + th.x)})`; ctx.beginPath(); ctx.ellipse(th.x + th.w * .3, th.y + th.h * .35, th.w * .1, th.h * .18, 0, 0, 6.283); ctx.fill(); }
+  }
+  for (const f of foam) if (f.a > 0) { ctx.fillStyle = `rgba(255,255,255,${f.a * .9})`; ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, 6.283); ctx.fill(); ctx.strokeStyle = `rgba(150,210,255,${f.a * .8})`; ctx.lineWidth = 1.5; ctx.stroke(); }
+  if (water > 0) { const wy = g.my + g.ry - water * g.ry * 2.1; ctx.fillStyle = 'rgba(110,200,255,.55)'; ctx.beginPath(); ctx.moveTo(0, H); for (let x = 0; x <= W; x += 12) ctx.lineTo(x, wy + Math.sin(x / 30 + t * 9) * 8); ctx.lineTo(W, H); ctx.fill(); }
+  ctx.restore();
+  ctx.strokeStyle = A.face; ctx.lineWidth = 10; ctx.beginPath(); ctx.ellipse(g.cx, g.my, g.rx, g.ry, 0, 0, 6.283); ctx.stroke();
+  // 細菌
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (const gm of germs) if (!gm.gone) {
+    const shake = gm.hit && now - gm.hit < 200 ? K.rand(-4, 4) : 0;
+    const gx = gm.t.x + gm.t.w * gm.ox + shake, gy = gm.t.y + gm.t.h * gm.oy + Math.sin(t * 3 + gm.ph) * 3;
+    ctx.save(); ctx.translate(gx, gy); ctx.rotate(Math.sin(t * 2 + gm.ph) * .25); ctx.globalAlpha = .45 + .55 * Math.max(0, gm.hp);
+    ctx.font = `${gm.s}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`; ctx.fillText('🦠', 0, 0); ctx.restore();
+  }
+  for (const d of drops) { d.vy += 900 * dt; d.x += d.vx * dt; d.y += d.vy * dt; d.r += d.vr * dt; ctx.save(); ctx.translate(d.x, d.y); ctx.rotate(d.r); ctx.font = `${d.s}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`; ctx.fillText(d.e, 0, 0); ctx.restore(); }
+  drops = drops.filter(d => d.y < H + 100);
+  // 牙刷
+  if (brush) drawBrush(brush.x, brush.y, t);
+  else if (phase !== 'done' && phase !== 'rinsing') drawBrush(Math.max(50, g.cx - g.rx * 2.1), H - 40, t);
+}
+newAnimal(true);
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
