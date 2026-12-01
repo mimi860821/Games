@@ -150,11 +150,13 @@ function frame(now) {
     const { top, sup } = landY(f);
     if (f.y + f.h >= top) {
       f.y = top - f.h; f.done = true;
-      const lo = sup.length ? Math.min(...sup.map(s => s.x)) : -1e9, hi = sup.length ? Math.max(...sup.map(s => s.x + s.w)) : 1e9;
-      const cx = f.x + f.w / 2, pointy = sup.some(s => s.top);
-      if (sup.length && (cx < lo || cx > hi || pointy)) {
-        // 沒放穩：滑下去
-        const dir = pointy ? (cx < (lo + hi) / 2 ? -1 : 1) : (cx < lo ? -1 : 1);
+      // 接觸點：方塊整個上面都能放；三角形只有尖尖、半圓只有中間一段
+      const contact = s => s.s === 'tri' ? [s.x + s.w * .38, s.x + s.w * .62] : s.s === 'dome' ? [s.x + s.w * .2, s.x + s.w * .8] : [s.x, s.x + s.w];
+      const lo = sup.length ? Math.min(...sup.map(s => contact(s)[0])) : -1e9, hi = sup.length ? Math.max(...sup.map(s => contact(s)[1])) : 1e9;
+      const cx = f.x + f.w / 2;
+      if (sup.length && (cx < lo || cx > hi)) {
+        // 重心不在支撐範圍內：滑下去
+        const dir = cx < lo ? -1 : 1;
         debris.push({ ...f, vx: dir * 180, vy: -120, vr: dir * 5, r: 0, life: 3 });
         K.tone(600, .4, 'sine', .12, .4); K.say('哎呀，掉下來了');
       } else {
