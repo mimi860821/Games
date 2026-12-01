@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#e4f6f1">
+<link rel="manifest" href="../../manifest.webmanifest">
+<link rel="apple-touch-icon" href="../../icons/icon-180.png">
+<link rel="stylesheet" href="../../common/kid.css">
+<title>小醫生</title>
+<style>
+:root{--bg:#e4f6f1;--accent:#2fb39a;--p:min(34vmin,300px)}
+.stage{background:linear-gradient(#e4f6f1 0 62%,#cfe9e2 62%)}
+#cross{position:absolute;right:6%;top:8%;width:calc(var(--p)*.3);height:calc(var(--p)*.3);opacity:.5}
+#cross::before,#cross::after{content:'';position:absolute;background:#ff6b6b;border-radius:6px}
+#cross::before{left:35%;width:30%;top:0;bottom:0}#cross::after{top:35%;height:30%;left:0;right:0}
+#bed{position:absolute;left:50%;top:52%;transform:translate(-50%,0);width:calc(var(--p)*1.9);height:calc(var(--p)*.55);border-radius:calc(var(--p)*.1);background:#fff;box-shadow:0 calc(var(--p)*.05) 0 #a8d8cc}
+#bed::after{content:'';position:absolute;left:4%;bottom:calc(var(--p)*-.18);width:92%;height:calc(var(--p)*.18);border-left:calc(var(--p)*.05) solid #8cc4b6;border-right:calc(var(--p)*.05) solid #8cc4b6}
+#pt{position:absolute;left:50%;top:50%;width:var(--p);height:var(--p);transform:translate(-50%,-72%);transition:left .9s ease-in-out}
+#pt.out{left:-30%}
+#pt .face{font-size:var(--p);line-height:1;position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+#pt.shiver .face{animation:shiv .15s infinite}
+@keyframes shiv{50%{transform:translateX(2%)}}
+#pt.cough .face{animation:cough .5s}
+@keyframes cough{30%{transform:scale(1.06) translateY(-3%)}}
+#pt.happy .face{animation:hop .5s 3}
+@keyframes hop{50%{transform:translateY(-14%)}}
+.fever{position:absolute;left:14%;right:14%;top:40%;height:28%;border-radius:50%;background:radial-gradient(rgba(255,60,60,.45),rgba(255,60,60,0) 70%);pointer-events:none}
+.boo{position:absolute;right:6%;top:62%;width:22%;height:16%;border-radius:40%;background:radial-gradient(#ff4d4d 30%,rgba(255,77,77,.3) 70%);pointer-events:none}
+.band{position:absolute;right:2%;top:57%;font-size:calc(var(--p)*.26);transform:rotate(-25deg);pointer-events:none}
+.tear{position:absolute;font-size:calc(var(--p)*.12);pointer-events:none;animation:drop 1.2s linear infinite}
+@keyframes drop{from{transform:translateY(0);opacity:1}to{transform:translateY(240%);opacity:0}}
+#bubble{position:absolute;left:calc(50% + var(--p)*.55);top:calc(52% - var(--p)*1.25);background:#fff;border-radius:28px;padding:8px 14px;display:flex;gap:8px;font-size:calc(var(--p)*.2);box-shadow:0 4px 0 rgba(0,0,0,.08);transition:opacity .3s}
+#bubble span{transition:transform .3s,opacity .3s}
+#bubble span.ok{opacity:.25;transform:scale(.7)}
+#tools{position:absolute;left:0;right:0;bottom:max(12px,env(safe-area-inset-bottom));display:flex;justify-content:center;gap:clamp(8px,2vw,20px);z-index:6}
+.tool{width:clamp(64px,min(13vw,13vh),110px);height:clamp(64px,min(13vw,13vh),110px);border-radius:24px;background:#fff;box-shadow:0 4px 0 rgba(0,0,0,.12);display:flex;align-items:center;justify-content:center;font-size:clamp(40px,min(8vw,8vh),70px);touch-action:none;cursor:grab}
+.tool.need{animation:need 1s infinite alternate}
+@keyframes need{to{box-shadow:0 0 0 6px rgba(47,179,154,.45),0 4px 0 rgba(0,0,0,.12)}}
+.drag{position:fixed;z-index:30;pointer-events:none;font-size:clamp(56px,min(11vw,11vh),96px);line-height:1;transform:translate(-50%,-50%) scale(1.15)}
+#pop{position:absolute;left:50%;top:18%;transform:translateX(-50%) scale(0);background:#fff;border-radius:22px;padding:10px 20px;font-size:clamp(22px,4vmin,34px);font-weight:900;box-shadow:0 4px 0 rgba(0,0,0,.1);transition:transform .25s;z-index:8;white-space:nowrap}
+#pop.on{transform:translateX(-50%) scale(1)}
+#stickers{position:absolute;right:max(12px,env(safe-area-inset-right));top:max(12px,env(safe-area-inset-top));font-size:30px;z-index:21;max-width:40vw;text-align:right;line-height:1.1}
+</style>
+</head>
+<body>
+<div class="top"><a class="round emoji" href="../../" aria-label="回到遊戲選單">🏠</a></div>
+<div class="stage" id="stage">
+  <div id="cross"></div>
+  <div id="bed"></div>
+  <div id="pt"><div class="face emoji"></div></div>
+  <div id="bubble" class="emoji"></div>
+  <div id="pop"></div>
+  <div id="tools"></div>
+</div>
+<div id="stickers" class="emoji"></div>
+<script src="../../common/kid.js"></script>
+<script>
+(() => {
+const K = Kid, $ = id => document.getElementById(id), pt = $('pt');
+const ANIMALS = [['🐻', '熊熊'], ['🐰', '兔兔'], ['🐱', '小貓'], ['🐶', '小狗'], ['🐷', '小豬'], ['🐼', '熊貓'], ['🐵', '猴子'], ['🦁', '獅子'], ['🐯', '小老虎'], ['🐨', '無尾熊']];
+// 病症：泡泡裡的圖、要用的工具
+const SICK = {
+  fever: { e: '🤒', need: 'medicine', say: '發燒了，熱熱的' },
+  cough: { e: '😷', need: 'medicine', say: '咳咳，喉嚨痛痛' },
+  boo: { e: '🤕', need: 'band', say: '跌倒了，好痛痛' },
+  cry: { e: '😭', need: 'tissue', say: '嗚嗚，好想哭' },
+};
+const TOOLS = [['steth', '🩺', '聽診器'], ['thermo', '🌡️', '體溫計'], ['medicine', '💊', '吃藥藥'], ['band', '🩹', 'OK繃'], ['tissue', '🧻', '擦眼淚'], ['hug', '🧸', '抱抱']];
+let cur = null, ills = [], gen = 0, stickers = K.store.get('doctor-stickers', 0), coughT = null, tearT = null;
+const pop = (t, ms = 1600) => { const p = $('pop'); p.textContent = t; p.classList.add('on'); clearTimeout(pop.t); pop.t = setTimeout(() => p.classList.remove('on'), ms); };
+const showStickers = () => $('stickers').textContent = '⭐'.repeat(Math.min(stickers, 12)) + (stickers > 12 ? ` ×${stickers}` : '');
+
+/* ---------- 工具列與拖曳 ---------- */
+TOOLS.forEach(([id, e, n]) => {
+  const b = document.createElement('div'); b.className = 'tool emoji'; b.textContent = e; b.dataset.id = id; $('tools').appendChild(b);
+  b.addEventListener('pointerdown', ev => {
+    ev.preventDefault(); K.audio(); K.tone(700, .06, 'sine', .1);
+    const d = document.createElement('div'); d.className = 'drag emoji'; d.textContent = e; document.body.appendChild(d);
+    const move = m => { d.style.left = m.clientX + 'px'; d.style.top = m.clientY + 'px'; };
+    move(ev);
+    const end = m => { removeEventListener('pointermove', move); removeEventListener('pointerup', end); removeEventListener('pointercancel', end); d.remove();
+      const r = pt.getBoundingClientRect();
+      if (m.clientX > r.left - 30 && m.clientX < r.right + 30 && m.clientY > r.top - 30 && m.clientY < r.bottom + 40) use(id, n);
+    };
+    addEventListener('pointermove', move); addEventListener('pointerup', end); addEventListener('pointercancel', end);
+  });
+});
+// 直接點病人也會有反應
+pt.addEventListener('pointerdown', e => { e.preventDefault(); K.audio(); if (!cur) return; pt.classList.remove('cough'); void pt.offsetWidth; pt.classList.add('cough'); K.say(ills.length ? SICK[ills[0]].say : '我好了！'); });
+
+function has(k) { return ills.includes(k); }
+function heal(k) {
+  ills = ills.filter(x => x !== k); render(); K.bingo(); K.vib(15);
+  const r = pt.getBoundingClientRect(); K.burst(r.left + r.width / 2, r.top + r.height * .4, ['✨', '💖', '⭐'], 5, 34);
+  if (!ills.length) setTimeout(cured, 700);
+}
+function use(id, n) {
+  if (!cur || !ills.length && id !== 'hug') { if (cur) K.say('已經好了喔'); return; }
+  const my = gen;
+  if (id === 'steth') {
+    pop('噗通、噗通 💓');
+    for (let i = 0; i < 4; i++) { K.tone(70, .14, 'sine', .5, .6, i * .7); K.tone(60, .12, 'sine', .4, .6, i * .7 + .22); }
+    setTimeout(() => { if (gen === my) K.say(has('cough') ? '咳咳，要吃藥藥喔' : '心跳很好喔'); }, 1500);
+  } else if (id === 'thermo') {
+    const t = has('fever') ? '38.5' : '36.5';
+    pop(`🌡️ ${t} 度`); K.tone(2000, .08, 'square', .06, 0, 1); K.tone(2000, .08, 'square', .06, 0, 1.2); K.tone(2000, .08, 'square', .06, 0, 1.4);
+    setTimeout(() => { if (gen === my) K.say(has('fever') ? '三十八點五度，發燒了，要吃藥藥' : '三十六點五度，沒有發燒'); }, 1500);
+  } else if (id === 'medicine') {
+    if (has('fever') || has('cough')) { pop('啊～吃藥藥 💊'); K.tone(500, .2, 'sine', .12, 1.4); K.say('啊～吞下去'); setTimeout(() => { if (gen !== my) return; if (has('fever')) heal('fever'); if (has('cough')) heal('cough'); }, 1200); }
+    else { K.say('不用吃藥喔'); K.buzz(); }
+  } else if (id === 'band') {
+    if (has('boo')) { pop('貼好了 🩹'); K.noise(.15, 3000, 1, .1); K.say('貼上 OK 繃，不痛了'); heal('boo'); }
+    else { K.say('沒有受傷喔'); K.buzz(); }
+  } else if (id === 'tissue') {
+    if (has('cry')) { pop('擦擦眼淚 🧻'); K.noise(.3, 1500, .8, .1); K.noise(.3, 1500, .8, .1, .35); K.say('擦擦眼淚，不哭不哭'); heal('cry'); }
+    else { K.say('沒有哭喔'); K.buzz(); }
+  } else if (id === 'hug') {
+    pop('抱抱 🤗'); K.say('抱抱，乖乖'); [523, 659, 784].forEach((f, i) => K.pluck(f, 'music', .2, i * .12));
+    const r = pt.getBoundingClientRect(); K.burst(r.left + r.width / 2, r.top + r.height * .3, ['💕', '💖'], 6, 34);
+    if (has('cry')) setTimeout(() => { if (gen === my) heal('cry'); }, 600);
+  }
+}
+function render() {
+  const f = pt.querySelector('.face');
+  pt.querySelectorAll('.fever,.boo,.tear').forEach(x => x.remove());
+  pt.classList.toggle('shiver', has('fever'));
+  if (has('fever')) pt.insertAdjacentHTML('beforeend', '<div class="fever"></div>');
+  if (has('boo')) pt.insertAdjacentHTML('beforeend', '<div class="boo"></div>');
+  if (cur && cur.boo && !has('boo') && !pt.querySelector('.band')) pt.insertAdjacentHTML('beforeend', '<div class="band emoji">🩹</div>');
+  if (has('cry')) for (const [l, d] of [['30%', 0], ['62%', .6]]) pt.insertAdjacentHTML('beforeend', `<div class="tear emoji" style="left:${l};top:40%;animation-delay:${d}s">💧</div>`);
+  $('bubble').innerHTML = cur ? cur.ills.map(k => `<span class="${has(k) ? '' : 'ok'}">${SICK[k].e}</span>`).join('') : '';
+  $('bubble').style.opacity = cur && ills.length ? 1 : 0;
+  // 需要的工具會發亮（提示）
+  const need = new Set(ills.map(k => SICK[k].need));
+  document.querySelectorAll('.tool').forEach(t => t.classList.toggle('need', need.has(t.dataset.id)));
+}
+function cured() {
+  const my = gen;
+  pt.classList.add('happy'); stickers++; K.store.set('doctor-stickers', stickers); showStickers();
+  K.cheer(); K.party(); pop('謝謝醫生！⭐', 2500); K.say(`謝謝醫生！${cur.n}好了`);
+  setTimeout(() => { if (gen === my) next(); }, 3200);
+}
+function next() {
+  const my = ++gen;
+  pt.classList.add('out'); pt.classList.remove('happy');
+  setTimeout(() => {
+    if (gen !== my) return;
+    pt.querySelectorAll('.band').forEach(x => x.remove());
+    const [e, n] = K.pick(ANIMALS.filter(a => !cur || a[0] !== cur.e));
+    const keys = K.shuffle(Object.keys(SICK)).slice(0, 1 + (Math.random() < .6 ? 1 : 0));
+    cur = { e, n, ills: keys, boo: keys.includes('boo') }; ills = [...keys];
+    pt.querySelector('.face').textContent = e;
+    pt.style.transition = 'none'; pt.style.left = '130%'; void pt.offsetWidth; pt.style.transition = ''; pt.classList.remove('out'); pt.style.left = '';
+    render();
+    setTimeout(() => { if (gen === my) K.say(`${n}：醫生，${keys.map(k => SICK[k].say).join('，')}`); }, 900);
+  }, cur ? 900 : 0);
+}
+// 咳嗽聲
+setInterval(() => { if (has('cough')) { K.noise(.12, 700, 1.5, .3); K.noise(.15, 600, 1.5, .25, .22); pt.classList.remove('cough'); void pt.offsetWidth; pt.classList.add('cough'); } }, 3500);
+showStickers(); next();
+})();
+</script>
+</body>
+</html>

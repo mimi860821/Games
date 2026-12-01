@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#bfe6ff">
+<link rel="manifest" href="../../manifest.webmanifest">
+<link rel="apple-touch-icon" href="../../icons/icon-180.png">
+<link rel="stylesheet" href="../../common/kid.css">
+<title>消防救援</title>
+<style>
+:root{--bg:#bfe6ff;--accent:#ff4b4b}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+.top{position:absolute;left:0;right:0;top:0}
+#msg{position:absolute;left:50%;top:max(14px,env(safe-area-inset-top));transform:translateX(-50%);background:#fff;border-radius:24px;padding:10px 20px;font-size:clamp(18px,3vmin,26px);font-weight:800;box-shadow:0 4px 0 rgba(0,0,0,.08);white-space:nowrap;z-index:4;pointer-events:none}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="top"><a class="round emoji" href="../../" aria-label="回到遊戲選單">🏠</a></div>
+<div id="msg"></div>
+<script src="../../common/kid.js"></script>
+<script src="../../common/vehicles.js"></script>
+<script>
+(() => {
+const K = Kid, $ = id => document.getElementById(id), cv = $('c'), ctx = cv.getContext('2d');
+const TRUCK = VEHICLES.find(v => v.id === 'fire');
+const EF = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
+let W, H, DPR, G;
+function resize() { DPR = Math.min(devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight; cv.width = W * DPR; cv.height = H * DPR; ctx.setTransform(DPR, 0, 0, DPR, 0, 0); G = H * .8; }
+addEventListener('resize', resize); resize();
+const msg = t => $('msg').textContent = t;
+const HOUSE_COL = [['#ffb3a7', '#c0392b'], ['#ffe08a', '#3a7bd5'], ['#b7e4a8', '#8e44ad']];
+const PETS = [['🐱', '小貓'], ['🐶', '小狗'], ['🐰', '兔兔'], ['🐥', '小雞']];
+
+/* ---------- 位置 ---------- */
+function truckS() { return Math.min(W * .26 / 120, H * .2 / 80); }
+function house(i) { const w = Math.min(W * .17, H * .3), x = W * (.43 + i * .2) , hh = Math.min(H * .34, w * 1.6); return { x: x - w / 2, y: G - hh, w, h: hh }; }
+function win(i, j) { const h = house(i), s = h.w * .28, c = j % 2, r = (j / 2) | 0; return { x: h.x + h.w * (c ? .62 : .1), y: h.y + h.h * (r ? .55 : .14), s }; }
+
+/* ---------- 回合 ---------- */
+let fires = [], smoke = [], drops = [], steam = [], pet = null, phase = 'drive', truckX = -1, ladder = 0, petT = 0, gen = 0;
+function newRound() {
+  const my = ++gen;
+  const slots = []; for (let i = 0; i < 3; i++) for (let j = 0; j < 4; j++) slots.push([i, j]);
+  const pick = K.shuffle(slots); const petSlot = pick.pop();
+  fires = pick.slice(0, 3 + (Math.random() < .5 ? 1 : 0)).map(([i, j]) => ({ i, j, hp: 1, soot: 0, ph: Math.random() * 6 }));
+  const [pe, pn] = K.pick(PETS); pet = { i: petSlot[0], j: petSlot[1], e: pe, n: pn, saved: false };
+  phase = 'drive'; truckX = -1; ladder = 0; petT = 0; steam = []; smoke = [];
+  msg('嗚咿嗚咿～消防車來了！'); TRUCK.horn();
+  setTimeout(() => { if (gen === my) K.say('房子著火了！用手指噴水把火滅掉'); }, 1200);
+}
+
+/* ---------- 噴水 ---------- */
+let aim = null, lastSpray = 0;
+cv.addEventListener('pointerdown', e => { e.preventDefault(); K.audio(); try { cv.setPointerCapture(e.pointerId); } catch (_) {} aim = { id: e.pointerId, x: e.clientX, y: e.clientY }; });
+cv.addEventListener('pointermove', e => { if (aim && aim.id === e.pointerId) { aim.x = e.clientX; aim.y = e.clientY; } });
+const up = e => { if (aim && aim.id === e.pointerId) aim = null; };
+cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+function nozzle() { const s = truckS(); return { x: W * .14 + truckX * W * .5 + 20 * s, y: G - 70 * s }; }
+
+/* ---------- 畫面 ---------- */
+let lastT = performance.now(), wheel = 0;
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(.05, (now - lastT) / 1000); lastT = now; const t = now / 1000;
+  // 天空、地面
+  const sg = ctx.createLinearGradient(0, 0, 0, G); sg.addColorStop(0, '#8fd3ff'); sg.addColorStop(1, '#dff3ff'); ctx.fillStyle = sg; ctx.fillRect(0, 0, W, G);
+  ctx.fillStyle = '#fff'; for (const [cx, cy, r] of [[.2, .16, 1], [.62, .1, .8], [.88, .2, 1.1]]) { const x = (cx * W + t * 8) % (W + 200) - 100, y = cy * H, rr = r * Math.min(W, H) * .05; ctx.beginPath(); ctx.arc(x, y, rr, 0, 6.283); ctx.arc(x + rr, y + rr * .2, rr * .8, 0, 6.283); ctx.arc(x - rr, y + rr * .25, rr * .7, 0, 6.283); ctx.fill(); }
+  ctx.fillStyle = '#8ccf6a'; ctx.fillRect(0, G - 6, W, 12);
+  ctx.fillStyle = '#6b7380'; ctx.fillRect(0, G + 6, W, H - G);
+  ctx.fillStyle = '#fff'; for (let x = 0; x < W; x += 70) ctx.fillRect(x, G + (H - G) * .5, 36, 6);
+  // 房子
+  for (let i = 0; i < 3; i++) {
+    const h = house(i), [wall, roof] = HOUSE_COL[i];
+    ctx.fillStyle = wall; ctx.fillRect(h.x, h.y, h.w, h.h);
+    ctx.fillStyle = roof; ctx.beginPath(); ctx.moveTo(h.x - h.w * .1, h.y + 2); ctx.lineTo(h.x + h.w / 2, h.y - h.w * .45); ctx.lineTo(h.x + h.w * 1.1, h.y + 2); ctx.fill();
+    ctx.fillStyle = '#8a5a34'; ctx.fillRect(h.x + h.w * .38, G - h.h * .22, h.w * .24, h.h * .22);
+    for (let j = 0; j < 4; j++) {
+      const w = win(i, j), f = fires.find(f => f.i === i && f.j === j);
+      ctx.fillStyle = f ? (f.hp > 0 ? '#ffb347' : `rgb(${90 - f.soot * 30},${90 - f.soot * 30},${100 - f.soot * 30})`) : '#bfe8ff';
+      ctx.fillRect(w.x, w.y, w.s, w.s); ctx.strokeStyle = '#fff'; ctx.lineWidth = 4; ctx.strokeRect(w.x, w.y, w.s, w.s);
+      ctx.beginPath(); ctx.moveTo(w.x + w.s / 2, w.y); ctx.lineTo(w.x + w.s / 2, w.y + w.s); ctx.moveTo(w.x, w.y + w.s / 2); ctx.lineTo(w.x + w.s, w.y + w.s / 2); ctx.stroke();
+    }
+  }
+  // 寵物在窗戶等
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  if (pet && petT === 0) {
+    const w = win(pet.i, pet.j);
+    ctx.font = `${w.s * .9}px ${EF}`; ctx.fillText(pet.e, w.x + w.s / 2, w.y + w.s / 2 + Math.sin(t * 6) * 3);
+    if (phase !== 'rescue') { ctx.font = `bold ${Math.max(14, w.s * .3)}px sans-serif`; ctx.fillStyle = '#fff'; const bx = w.x + w.s / 2, by = w.y - w.s * .35; ctx.beginPath(); ctx.roundRect(bx - w.s * .7, by - w.s * .22, w.s * 1.4, w.s * .44, 12); ctx.fill(); ctx.fillStyle = '#d33'; ctx.fillText('救命！', bx, by + 1); }
+  }
+  // 火
+  for (const f of fires) {
+    const w = win(f.i, f.j), cx = w.x + w.s / 2, cy = w.y + w.s / 2;
+    if (f.hp > 0) {
+      const sz = w.s * (.55 + .9 * f.hp) * (1 + Math.sin(t * 12 + f.ph) * .06);
+      ctx.font = `${sz}px ${EF}`; ctx.fillText('🔥', cx + Math.sin(t * 7 + f.ph) * 3, cy - sz * .2);
+      if (Math.random() < dt * 5) smoke.push({ x: cx + K.rand(-10, 10), y: cy - sz * .7, r: w.s * K.rand(.2, .35), a: .45, vy: -K.rand(30, 60), dark: 1 });
+      if (Math.random() < dt * 3) K.noise(.04, K.rand(2000, 4000), 2, .03);
+    } else f.soot = Math.min(1, f.soot + dt);
+  }
+  // 煙、蒸氣
+  for (const s of smoke) { s.y += s.vy * dt; s.x += 12 * dt; s.r += 14 * dt; s.a -= dt * .18; ctx.fillStyle = s.dark ? `rgba(90,90,100,${Math.max(0, s.a)})` : `rgba(255,255,255,${Math.max(0, s.a)})`; ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, 6.283); ctx.fill(); }
+  smoke = smoke.filter(s => s.a > 0);
+
+  // 消防車
+  const s = truckS();
+  if (phase === 'drive') { truckX += dt * 1.1; wheel += dt * 14; if (truckX >= 0) { truckX = 0; phase = 'spray'; } }
+  ctx.save(); ctx.translate(W * .14 + truckX * W * .5, G); ctx.scale(s, s); TRUCK.draw(ctx, wheel, t); ctx.restore();
+  // 水管噴頭
+  const nz = nozzle();
+  ctx.fillStyle = '#ffd34d'; ctx.beginPath(); ctx.arc(nz.x, nz.y, 9 * s / 1.5, 0, 6.283); ctx.fill();
+
+  // 噴水
+  if (aim && phase === 'spray') {
+    const tx = aim.x, ty = aim.y, mx = (nz.x + tx) / 2, my = Math.min(nz.y, ty) - Math.abs(tx - nz.x) * .25;
+    ctx.strokeStyle = 'rgba(90,190,255,.75)'; ctx.lineWidth = 12; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(nz.x, nz.y); ctx.quadraticCurveTo(mx, my, tx, ty); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.lineWidth = 4; ctx.stroke();
+    for (let k = 0; k < 3; k++) drops.push({ x: tx + K.rand(-8, 8), y: ty + K.rand(-8, 8), vx: K.rand(-120, 120), vy: K.rand(-160, 40), life: .6 });
+    if (now - lastSpray > 90) { lastSpray = now; K.noise(.16, 2600, .5, .14); }
+    for (const f of fires) if (f.hp > 0) {
+      const w = win(f.i, f.j);
+      if (Math.hypot(w.x + w.s / 2 - tx, w.y + w.s / 2 - ty) < w.s * 1.1) {
+        f.hp -= dt * .9;
+        if (Math.random() < dt * 8) smoke.push({ x: w.x + w.s / 2, y: w.y, r: w.s * .25, a: .6, vy: -70 });
+        if (f.hp <= 0) { f.hp = 0; K.noise(.7, 3000, .4, .25, 0, 'highpass'); K.tone(800, .5, 'sine', .05, .5); K.bingo(); K.vib(20);
+          for (let k = 0; k < 6; k++) smoke.push({ x: w.x + w.s / 2 + K.rand(-20, 20), y: w.y + w.s / 2, r: w.s * .3, a: .8, vy: -K.rand(40, 90) });
+          const left = fires.filter(f => f.hp > 0).length;
+          if (left) { K.say(K.pick(['火滅了！', '好棒！', '還有火喔！'])); msg(`還有 ${left} 個火 🔥`); }
+          else startRescue();
+        }
+      }
+    }
+  }
+  for (const d of drops) { d.vy += 700 * dt; d.x += d.vx * dt; d.y += d.vy * dt; d.life -= dt; ctx.fillStyle = `rgba(110,200,255,${Math.max(0, d.life * 1.5)})`; ctx.beginPath(); ctx.arc(d.x, d.y, 4, 0, 6.283); ctx.fill(); }
+  drops = drops.filter(d => d.life > 0);
+
+  // 雲梯救援
+  if (phase === 'rescue' || phase === 'done') {
+    const w = win(pet.i, pet.j), base = { x: W * .14 - 10 * s, y: G - 62 * s }, tip = { x: w.x + w.s / 2, y: w.y + w.s * .8 };
+    if (phase === 'rescue') ladder = Math.min(1, ladder + dt * .6);
+    const ex = base.x + (tip.x - base.x) * ladder, ey = base.y + (tip.y - base.y) * ladder;
+    const ang = Math.atan2(ey - base.y, ex - base.x), len = Math.hypot(ex - base.x, ey - base.y), wd = 10 * s / 1.5;
+    ctx.save(); ctx.translate(base.x, base.y); ctx.rotate(ang);
+    ctx.fillStyle = '#c9ced6'; ctx.fillRect(0, -wd, len, 4); ctx.fillRect(0, wd - 4, len, 4);
+    for (let x = 10; x < len; x += 16) ctx.fillRect(x, -wd, 4, wd * 2);
+    ctx.restore();
+    if (ladder >= 1 && phase === 'rescue') {
+      petT = Math.min(1, petT + dt * .45);
+      const px = tip.x + (base.x - tip.x) * petT, py = tip.y + (base.y - tip.y) * petT;
+      ctx.font = `${w.s * .9}px ${EF}`; ctx.fillText(pet.e, px, py - w.s * .3 + Math.sin(t * 14) * 3);
+      if (petT >= 1) finish();
+    }
+    if (phase === 'done') { ctx.font = `${w.s * .9}px ${EF}`; ctx.fillText(pet.e, base.x + 30 * s, G - 105 * s + Math.abs(Math.sin(t * 5)) * -14); }
+  }
+}
+function startRescue() {
+  phase = 'rescue'; msg(`火都滅了！救${pet.n} 🪜`);
+  K.cheer(); K.say(`火都滅了！快救${pet.n}`);
+}
+function finish() {
+  phase = 'done'; const my = gen;
+  msg(`${pet.n}得救了！謝謝消防員 💖`); K.say(`謝謝消防員！`);
+  K.party(); TRUCK.horn();
+  setTimeout(() => { if (gen === my) newRound(); }, 5000);
+}
+newRound();
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
