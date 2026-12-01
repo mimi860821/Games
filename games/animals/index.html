@@ -76,7 +76,7 @@ if (window.speechSynthesis) { pickVoice(); speechSynthesis.onvoiceschanged = pic
 function say(t) { if (!window.speechSynthesis) return; try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = voice ? voice.lang : 'zh-TW'; if (voice) u.voice = voice; u.rate = .9; u.pitch = 1.15; speechSynthesis.speak(u); } catch (e) {} }
 
 /* ---------- 動物（真實錄音放在 sounds/，來源與授權見 sounds/CREDITS.md） ---------- */
-const HAVE = ["dog", "cat", "cow", "pig", "sheep", "rooster", "horse", "frog", "elephant", "goat"]; // 已經有錄音的動物
+const HAVE = ["dog", "cat", "cow", "pig", "sheep", "rooster", "horse", "frog", "elephant", "goat", "duck", "owl", "bird"]; // 已經有錄音的動物
 const ANIMALS = [
   { id: 'dog', e: '🐕', n: '小狗', s: '汪汪' },
   { id: 'cat', e: '🐈', n: '小貓', s: '喵喵' },
