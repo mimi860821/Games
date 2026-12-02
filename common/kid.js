@@ -56,7 +56,13 @@
   let voice = null;
   function pickVoice() { const vs = (window.speechSynthesis && speechSynthesis.getVoices()) || []; voice = vs.find(v => /zh[-_]TW/i.test(v.lang)) || vs.find(v => /^zh/i.test(v.lang)) || null; }
   if (window.speechSynthesis) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
-  function say(text, { rate = .9, pitch = 1.15 } = {}) {
+  // 有錄好的配音（common/voice.js）就播放，沒有才用平板內建語音
+  if (!window.KidVoice) { const me = document.currentScript && document.currentScript.src; if (me) { const v = document.createElement('script'); v.src = me.replace(/kid\.js(\?.*)?$/, 'voice.js'); document.head.appendChild(v); } }
+  function say(text, opts) {
+    if (window.KidVoice) return window.KidVoice.say(text, () => tts(text, opts));
+    tts(text, opts);
+  }
+  function tts(text, { rate = .9, pitch = 1.15 } = {}) {
     if (!window.speechSynthesis) return;
     try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = voice ? voice.lang : 'zh-TW'; if (voice) u.voice = voice; u.rate = rate; u.pitch = pitch; speechSynthesis.speak(u); } catch (e) {}
   }
