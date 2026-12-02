@@ -52,6 +52,7 @@ body.quiz .card .n{visibility:hidden}
 </div>
 <div id="board"></div>
 <div id="bubble"></div>
+<script src="../../common/voice.js"></script>
 <script>
 (() => {
 const $ = id => document.getElementById(id);
@@ -73,7 +74,13 @@ const vib = p => { try { navigator.vibrate && navigator.vibrate(p); } catch (e) 
 let voice = null;
 function pickVoice() { const vs = (window.speechSynthesis && speechSynthesis.getVoices()) || []; voice = vs.find(v => /zh[-_]TW/i.test(v.lang)) || vs.find(v => /^zh/i.test(v.lang)) || null; }
 if (window.speechSynthesis) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
-function say(t) { if (!window.speechSynthesis) return; try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = voice ? voice.lang : 'zh-TW'; if (voice) u.voice = voice; u.rate = .9; u.pitch = 1.15; speechSynthesis.speak(u); } catch (e) {} }
+// say(文字, 念完後要做的事)：有錄好的配音就播，沒有就用內建語音；最多等 8 秒就繼續
+function say(t, done) {
+  let fired = false; const fin = () => { if (!fired) { fired = true; done && done(); } };
+  if (done) setTimeout(fin, 8000);
+  if (window.KidVoice) KidVoice.say(t, () => tts(t, fin), fin); else tts(t, fin);
+}
+function tts(t, done) { if (!window.speechSynthesis) { done && setTimeout(done, 800); return; } try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = voice ? voice.lang : 'zh-TW'; if (voice) u.voice = voice; u.rate = .9; u.pitch = 1.15; if (done) { u.onend = done; u.onerror = done; } speechSynthesis.speak(u); } catch (e) { done && setTimeout(done, 800); } }
 
 /* ---------- 動物（真實錄音放在 sounds/，來源與授權見 sounds/CREDITS.md） ---------- */
 const HAVE = ["dog", "cat", "cow", "pig", "sheep", "rooster", "horse", "frog", "elephant", "goat", "duck", "owl", "bird"]; // 已經有錄音的動物
@@ -165,9 +172,8 @@ function pick(a, c) {
     if (current) current.pause();
     c.classList.add('yes'); bingo(); vib([10, 30, 10]); bubble(`${a.n}！`);
     const r = c.getBoundingClientRect(); stars(r.left + r.width / 2, r.top + r.height / 2);
-    setTimeout(() => say(`對了，是${a.n}`), 500);
+    const g = chain; setTimeout(() => say(`對了，是${a.n}`, () => { if (g === chain) setTimeout(quiz, 500); }), 500);
     if (streak >= 3 && qLevel < Q_CHOICES.length - 1) { qLevel++; streak = 0; }
-    setTimeout(quiz, 2600);
   } else {
     streak = 0;
     c.classList.remove('no'); void c.offsetWidth; c.classList.add('no'); buzz();
@@ -185,7 +191,7 @@ function fx(e, x, y, vx, vy, size, life = 1.2) {
 function stars(x, y) { for (let i = 0; i < 6; i++) { const a = -Math.PI / 2 + (Math.random() - .5) * 2.4, s = 220 + Math.random() * 180; fx(['⭐', '✨', '💖'][i % 3], x, y, Math.cos(a) * s, Math.sin(a) * s, 36); } }
 
 $('m-listen').onclick = () => { initAudio(); $('m-listen').classList.add('on'); $('m-quiz').classList.remove('on'); listen(); };
-$('m-quiz').onclick = () => { initAudio(); $('m-quiz').classList.add('on'); $('m-listen').classList.remove('on'); say('聽聽看，是誰在叫？'); setTimeout(quiz, 1200); };
+$('m-quiz').onclick = () => { initAudio(); $('m-quiz').classList.add('on'); $('m-listen').classList.remove('on'); const g = ++chain; say('聽聽看，是誰在叫？', () => { if (g === chain) quiz(); }); };
 $('again').onclick = () => { initAudio(); if (answer && !lock) restartLoop(0); };
 addEventListener('resize', () => layout(board.children.length));
 listen();
