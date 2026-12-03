@@ -34,7 +34,7 @@ body{background:#6f7a86}
 .car .hl.l{left:10%}.car .hl.r{right:10%}
 .car .tire{position:absolute;width:14%;height:20%;background:#222;border-radius:calc(var(--u)*.8)}
 .car .tire.a{left:-8%;top:16%}.car .tire.b{right:-8%;top:16%}.car .tire.c{left:-8%;bottom:14%}.car .tire.d{right:-8%;bottom:14%}
-.car.drag{position:fixed;z-index:30;transition:none;transform:scale(1.12);pointer-events:none}
+.car.drag{position:fixed;z-index:30;transition:none;transform:scale(1.12)}
 .car.back{position:fixed;z-index:30;transition:left .35s,top .35s}
 .car.parked{cursor:default}
 .car.hint{animation:wig 1s ease-in-out infinite}
@@ -110,7 +110,7 @@ function bind(el) {
       if (s) { K.buzz(); K.say(`這是${el.dataset.k}的車子，找${el.dataset.k}的車位`); }
     }
   };
-  el.addEventListener('pointerup', drop); el.addEventListener('pointercancel', drop);
+  el.addEventListener('pointerup', drop); el.addEventListener('pointercancel', drop); el.addEventListener('lostpointercapture', drop); // 觸控被系統搶走時也要放下，不然會卡在半路
 }
 function slotAt(x, y) { for (const s of document.querySelectorAll('.slot')) { const r = s.getBoundingClientRect(); if (x > r.left && x < r.right && y > r.top - 20 && y < r.bottom + 30) return s; } return null; }
 function finish() {

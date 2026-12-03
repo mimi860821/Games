@@ -32,7 +32,7 @@ body{background:linear-gradient(#dff3ff 0 64%,#b9b2a6 64% 66%,#cfc8bb 66%)}
 #tray{position:fixed;left:0;right:0;bottom:max(10px,env(safe-area-inset-bottom));top:68vh;display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:clamp(8px,2.5vw,28px);padding:0 12px}
 .piece{touch-action:none;cursor:grab;filter:drop-shadow(0 4px 0 rgba(0,0,0,.18));transition:transform .2s}
 .piece svg{display:block;overflow:visible}
-.piece.drag{position:fixed;z-index:30;transition:none;transform:scale(1.1);pointer-events:none}
+.piece.drag{position:fixed;z-index:30;transition:none;transform:scale(1.1)}
 .piece.back{position:fixed;z-index:30;transition:left .3s,top .3s}
 .piece.hint{animation:wig 1s ease-in-out infinite}
 @keyframes wig{25%{transform:rotate(-8deg) scale(1.06)}75%{transform:rotate(8deg) scale(1.06)}}
@@ -144,7 +144,7 @@ function bind(el) {
       setTimeout(() => { el.classList.remove('back'); el.style.left = el.style.top = ''; ph.replaceWith(el); }, 320);
     }
   };
-  el.addEventListener('pointerup', drop); el.addEventListener('pointercancel', drop);
+  el.addEventListener('pointerup', drop); el.addEventListener('pointercancel', drop); el.addEventListener('lostpointercapture', drop); // 觸控被系統搶走時也要放下，不然會卡在半路
 }
 function done() {
   busy = true; msg(`${veh.n}做好了！`); K.cheer(); K.party();
