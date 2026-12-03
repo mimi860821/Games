@@ -10,6 +10,7 @@
 <link rel="manifest" href="../../manifest.webmanifest">
 <link rel="apple-touch-icon" href="../../icons/icon-180.png">
 <title>整理屋子</title>
+<script src="../../common/voice.js"></script>
 <style>
 *{box-sizing:border-box}
 html,body{margin:0;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;background:#fbeedd;color:#4a3b2a;
@@ -71,7 +72,8 @@ const vib = p => { try { navigator.vibrate && navigator.vibrate(p); } catch (e) 
 let voice = null;
 function pickVoice() { const vs = (window.speechSynthesis && speechSynthesis.getVoices()) || []; voice = vs.find(v => /zh[-_]TW/i.test(v.lang)) || vs.find(v => /^zh/i.test(v.lang)) || null; }
 if (window.speechSynthesis) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
-function say(t) { if (!window.speechSynthesis) return; try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = voice ? voice.lang : 'zh-TW'; if (voice) u.voice = voice; u.rate = .9; u.pitch = 1.15; speechSynthesis.speak(u); } catch (e) {} }
+function say(t) { if (window.KidVoice) KidVoice.say(t, () => tts(t)); else tts(t); }
+function tts(t) { if (!window.speechSynthesis) return; try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = voice ? voice.lang : 'zh-TW'; if (voice) u.voice = voice; u.rate = .9; u.pitch = 1.15; speechSynthesis.speak(u); } catch (e) {} }
 
 /* ---------- 地方與東西 ---------- */
 // sound: 放進去時的聲音；ok: 放對時說的話

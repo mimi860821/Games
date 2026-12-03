@@ -57,8 +57,10 @@
   function pickVoice() { const vs = (window.speechSynthesis && speechSynthesis.getVoices()) || []; voice = vs.find(v => /zh[-_]TW/i.test(v.lang)) || vs.find(v => /^zh/i.test(v.lang)) || null; }
   if (window.speechSynthesis) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
   // 有錄好的配音（common/voice.js）就播放，沒有才用平板內建語音
-  if (!window.KidVoice) { const me = document.currentScript && document.currentScript.src; if (me) { const v = document.createElement('script'); v.src = me.replace(/kid\.js(\?.*)?$/, 'voice.js'); document.head.appendChild(v); } }
+  let vPending = null; // 配音程式還在載入時，先把要說的話排隊（最多等 1.5 秒）
+  if (!window.KidVoice) { const me = document.currentScript && document.currentScript.src; if (me) { const v = document.createElement('script'); v.src = me.replace(/kid\.js(\?.*)?$/, 'voice.js'); vPending = []; const go = () => { const q = vPending || []; vPending = null; q.forEach(f => f()); }; v.onload = v.onerror = go; setTimeout(go, 1500); document.head.appendChild(v); } }
   function say(text, opts) {
+    if (vPending) { vPending.length = 0; vPending.push(() => say(text, opts)); return; }
     if (window.KidVoice) return window.KidVoice.say(text, () => tts(text, opts));
     tts(text, opts);
   }
