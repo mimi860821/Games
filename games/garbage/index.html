@@ -46,12 +46,14 @@ function rr(c, x, y, w, h, r) { c.beginPath(); c.roundRect ? c.roundRect(x, y, w
 const E5 = 659.3, Ds5 = 622.3, B4 = 493.9, D5 = 587.3, C5 = 523.3, A4 = 440, C4 = 261.6, E4 = 329.6, Gs4 = 415.3;
 const SONG = [[E5,1],[Ds5,1],[E5,1],[Ds5,1],[E5,1],[B4,1],[D5,1],[C5,1],[A4,2],[0,1],[C4,1],[E4,1],[A4,1],[B4,2],[0,1],[E4,1],[Gs4,1],[B4,1],[C5,2],[0,1],[E4,1],
   [E5,1],[Ds5,1],[E5,1],[Ds5,1],[E5,1],[B4,1],[D5,1],[C5,1],[A4,2],[0,1],[C4,1],[E4,1],[A4,1],[B4,2],[0,1],[E4,1],[C5,1],[B4,1],[A4,3],[0,3]];
-let songOn = false, songTimer = null;
-function song(on) {
+let songOn = false, songTimer = null, songVol = 1;
+// 垃圾車音樂：開車時大聲，停在路邊收垃圾時小聲繼續播（vol 只改音量，不會從頭開始）
+function song(on, vol = 1) {
+  songVol = vol; if (on && songOn) return;
   songOn = on; clearTimeout(songTimer); if (!on) return;
   let i = 0; const beat = .21;
   (function next() { if (!songOn) return; const [f, d] = SONG[i % SONG.length]; i++;
-    if (f && K.ctx) { K.tone(f, d * beat * 1.4, 'triangle', .12); K.tone(f * 2, d * beat, 'sine', .04); }
+    if (f && K.ctx) { K.tone(f, d * beat * 1.4, 'triangle', .12 * songVol); K.tone(f * 2, d * beat, 'sine', .04 * songVol); }
     songTimer = setTimeout(next, d * beat * 1000); })();
 }
 
@@ -83,7 +85,7 @@ function newRound() {
   song(true); msg('垃圾車來了！');
 }
 function arrive() {
-  phase = 'wait'; song(false); trucks.forEach(t => t.v.horn && 0);
+  phase = 'wait'; song(true, .45); trucks.forEach(t => t.v.horn && 0);
   document.querySelectorAll('.item').forEach((el, i) => setTimeout(() => { el.style.visibility = ''; K.pluck(700 + i * 90, 'xylo', .2); }, i * 120));
   msg('把垃圾丟進車子裡'); K.say(round === 1 ? '垃圾車來了！把垃圾丟進垃圾車，瓶瓶罐罐給回收車' : '垃圾車來了！');
   hintAt = performance.now() + 5000;
@@ -131,7 +133,7 @@ function finish() {
   setTimeout(() => { phase = 'out'; song(true); }, 2200);
 }
 cv.addEventListener('pointerdown', e => { K.audio(); if (phase !== 'wait' && phase !== 'done') return;
-  for (const t of trucks) { const q = truckRect(t); if (e.clientX > q.x0 && e.clientX < q.x1 && e.clientY > q.y0 && e.clientY < q.y1) { t.bounce = 1; if (t.kind === 'trash') { song(true); setTimeout(() => { if (phase !== 'in' && phase !== 'out') song(false); }, 4200); } else t.v.horn(); } } });
+  for (const t of trucks) { const q = truckRect(t); if (e.clientX > q.x0 && e.clientX < q.x1 && e.clientY > q.y0 && e.clientY < q.y1) { t.bounce = 1; if (t.kind === 'trash') { song(true); setTimeout(() => { if (phase !== 'in' && phase !== 'out') song(true, .45); }, 4200); } else t.v.horn(); } } });
 
 /* ---------- 畫面 ---------- */
 const HOUSES = Array.from({ length: 8 }, (_, i) => ({ c: ['#ffb36b', '#ff8fb0', '#8fd3ff', '#ffe066', '#a8e08a', '#c9a3ff'][i % 6], h: .5 + (i * 37 % 10) / 20, w: .9 + (i * 13 % 5) / 10 }));
