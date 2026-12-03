@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#c8ecff">
+<link rel="manifest" href="../../manifest.webmanifest">
+<link rel="apple-touch-icon" href="../../icons/icon-180.png">
+<link rel="stylesheet" href="../../common/kid.css">
+<title>公車載乘客</title>
+<style>
+:root{--bg:#c8ecff}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+.top{position:fixed;left:0;right:0;top:0}
+#msg{position:fixed;left:50%;top:max(14px,env(safe-area-inset-top));transform:translateX(-50%);background:#fff;border-radius:24px;padding:10px 20px;font-size:clamp(18px,3vmin,26px);font-weight:800;box-shadow:0 4px 0 rgba(0,0,0,.08);white-space:nowrap;z-index:22;pointer-events:none}
+#bell{position:fixed;right:max(18px,env(safe-area-inset-right));bottom:max(18px,env(safe-area-inset-bottom));width:clamp(96px,18vmin,150px);height:clamp(96px,18vmin,150px);border-radius:50%;border:0;background:#ff5a5a;box-shadow:0 8px 0 #c83a3a,0 0 0 8px #fff;font-size:clamp(52px,10vmin,84px);z-index:10;cursor:pointer;display:none;animation:ring 1s ease-in-out infinite}
+#bell.on{display:block}
+#bell:active{transform:translateY(6px);box-shadow:0 2px 0 #c83a3a,0 0 0 8px #fff}
+@keyframes ring{0%,100%{transform:rotate(0)}20%{transform:rotate(-12deg) scale(1.06)}40%{transform:rotate(12deg) scale(1.06)}60%{transform:rotate(0)}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<button id="bell" class="emoji" aria-label="下車鈴">🔔</button>
+<div class="top"><a class="round emoji" href="../../" aria-label="回到遊戲選單">🏠</a></div>
+<div id="msg"></div>
+<script src="../../common/kid.js"></script>
+<script>
+(() => {
+const K = Kid, $ = id => document.getElementById(id), cv = $('c'), ctx = cv.getContext('2d');
+let W, H, DPR, GY, B, BX, SX;
+function resize() { DPR = Math.min(devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight; cv.width = W * DPR; cv.height = H * DPR; ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  GY = H * (W > H ? .7 : .6); B = Math.min(W * .58 / 170, H * .45 / 95); BX = 86 * B + Math.max(10, W * .04); SX = BX + 92 * B; }
+addEventListener('resize', resize); resize();
+const msg = t => $('msg').textContent = t;
+const FONT = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
+function rr(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, y, w, h, r) : ctx.rect(x, y, w, h); ctx.fill(); }
+function wheel(x, y, r, rot) { ctx.fillStyle = '#2b2b2b'; ctx.beginPath(); ctx.arc(x, y, r, 0, 6.283); ctx.fill(); ctx.fillStyle = '#cfd6dd'; ctx.beginPath(); ctx.arc(x, y, r * .5, 0, 6.283); ctx.fill();
+  ctx.strokeStyle = '#8a949e'; ctx.lineWidth = r * .12; for (let i = 0; i < 3; i++) { const a = rot + i * 2.094; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(a) * r * .5, y + Math.sin(a) * r * .5); ctx.stroke(); } }
+const ANIMALS = ['🐶', '🐱', '🐰', '🐻', '🐼', '🐷', '🐸', '🐵', '🦊', '🐯', '🐨', '🐔', '🐧', '🐹'];
+const NUM = ['一', '二', '三', '四'];
+const SEATS = 4;
+
+/* 乘客：wait 等車 → hop 跳上車 → seat 坐好 → hop 下車 → walk 走掉 */
+let pas = [], phase = 'arrive', speed = 0, scroll = 0, rot = 0, stopX, door = 0, bellAt = 0, autoBell = 0, boardN = 0, stops = 0;
+const seatPos = i => ({ x: BX + (-60 + i * 30) * B, y: GY - 62 * B });
+const doorPos = () => ({ x: BX + 57 * B, y: GY - 40 * B });
+function newStop() {
+  stops++; stopX = W + 80; phase = 'arrive';
+  const room = Math.max(2, Math.min(4, Math.floor((W - SX - 16 * B) / (30 * B)))), n = Math.min(room, stops === 1 ? 3 : 2 + ((Math.random() * 3) | 0)), used = new Set(pas.map(p => p.e));
+  const list = K.shuffle(ANIMALS.filter(a => !used.has(a))).slice(0, n);
+  list.forEach((e, i) => pas.push({ e, st: 'wait', q: i, x: 0, y: GY }));
+}
+function waiting() { return pas.filter(p => p.st === 'wait'); }
+function seated() { return pas.filter(p => p.st === 'seat'); }
+function hop(p, to, dur, then) { p.st = 'hop'; p.a = { fx: p.x, fy: p.y, tx: to.x, ty: to.y, t: 0, dur, then }; K.tone(380, .22, 'sine', .14, 2.2); }
+function freeSeat() { for (let i = 0; i < SEATS; i++) if (!pas.some(p => p.seat === i && (p.st === 'seat' || p.st === 'hop'))) return i; return -1; }
+
+function tap() {
+  if (phase === 'alight') {
+    const p = seated().sort((a, b) => b.seat - a.seat)[0]; if (!p) return;
+    const s = seatPos(p.seat); p.x = s.x; p.y = s.y;
+    hop(p, doorPos(), .35, () => hop(p, { x: SX + 30 * B, y: GY }, .4, () => { p.st = 'walk'; p.seat = -1; K.say('掰掰！'); checkAlight(); }));
+  } else if (phase === 'board') {
+    const p = waiting().sort((a, b) => a.q - b.q)[0]; if (!p) return; const seat = freeSeat(); if (seat < 0) return;
+    p.seat = seat; K.say(NUM[boardN] || ''); boardN++;
+    hop(p, doorPos(), .4, () => { const s = seatPos(seat); hop(p, s, .35, () => { p.st = 'seat'; K.pluck(880 + seat * 120, 'xylo', .25); checkBoard(); }); });
+  }
+}
+function checkAlight() { if (phase === 'alight' && !seated().length && !pas.some(p => p.st === 'hop')) { phase = 'board'; boardN = 0; msg('點一點，請小動物上車'); } }
+function checkBoard() { if (phase === 'board' && !waiting().length && !pas.some(p => p.st === 'hop')) { phase = 'closing'; msg('大家坐好囉，出發！'); K.say('大家坐好囉，出發！'); setTimeout(() => { phase = 'drive'; bellAt = performance.now() + 3500; autoBell = performance.now() + 16000; K.noise(.5, 900, .4, .2); }, 1500); } }
+function ring() {
+  if (phase !== 'drive' || performance.now() < bellAt) return;
+  $('bell').classList.remove('on'); K.pluck(1319, 'bell', .35); K.pluck(1047, 'bell', .35, .45); K.vib(20);
+  setTimeout(() => K.say('叮咚！下一站下車'), 700); msg('下一站下車'); phase = 'slow'; setTimeout(newStop, 1400);
+}
+$('bell').addEventListener('click', ring);
+cv.addEventListener('pointerdown', e => { e.preventDefault(); K.audio();
+  // 點車頭：叭叭
+  if (Math.abs(e.clientX - (BX + 75 * B)) < 14 * B && e.clientY > GY - 80 * B && e.clientY < GY) { K.tone(230, .4, 'sawtooth', .1); K.tone(290, .4, 'sawtooth', .08); return; }
+  tap(); });
+
+/* ---------- 畫面 ---------- */
+function drawBus() {
+  const x = BX, g = GY;
+  ctx.fillStyle = 'rgba(0,0,0,.15)'; ctx.beginPath(); ctx.ellipse(x, g + 2, 84 * B, 6 * B, 0, 0, 6.283); ctx.fill();
+  ctx.fillStyle = '#2fb36b'; rr(x - 84 * B, g - 92 * B, 168 * B, 78 * B, 12 * B);
+  ctx.fillStyle = '#ffffff'; rr(x - 84 * B, g - 46 * B, 168 * B, 8 * B, 2 * B);
+  ctx.fillStyle = '#1f8a50'; rr(x - 84 * B, g - 22 * B, 168 * B, 8 * B, 3 * B);
+  // 路線牌
+  ctx.fillStyle = '#222'; rr(x + 50 * B, g - 99 * B, 30 * B, 10 * B, 3 * B); ctx.fillStyle = '#ffb02e'; ctx.font = `bold ${8 * B}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('動物園', x + 65 * B, g - 94 * B);
+  // 窗戶與乘客
+  for (let i = 0; i < SEATS; i++) {
+    const s = seatPos(i), wx = s.x - 12 * B, wy = g - 84 * B, ww = 24 * B, wh = 32 * B;
+    ctx.fillStyle = '#d4f0ff'; rr(wx, wy, ww, wh, 4 * B);
+    const p = pas.find(p => p.st === 'seat' && p.seat === i);
+    if (p) { ctx.save(); ctx.beginPath(); ctx.rect(wx, wy, ww, wh); ctx.clip(); ctx.font = `${24 * B}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(p.e, s.x, s.y + Math.sin(performance.now() / 300 + i) * (speed > 0 ? 1.2 * B : 0) + 6 * B); ctx.restore(); }
+    ctx.fillStyle = 'rgba(255,255,255,.45)'; ctx.fillRect(wx + 3 * B, wy + 3 * B, 4 * B, wh - 6 * B);
+  }
+  // 車門（向兩邊打開）
+  const dx = x + 48 * B, dw = 18 * B, dy = g - 86 * B, dh = 68 * B;
+  ctx.fillStyle = '#16663c'; rr(dx - B, dy - B, dw + 2 * B, dh + B, 2 * B);
+  ctx.fillStyle = '#fff8e0'; ctx.fillRect(dx, dy, dw, dh);
+  ctx.fillStyle = '#9fdcff'; const pw = dw / 2 * (1 - door * .85); ctx.fillRect(dx, dy, pw, dh); ctx.fillRect(dx + dw - pw, dy, pw, dh);
+  ctx.strokeStyle = '#16663c'; ctx.lineWidth = B; ctx.strokeRect(dx, dy, pw, dh); ctx.strokeRect(dx + dw - pw, dy, pw, dh);
+  // 擋風玻璃與燈
+  ctx.fillStyle = '#d4f0ff'; rr(x + 69 * B, g - 86 * B, 13 * B, 40 * B, 4 * B);
+  ctx.fillStyle = '#fff3a0'; rr(x + 78 * B, g - 30 * B, 6 * B, 7 * B, 2 * B);
+  ctx.fillStyle = '#ff5a5a'; rr(x - 84 * B, g - 30 * B, 5 * B, 7 * B, 2 * B);
+  wheel(x - 52 * B, g - 12 * B, 13 * B, rot); wheel(x + 30 * B, g - 12 * B, 13 * B, rot);
+}
+function drawStop(sx) {
+  ctx.fillStyle = '#888'; ctx.fillRect(sx - 1.5 * B, GY - 90 * B, 3 * B, 90 * B);
+  ctx.fillStyle = '#2f7bff'; rr(sx - 13 * B, GY - 108 * B, 26 * B, 22 * B, 4 * B);
+  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(sx, GY - 97 * B, 8.5 * B, 0, 6.283); ctx.fill(); ctx.font = `${11 * B}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('🚌', sx, GY - 96 * B);
+}
+function drawAnimal(p, x, y, size, bob) {
+  ctx.font = `${size}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom'; ctx.fillText(p.e, x, y - bob);
+}
+const TREES = Array.from({ length: 12 }, (_, i) => ({ x: i * 160 + (i * 53 % 70), k: i % 3 }));
+let lastT = performance.now();
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(.05, (now - lastT) / 1000); lastT = now;
+  const v0 = W * .4;
+  if (phase === 'drive') { speed = Math.min(v0, speed + v0 * dt); if (now > bellAt && !$('bell').classList.contains('on')) { $('bell').classList.add('on'); msg('按鈴下車！'); K.say('要下車，按按鈴'); } if (now > autoBell) ring(); }
+  if (phase === 'slow') speed = Math.max(v0 * .6, speed - v0 * dt);
+  if (phase === 'arrive') { const d = stopX - SX; speed = Math.min(v0, Math.max(0, d * 1.6)); if (d < 1.5) { speed = 0; stopX = SX; phase = 'open'; K.noise(.45, 1200, .5, .25); K.tone(500, .3, 'sine', .08, .7); setTimeout(() => { if (seated().length) { phase = 'alight'; msg('點一點，小動物下車'); K.say('到站了！'); } else { phase = 'board'; boardN = 0; msg('點一點，請小動物上車'); K.say('公車來了，請上車！'); } }, 700); } }
+  if (phase === 'closing' || phase === 'drive' || phase === 'slow') door = Math.max(0, door - dt * 2.5); else if (phase !== 'arrive') door = Math.min(1, door + dt * 2.5); else door = Math.max(0, door - dt * 2.5);
+  scroll += speed * dt; rot += speed * dt / (13 * B); if (stopX != null) stopX -= speed * dt;
+  // 動畫
+  for (const p of pas) {
+    if (p.st === 'hop') { const a = p.a; a.t += dt / a.dur; const k = Math.min(1, a.t); p.x = a.fx + (a.tx - a.fx) * k; p.y = a.fy + (a.ty - a.fy) * k - Math.sin(k * Math.PI) * 30 * B; if (k >= 1) { p.st = 'mid'; a.then(); } }
+    if (p.st === 'walk') { p.x += 70 * B * dt + speed * -dt; p.y = GY; p.fade = (p.fade || 1) - dt * .35; if (p.fade <= 0 || p.x > W + 40) p.st = 'gone'; }
+  }
+  pas = pas.filter(p => p.st !== 'gone');
+
+  // 背景
+  ctx.fillStyle = '#c8ecff'; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = '#a5dd8e'; ctx.beginPath(); ctx.moveTo(0, GY - 60 * B); for (let x = 0; x <= W + 20; x += 20) ctx.lineTo(x, GY - 110 * B - Math.sin((x + scroll * .2) / 130) * 30 * B); ctx.lineTo(W, GY); ctx.lineTo(0, GY); ctx.fill();
+  const span = 160 * 12;
+  for (const t of TREES) { const x = ((t.x - scroll * .7) % span + span) % span - 80; if (x > W + 60) continue; const s = B * (1 + t.k * .2);
+    ctx.fillStyle = '#8b5a2b'; ctx.fillRect(x - 3 * s, GY - 40 * s - 20 * B, 6 * s, 40 * s); ctx.fillStyle = ['#4cb85c', '#3ea24e', '#5cc96b'][t.k]; ctx.beginPath(); ctx.arc(x, GY - 50 * s - 20 * B, 18 * s, 0, 6.283); ctx.fill(); }
+  ctx.fillStyle = '#e4dccf'; ctx.fillRect(0, GY - 22 * B, W, 10 * B);
+  ctx.fillStyle = '#7c8794'; ctx.fillRect(0, GY - 12 * B, W, H - GY + 12 * B);
+  ctx.fillStyle = '#fff'; for (let x = -((scroll) % 90); x < W; x += 90) ctx.fillRect(x, GY + 14 * B, 46, 5);
+  ctx.fillStyle = '#5cc96b'; ctx.fillRect(0, GY + 40 * B, W, H);
+  if (stopX != null && stopX > -60) drawStop(stopX);
+  // 等車的動物（排在站牌旁）
+  const nw = Math.max(1, pas.filter(p => p.st === 'wait').reduce((m, p) => Math.max(m, p.q + 1), 0)), gap = Math.min(40 * B, (W - SX - 16 * B) / nw), asz = Math.min(30 * B, gap * .8);
+  for (const p of pas) if (p.st === 'wait') { const x = stopX + 8 * B + gap * (p.q + .5); p.x = x; p.y = GY - 12 * B; drawAnimal(p, x, p.y, asz, phase === 'board' ? Math.abs(Math.sin(now / 250 + p.q)) * 4 * B : 0); }
+  drawBus();
+  for (const p of pas) if (p.st === 'hop' || p.st === 'mid') drawAnimal(p, p.x, p.y + 14 * B, 26 * B, 0);
+  for (const p of pas) if (p.st === 'walk') { ctx.globalAlpha = Math.max(0, p.fade); drawAnimal(p, p.x, p.y - 12 * B, 28 * B, Math.abs(Math.sin(now / 150)) * 5 * B); ctx.globalAlpha = 1; }
+}
+newStop(); msg('公車來囉！');
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

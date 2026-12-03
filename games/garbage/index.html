@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#cdeeff">
+<link rel="manifest" href="../../manifest.webmanifest">
+<link rel="apple-touch-icon" href="../../icons/icon-180.png">
+<link rel="stylesheet" href="../../common/kid.css">
+<title>垃圾車來了</title>
+<style>
+:root{--bg:#cdeeff}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+.top{position:fixed;left:0;right:0;top:0}
+#msg{position:fixed;left:50%;top:max(14px,env(safe-area-inset-top));transform:translateX(-50%);background:#fff;border-radius:24px;padding:10px 20px;font-size:clamp(18px,3vmin,26px);font-weight:800;box-shadow:0 4px 0 rgba(0,0,0,.08);white-space:nowrap;z-index:22;pointer-events:none}
+#dock{position:fixed;left:0;right:0;display:flex;justify-content:center;align-items:flex-end;gap:clamp(6px,2vw,24px);z-index:6;padding:0 10px}
+.item{width:clamp(64px,min(12vw,13vh),110px);height:clamp(64px,min(12vw,13vh),110px);display:flex;align-items:center;justify-content:center;font-size:clamp(48px,min(9vw,10vh),84px);line-height:1;touch-action:none;cursor:grab;transition:transform .3s,opacity .3s}
+.item svg{width:100%;height:100%}
+.item.used{visibility:hidden}
+.item.drag{position:fixed;z-index:30;transition:none;transform:scale(1.2);pointer-events:none}
+.item.back{position:fixed;z-index:30;transition:left .3s,top .3s}
+.item.hint{animation:wig 1s ease-in-out infinite}
+@keyframes wig{25%{transform:rotate(-10deg) scale(1.08)}75%{transform:rotate(10deg) scale(1.08)}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="dock"></div>
+<div class="top"><a class="round emoji" href="../../" aria-label="回到遊戲選單">🏠</a></div>
+<div id="msg"></div>
+<script src="../../common/kid.js"></script>
+<script>
+(() => {
+const K = Kid, $ = id => document.getElementById(id), cv = $('c'), ctx = cv.getContext('2d');
+let W, H, DPR, ROAD, S;
+function resize() { DPR = Math.min(devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight; cv.width = W * DPR; cv.height = H * DPR; ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ROAD = H * .64; S = Math.min(W * .4 / 130, H * .34 / 85); $('dock').style.top = (ROAD + 32 * S + 6) + 'px'; }
+addEventListener('resize', resize); resize();
+const msg = t => $('msg').textContent = t;
+function rr(c, x, y, w, h, r) { c.beginPath(); c.roundRect ? c.roundRect(x, y, w, h, r) : c.rect(x, y, w, h); c.fill(); }
+
+/* ---------- 給愛麗絲（垃圾車音樂） ---------- */
+const E5 = 659.3, Ds5 = 622.3, B4 = 493.9, D5 = 587.3, C5 = 523.3, A4 = 440, C4 = 261.6, E4 = 329.6, Gs4 = 415.3;
+const SONG = [[E5,1],[Ds5,1],[E5,1],[Ds5,1],[E5,1],[B4,1],[D5,1],[C5,1],[A4,2],[0,1],[C4,1],[E4,1],[A4,1],[B4,2],[0,1],[E4,1],[Gs4,1],[B4,1],[C5,2],[0,1],[E4,1],
+  [E5,1],[Ds5,1],[E5,1],[Ds5,1],[E5,1],[B4,1],[D5,1],[C5,1],[A4,2],[0,1],[C4,1],[E4,1],[A4,1],[B4,2],[0,1],[E4,1],[C5,1],[B4,1],[A4,3],[0,3]];
+let songOn = false, songTimer = null;
+function song(on) {
+  songOn = on; clearTimeout(songTimer); if (!on) return;
+  let i = 0; const beat = .21;
+  (function next() { if (!songOn) return; const [f, d] = SONG[i % SONG.length]; i++;
+    if (f && K.ctx) { K.tone(f, d * beat * 1.4, 'triangle', .12); K.tone(f * 2, d * beat, 'sine', .04); }
+    songTimer = setTimeout(next, d * beat * 1000); })();
+}
+
+/* ---------- 東西 ---------- */
+const bag = c => `<svg viewBox="0 0 100 100"><path d="M50 22c-6 0-9-8-14-12 8 2 10 4 14 6 4-2 6-4 14-6-5 4-8 12-14 12z" fill="${c}"/><path d="M38 22h24c14 8 26 26 26 46 0 20-18 26-38 26S12 88 12 68c0-20 12-38 26-46z" fill="${c}"/><path d="M30 44c-4 8-6 16-6 24" stroke="rgba(255,255,255,.5)" stroke-width="5" fill="none" stroke-linecap="round"/><rect x="40" y="18" width="20" height="8" rx="4" fill="rgba(0,0,0,.25)"/></svg>`;
+const TRASH = [bag('#ff8fb0'), bag('#7fd0ff'), bag('#ffd34d'), bag('#9be07a'), bag('#c9a3ff')];
+const RECYCLE = ['🧴', '📰', '🥫', '📦', '🥛', '🧃'];
+const RECYCLE_TRUCK = { id: 'recycle', horn: () => { K.tone(520, .18, 'square', .08); K.tone(620, .25, 'square', .07, 0, .2); },
+  draw(c, rot) { c.fillStyle = '#f7f9fc'; rr(c, -62, -72, 76, 60, 8); c.fillStyle = '#2f7bff'; rr(c, -62, -44, 76, 10, 2);
+    c.fillStyle = '#2f7bff'; rr(c, 16, -56, 44, 44, 8); c.fillStyle = '#bfe8ff'; rr(c, 30, -50, 24, 18, 4); c.fillStyle = '#ffe066'; rr(c, 54, -26, 6, 6, 2);
+    c.font = '26px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('♻️', -24, -58);
+    c.fillStyle = '#c7d0db'; for (let i = 0; i < 4; i++) rr(c, -58 + i * 18, -28, 12, 12, 3);
+    wheel(c, -40, -10, 13, rot); wheel(c, 38, -10, 13, rot); } };
+function wheel(c, x, y, r, rot) { c.fillStyle = '#2b2b2b'; c.beginPath(); c.arc(x, y, r, 0, 6.283); c.fill(); c.fillStyle = '#cfd6dd'; c.beginPath(); c.arc(x, y, r * .5, 0, 6.283); c.fill();
+  c.strokeStyle = '#8a949e'; c.lineWidth = r * .12; for (let i = 0; i < 3; i++) { const a = rot + i * 2.094; c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.cos(a) * r * .5, y + Math.sin(a) * r * .5); c.stroke(); } }
+const GARBAGE = { id: 'garbage', horn: () => song(true),
+  draw(c, rot) { c.fillStyle = '#ffd21f'; rr(c, -62, -72, 76, 60, 8); c.fillStyle = '#2f8f4a'; rr(c, -62, -44, 76, 10, 2); c.fillStyle = '#d0d0d0'; rr(c, -72, -68, 12, 54, 4);
+    c.fillStyle = '#555'; rr(c, -70, -40, 8, 18, 2); c.fillStyle = '#2f8f4a'; rr(c, 16, -56, 44, 44, 8); c.fillStyle = '#bfe8ff'; rr(c, 30, -50, 24, 18, 4); c.fillStyle = '#ffe066'; rr(c, 54, -26, 6, 6, 2);
+    c.fillStyle = '#ff5a5a'; c.beginPath(); c.arc(20, -62, 5, 0, 6.283); c.fill();
+    wheel(c, -40, -10, 13, rot); wheel(c, 38, -10, 13, rot); } };
+const trucks = [{ v: GARBAGE, kind: 'trash', pos: .3, bounce: 0 }, { v: RECYCLE_TRUCK, kind: 'recycle', pos: .73, bounce: 0 }];
+
+let phase = 'in', off = 0, rot = 0, left = 0, phaseT = 0, round = 0;
+function newRound() {
+  round++; phase = 'in'; off = -W * 1.05; phaseT = performance.now();
+  const n = W < 600 ? 4 : 6, nt = Math.floor(n / 2), list = [...K.shuffle(TRASH).slice(0, nt).map(h => ({ kind: 'trash', html: h })), ...K.shuffle(RECYCLE).slice(0, n - nt).map(h => ({ kind: 'recycle', html: h }))];
+  const d = $('dock'); d.innerHTML = ''; left = list.length;
+  for (const it of K.shuffle(list)) { const el = document.createElement('div'); el.className = 'item emoji'; el.innerHTML = it.html; el.dataset.kind = it.kind; el.style.visibility = 'hidden'; d.appendChild(el); bindDrag(el); }
+  song(true); msg('垃圾車來了！');
+}
+function arrive() {
+  phase = 'wait'; song(false); trucks.forEach(t => t.v.horn && 0);
+  document.querySelectorAll('.item').forEach((el, i) => setTimeout(() => { el.style.visibility = ''; K.pluck(700 + i * 90, 'xylo', .2); }, i * 120));
+  msg('把垃圾丟進車子裡'); K.say(round === 1 ? '垃圾車來了！把垃圾丟進垃圾車，瓶瓶罐罐給回收車' : '垃圾車來了！');
+  hintAt = performance.now() + 5000;
+}
+function truckRect(t) { const x = t.pos * W + off; return { x0: x - 72 * S, x1: x + 66 * S, y0: ROAD - 95 * S, y1: ROAD + 10 }; }
+
+/* ---------- 拖曳 ---------- */
+let hintAt = 0;
+function bindDrag(el) {
+  let ox, oy, sx, sy, home;
+  el.addEventListener('pointerdown', e => {
+    if (phase !== 'wait' || el.classList.contains('used')) return;
+    e.preventDefault(); K.audio(); try { el.setPointerCapture(e.pointerId); } catch (_) {}
+    const r = el.getBoundingClientRect(); home = r; ox = e.clientX - r.left; oy = e.clientY - r.top;
+    el.classList.remove('hint', 'back'); el.classList.add('drag'); el.style.left = r.left + 'px'; el.style.top = r.top + 'px'; el.style.width = r.width + 'px'; el.style.height = r.height + 'px';
+    const ph = document.createElement('div'); ph.className = 'item used'; ph.style.cssText = `width:${r.width}px;height:${r.height}px`; el.after(ph); el._ph = ph;
+    K.tone(600, .08, 'sine', .1); hintAt = performance.now() + 8000;
+  });
+  el.addEventListener('pointermove', e => { if (!el.classList.contains('drag')) return; el.style.left = (e.clientX - ox) + 'px'; el.style.top = (e.clientY - oy) + 'px'; });
+  const drop = e => {
+    if (!el.classList.contains('drag')) return;
+    const r = el.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    const t = trucks.find(t => { const q = truckRect(t); return cx > q.x0 && cx < q.x1 && cy > q.y0 - 40 && cy < q.y1 + 30; });
+    if (t && t.kind === el.dataset.kind) {
+      // 丟進車子
+      const q = truckRect(t); el.classList.remove('drag'); el.style.transition = 'left .3s,top .3s,transform .3s,opacity .3s';
+      el.style.position = 'fixed'; el.style.left = (q.x0 + 14 * S) + 'px'; el.style.top = (ROAD - 75 * S) + 'px'; el.style.transform = 'scale(.3)'; el.style.opacity = '0';
+      setTimeout(() => { el._ph.remove(); el.remove(); }, 320);
+      t.bounce = 1; K.noise(.25, 400, .6, .3, .12); K.tone(180, .15, 'square', .08, .6, .2); K.vib(15);
+      K.burst(cx, q.y0 + 30, ['⭐', '✨'], 4, 30);
+      left--;
+      if (left === 0) setTimeout(finish, 700);
+      else K.say(t.kind === 'trash' ? '丟進垃圾車！' : '資源回收！');
+    } else {
+      el.classList.remove('drag'); el.classList.add('back');
+      el.style.left = el._ph.getBoundingClientRect().left + 'px'; el.style.top = el._ph.getBoundingClientRect().top + 'px';
+      setTimeout(() => { el.classList.remove('back'); el.style.cssText = ''; el._ph.replaceWith(el); }, 320);
+      if (t) { K.buzz(); K.say(el.dataset.kind === 'trash' ? '這個要給垃圾車喔' : '這個要給回收車喔'); }
+    }
+  };
+  el.addEventListener('pointerup', drop); el.addEventListener('pointercancel', drop);
+}
+function finish() {
+  phase = 'done'; K.cheer(); msg('好乾淨！'); K.say('好乾淨！垃圾車要走囉，掰掰！');
+  setTimeout(() => { phase = 'out'; song(true); }, 2200);
+}
+cv.addEventListener('pointerdown', e => { K.audio(); if (phase !== 'wait' && phase !== 'done') return;
+  for (const t of trucks) { const q = truckRect(t); if (e.clientX > q.x0 && e.clientX < q.x1 && e.clientY > q.y0 && e.clientY < q.y1) { t.bounce = 1; if (t.kind === 'trash') { song(true); setTimeout(() => { if (phase !== 'in' && phase !== 'out') song(false); }, 4200); } else t.v.horn(); } } });
+
+/* ---------- 畫面 ---------- */
+const HOUSES = Array.from({ length: 8 }, (_, i) => ({ c: ['#ffb36b', '#ff8fb0', '#8fd3ff', '#ffe066', '#a8e08a', '#c9a3ff'][i % 6], h: .5 + (i * 37 % 10) / 20, w: .9 + (i * 13 % 5) / 10 }));
+let lastT = performance.now();
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(.05, (now - lastT) / 1000); lastT = now;
+  if (phase === 'in') { off = Math.min(0, off + W * .32 * dt); rot += dt * 9; if (off >= 0) arrive(); }
+  if (phase === 'out') { off += W * .34 * dt; rot += dt * 9; if (off > W * 1.1) { song(false); phase = 'gap'; setTimeout(newRound, 600); } }
+  ctx.fillStyle = '#cdeeff'; ctx.fillRect(0, 0, W, H);
+  // 房子
+  const hb = ROAD - 96 * S; let x = -20;
+  for (const h of HOUSES) { const w = W / 6.5 * h.w, hh = H * .22 * h.h + 40; ctx.fillStyle = h.c; ctx.fillRect(x, hb - hh, w - 8, hh + 40);
+    ctx.fillStyle = 'rgba(255,255,255,.75)'; for (let wy = hb - hh + 14; wy < hb - 10; wy += 34) for (let wx = x + 12; wx < x + w - 30; wx += 30) ctx.fillRect(wx, wy, 16, 18);
+    x += w; if (x > W) break; }
+  // 人行道、馬路
+  ctx.fillStyle = '#e4dccf'; ctx.fillRect(0, hb + 20, W, ROAD - hb - 20 - 18 * S);
+  ctx.fillStyle = '#7c8794'; ctx.fillRect(0, ROAD - 18 * S, W, 30 * S + 18 * S);
+  ctx.fillStyle = '#fff'; for (let i = 0; i < W; i += 70) ctx.fillRect(i, ROAD + 12 * S, 36, 5);
+  ctx.fillStyle = '#e4dccf'; ctx.fillRect(0, ROAD + 30 * S, W, H);
+  // 車子
+  for (const t of trucks) {
+    t.bounce = Math.max(0, t.bounce - dt * 2.5);
+    ctx.save(); ctx.translate(t.pos * W + off, ROAD + 4 * S - Math.sin(t.bounce * Math.PI * 3) * t.bounce * 8); ctx.scale(S, S); t.v.draw(ctx, rot, now / 1000); ctx.restore();
+  }
+  if (phase === 'in' || phase === 'out') { const gx = trucks[0].pos * W + off; ctx.font = `${30 * S / 1.3}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`; ctx.textAlign = 'center';
+    for (let i = 0; i < 3; i++) { const k = ((now / 700 + i / 3) % 1); ctx.globalAlpha = 1 - k; ctx.fillText(['🎵', '🎶', '🎵'][i], gx - 20 * S + k * 30 * S, ROAD - 100 * S - k * 50 * S); } ctx.globalAlpha = 1; }
+  // 提示：沒動作時讓一個東西搖一搖
+  if (phase === 'wait' && now > hintAt) { const el = document.querySelector('.item:not(.used):not(.drag)'); if (el) el.classList.add('hint'); hintAt = now + 99999; }
+}
+newRound();
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
