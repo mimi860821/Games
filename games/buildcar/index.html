@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#dff3ff">
+<link rel="manifest" href="../../manifest.webmanifest">
+<link rel="apple-touch-icon" href="../../icons/icon-180.png">
+<link rel="stylesheet" href="../../common/kid.css">
+<title>拼一台車</title>
+<style>
+:root{--bg:#dff3ff}
+body{background:linear-gradient(#dff3ff 0 64%,#b9b2a6 64% 66%,#cfc8bb 66%)}
+.top{position:fixed;left:0;right:0;top:0}
+#msg{position:fixed;left:50%;top:max(14px,env(safe-area-inset-top));transform:translateX(-50%);background:#fff;border-radius:24px;padding:10px 20px;font-size:clamp(18px,3vmin,26px);font-weight:800;box-shadow:0 4px 0 rgba(0,0,0,.08);white-space:nowrap;z-index:22;pointer-events:none}
+#wrap{position:fixed;left:50%;top:calc(max(14px,env(safe-area-inset-top)) + 70px);width:min(86vw,(64vh - 90px) * 300 / 180);transform:translateX(-50%)}
+#wrap.go{transition:transform 1.6s ease-in;transform:translateX(calc(-50% + 120vw))}
+#wrap.come{transition:none;transform:translateX(calc(-50% - 160vw))}
+#car{width:100%;display:block;overflow:visible}
+.ghost{opacity:.5}
+.ghost *{fill:none!important;stroke:#3b3355!important;stroke-width:3;stroke-dasharray:8 6}
+.ghost.glow *{stroke:#ff8c1a!important;stroke-width:5}
+.part.pop{animation:pop .35s}
+@keyframes pop{50%{transform:scale(1.15)}}
+.spin{animation:spin .5s linear infinite;transform-box:fill-box;transform-origin:center}
+@keyframes spin{to{transform:rotate(360deg)}}
+.blink{animation:blink .4s steps(2) infinite}
+@keyframes blink{50%{opacity:.3}}
+#tray{position:fixed;left:0;right:0;bottom:max(10px,env(safe-area-inset-bottom));top:68vh;display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:clamp(8px,2.5vw,28px);padding:0 12px}
+.piece{touch-action:none;cursor:grab;filter:drop-shadow(0 4px 0 rgba(0,0,0,.18));transition:transform .2s}
+.piece svg{display:block;overflow:visible}
+.piece.drag{position:fixed;z-index:30;transition:none;transform:scale(1.1);pointer-events:none}
+.piece.back{position:fixed;z-index:30;transition:left .3s,top .3s}
+.piece.hint{animation:wig 1s ease-in-out infinite}
+@keyframes wig{25%{transform:rotate(-8deg) scale(1.06)}75%{transform:rotate(8deg) scale(1.06)}}
+</style>
+</head>
+<body>
+<div id="wrap"><svg id="car" viewBox="0 0 300 180"></svg></div>
+<div id="tray"></div>
+<div class="top"><a class="round emoji" href="../../" aria-label="回到遊戲選單">🏠</a></div>
+<div id="msg"></div>
+<script src="../../common/kid.js"></script>
+<script>
+(() => {
+const K = Kid, $ = id => document.getElementById(id);
+const msg = t => $('msg').textContent = t;
+
+/* ---------- 零件（以 (0,0) 為中心畫） ---------- */
+const P = {
+  wheel: r => ({ w: r * 2, h: r * 2, svg: `<circle r="${r}" fill="#2b2b2b"/><circle r="${r * .52}" fill="#cfd6dd"/><g class="sp" stroke="#8a949e" stroke-width="${r * .12}" stroke-linecap="round"><line x1="0" y1="0" x2="0" y2="${-r * .5}"/><line x1="0" y1="0" x2="${r * .43}" y2="${r * .25}"/><line x1="0" y1="0" x2="${-r * .43}" y2="${r * .25}"/></g><circle r="${r * .12}" fill="#8a949e"/>` }),
+  win: (w, h, k = 0) => ({ w, h, svg: `<path d="M${-w / 2 + k} ${-h / 2} H${w / 2} V${h / 2} H${-w / 2} Z" fill="#bfe8ff" rx="6"/><path d="M${-w / 2 + k + 6} ${-h / 2 + 5} L${-w / 2 + k + 14} ${-h / 2 + 5} L${-w / 2 + 10} ${h / 2 - 5} L${-w / 2 + 4} ${h / 2 - 5}Z" fill="rgba(255,255,255,.7)"/>` }),
+  carwin: () => ({ w: 104, h: 40, svg: `<path d="M-44 20 L-22 -18 Q-19 -22 -14 -22 L36 -22 Q42 -22 45 -18 L60 20 Z" fill="#bfe8ff"/><rect x="2" y="-22" width="7" height="42" fill="currentColor"/><path d="M-30 14 L-16 -12 L-9 -12 L-23 14Z" fill="rgba(255,255,255,.7)"/>` }),
+  light: r => ({ w: r * 2.4, h: r * 2.4, svg: `<circle r="${r * 1.2}" fill="rgba(255,240,140,.45)"/><circle r="${r}" fill="#ffe066" stroke="#e0b400" stroke-width="2"/>` }),
+  winrow: () => ({ w: 170, h: 40, svg: [0, 1, 2, 3].map(i => `<rect x="${-85 + i * 44}" y="-20" width="38" height="40" rx="6" fill="#bfe8ff"/><rect x="${-80 + i * 44}" y="-15" width="6" height="30" rx="3" fill="rgba(255,255,255,.7)"/>`).join('') }),
+  door: () => ({ w: 30, h: 70, svg: `<rect x="-15" y="-35" width="30" height="70" rx="4" fill="#f7f7f7" stroke="#888" stroke-width="2"/><rect x="-11" y="-30" width="22" height="32" rx="3" fill="#bfe8ff"/><line x1="0" y1="-35" x2="0" y2="35" stroke="#888" stroke-width="2"/>` }),
+  ladder: () => ({ w: 190, h: 18, svg: `<rect x="-95" y="-9" width="190" height="5" rx="2" fill="#d9d9d9"/><rect x="-95" y="4" width="190" height="5" rx="2" fill="#d9d9d9"/>` + Array.from({ length: 10 }, (_, i) => `<rect x="${-90 + i * 19.5}" y="-6" width="4" height="12" fill="#bdbdbd"/>`).join('') }),
+  siren: () => ({ w: 40, h: 20, svg: `<path d="M-20 10 V0 Q-20 -10 -10 -10 H0 V10Z" fill="#ff3030"/><path d="M0 10 V-10 H10 Q20 -10 20 0 V10Z" fill="#2f7bff"/>` }),
+  pipe: () => ({ w: 14, h: 46, svg: `<rect x="-7" y="-23" width="14" height="46" rx="4" fill="#555"/><rect x="-9" y="-25" width="18" height="7" rx="3" fill="#333"/>` }),
+  cargo: () => ({ w: 150, h: 62, svg: `<rect x="-72" y="-31" width="66" height="62" rx="5" fill="#d9a066" stroke="#a8743d" stroke-width="3"/><rect x="0" y="-11" width="72" height="42" rx="5" fill="#d9a066" stroke="#a8743d" stroke-width="3"/><path d="M-39 -31 V31 M36 -11 V31" stroke="#a8743d" stroke-width="3"/>` }),
+};
+const NAMES = { wheel: '輪子', win: '窗戶', carwin: '窗戶', winrow: '窗戶', light: '車燈', door: '車門', ladder: '梯子', siren: '警示燈', pipe: '煙囪', cargo: '貨物' };
+const VEHICLES = [
+  { n: '小汽車', c: '#ff4b4b', body: c => `<path d="M20 135 Q20 102 50 99 L92 96 L122 60 Q128 53 138 53 L200 53 Q211 53 217 60 L246 96 L272 100 Q290 104 290 125 L290 137 Q290 146 280 146 L30 146 Q20 146 20 137Z" fill="${c}"/><rect x="20" y="118" width="270" height="8" fill="rgba(0,0,0,.12)"/>`,
+    parts: [['wheel', 80, 146, 27], ['wheel', 226, 146, 27], ['carwin', 168, 76], ['light', 282, 112, 11]], horn: [420, 530] },
+  { n: '貨車', c: '#2f7bff', body: c => `<rect x="14" y="112" width="182" height="18" rx="4" fill="#ffc928"/><rect x="14" y="80" width="8" height="34" fill="#e0a800"/><rect x="188" y="80" width="8" height="34" fill="#e0a800"/><rect x="198" y="62" width="88" height="84" rx="12" fill="${c}"/><rect x="14" y="128" width="276" height="14" rx="5" fill="#555"/>`,
+    parts: [['wheel', 70, 148, 25], ['wheel', 128, 148, 25], ['wheel', 246, 148, 25], ['win', 250, 92, 40, 32], ['light', 284, 124, 10], ['cargo', 104, 80]], horn: [330, 415] },
+  { n: '公車', c: '#2fb36b', body: c => `<rect x="12" y="34" width="280" height="112" rx="16" fill="${c}"/><rect x="12" y="104" width="280" height="9" fill="#fff"/>`,
+    parts: [['wheel', 72, 148, 25], ['wheel', 230, 148, 25], ['winrow', 118, 66], ['door', 262, 96], ['light', 285, 128, 10]], horn: [230, 290] },
+  { n: '消防車', c: '#e8262b', body: c => `<rect x="12" y="74" width="198" height="70" rx="8" fill="${c}"/><rect x="200" y="54" width="90" height="90" rx="12" fill="${c}"/><rect x="18" y="102" width="186" height="8" fill="#fff"/>`,
+    parts: [['wheel', 70, 148, 25], ['wheel', 240, 148, 25], ['ladder', 108, 60], ['siren', 244, 44], ['win', 254, 86, 40, 30], ['light', 284, 126, 10]], horn: [660, 880], siren: true },
+  { n: '拖拉機', c: '#3ca23c', body: c => `<rect x="128" y="92" width="134" height="48" rx="10" fill="${c}"/><rect x="58" y="28" width="86" height="112" rx="10" fill="#2f7f2f"/>`,
+    parts: [['wheel', 98, 134, 42], ['wheel', 236, 150, 22], ['win', 101, 64, 54, 46], ['pipe', 214, 68], ['light', 260, 112, 10]], horn: [150, 190] },
+];
+let veh, slots, left, round = 0, busy = false, hintAt = 0;
+const svgNS = 'http://www.w3.org/2000/svg';
+function partOf(kind, args) { return P[kind](...args); }
+function buildVehicle() {
+  round++; busy = false;
+  veh = VEHICLES[(round - 1) % VEHICLES.length];
+  const svg = $('car'); svg.innerHTML = veh.body(veh.c);
+  slots = veh.parts.map(([kind, x, y, ...args], i) => {
+    const p = partOf(kind, args);
+    const ghost = document.createElementNS(svgNS, 'g'); ghost.setAttribute('class', 'ghost'); ghost.setAttribute('transform', `translate(${x} ${y})`); ghost.innerHTML = p.svg; svg.appendChild(ghost);
+    return { kind, x, y, p, ghost, done: false, i };
+  });
+  left = slots.length;
+  // 零件放在下面的托盤
+  const tray = $('tray'); tray.innerHTML = '';
+  const sc = scale();
+  for (const s of K.shuffle(slots)) {
+    const d = document.createElement('div'); d.className = 'piece'; d.dataset.kind = s.kind; d.dataset.i = s.i;
+    const k = Math.max(sc, 64 / Math.max(s.p.w, s.p.h)); // 小零件在托盤放大一點，比較好抓
+    d.innerHTML = `<svg width="${s.p.w * k + 8}" height="${s.p.h * k + 8}" viewBox="${-s.p.w / 2 - 4 / k} ${-s.p.h / 2 - 4 / k} ${s.p.w + 8 / k} ${s.p.h + 8 / k}" style="color:${veh.c}">${s.p.svg}</svg>`;
+    tray.appendChild(d); bind(d);
+  }
+  fitTray();
+  $('wrap').className = 'come'; void $('wrap').offsetWidth; $('wrap').className = ''; $('wrap').style.transition = 'transform .9s ease-out';
+  setTimeout(() => $('wrap').style.transition = '', 950);
+  K.tone(200, .6, 'sawtooth', .05, 1.5);
+  msg('把零件拖到車子上'); if (round === 1) setTimeout(() => K.say('把零件拖到車子上，拼一台車'), 500);
+  hintAt = performance.now() + 7000;
+}
+function scale() { return $('car').getBoundingClientRect().width / 300; }
+function toLocal(x, y) { const r = $('car').getBoundingClientRect(), s = r.width / 300; return { x: (x - r.left) / s, y: (y - r.top) / s }; }
+function nearSlot(kind, x, y) {
+  const p = toLocal(x, y); let best = null, bd = 1e9;
+  for (const s of slots) if (!s.done && (s.kind === kind || (kind === 'wheel' && s.kind === 'wheel'))) { const d = Math.hypot(s.x - p.x, s.y - p.y); if (d < bd) { bd = d; best = s; } }
+  return bd < Math.max(55, best ? Math.max(best.p.w, best.p.h) * .6 : 0) ? best : null;
+}
+function bind(el) {
+  let ox, oy, ph;
+  el.addEventListener('pointerdown', e => {
+    if (busy || el.classList.contains('back')) return;
+    e.preventDefault(); K.audio(); try { el.setPointerCapture(e.pointerId); } catch (_) {}
+    const r = el.getBoundingClientRect(); ox = e.clientX - r.left; oy = e.clientY - r.top;
+    ph = document.createElement('div'); ph.style.cssText = `width:${r.width}px;height:${r.height}px`; el.before(ph);
+    el.classList.remove('hint'); el.classList.add('drag'); el.style.left = r.left + 'px'; el.style.top = r.top + 'px';
+    K.tone(600, .08, 'sine', .1); hintAt = performance.now() + 9000;
+  });
+  el.addEventListener('pointermove', e => {
+    if (!el.classList.contains('drag')) return; el.style.left = (e.clientX - ox) + 'px'; el.style.top = (e.clientY - oy) + 'px';
+    const r = el.getBoundingClientRect(), s = nearSlot(el.dataset.kind, r.left + r.width / 2, r.top + r.height / 2);
+    slots.forEach(x => x.ghost.classList.toggle('glow', x === s));
+  });
+  const drop = () => {
+    if (!el.classList.contains('drag')) return;
+    slots.forEach(x => x.ghost.classList.remove('glow'));
+    const r = el.getBoundingClientRect(), s = nearSlot(el.dataset.kind, r.left + r.width / 2, r.top + r.height / 2);
+    if (s) {
+      s.done = true; s.ghost.remove(); ph.remove(); el.remove();
+      const g = document.createElementNS(svgNS, 'g'); g.setAttribute('transform', `translate(${s.x} ${s.y})`);
+      g.innerHTML = `<g class="part pop" style="color:${veh.c};transform-box:fill-box;transform-origin:center">${s.p.svg}</g>`;
+      // 輪子畫在車身後面一點：插到最前面以外都可以，這裡直接放最上層
+      $('car').appendChild(g); s.g = g;
+      K.tone(700, .1, 'square', .07); K.tone(1050, .12, 'square', .06, 0, .08); K.vib(15);
+      left--;
+      if (left === 0) setTimeout(done, 400); else K.say(NAMES[s.kind] + '！');
+    } else {
+      el.classList.remove('drag'); el.classList.add('back'); const q = ph.getBoundingClientRect(); el.style.left = q.left + 'px'; el.style.top = q.top + 'px';
+      setTimeout(() => { el.classList.remove('back'); el.style.left = el.style.top = ''; ph.replaceWith(el); }, 320);
+    }
+  };
+  el.addEventListener('pointerup', drop); el.addEventListener('pointercancel', drop);
+}
+function done() {
+  busy = true; msg(`${veh.n}做好了！`); K.cheer(); K.party();
+  setTimeout(() => { K.say(`做好了！是${veh.n}！`); }, 300);
+  setTimeout(() => {
+    const [a, b] = veh.horn; K.tone(a, .25, 'square', .1); K.tone(b, .25, 'square', .08); K.tone(a, .3, 'square', .1, 0, .3); K.tone(b, .3, 'square', .08, 0, .3);
+    if (veh.siren) for (let i = 0; i < 6; i++) K.tone(i % 2 ? 660 : 880, .35, 'sawtooth', .06, 0, .7 + i * .35);
+    slots.filter(s => s.kind === 'wheel').forEach(s => s.g.firstChild.setAttribute('class', 'part spin'));
+    slots.filter(s => s.kind === 'light' || s.kind === 'siren').forEach(s => s.g.firstChild.setAttribute('class', 'part blink'));
+  }, 1800);
+  setTimeout(() => { $('wrap').className = 'go'; K.noise(1.2, 140, .8, .2, 0, 'lowpass'); }, 3000);
+  setTimeout(buildVehicle, 4800);
+}
+setInterval(() => { if (!busy && performance.now() > hintAt) { const p = document.querySelector('.piece:not(.drag)'); if (p) p.classList.add('hint'); hintAt = performance.now() + 99999; } }, 500);
+// 托盤放不下時把零件一起縮小
+function fitTray() {
+  const tray = $('tray'), sc = scale(), svgs = [...tray.querySelectorAll('.piece svg')];
+  for (let f = 1; f >= .4; f -= .06) {
+    svgs.forEach(s => { const vb = s.viewBox.baseVal, k = Math.max(sc, 64 / Math.max(vb.width, vb.height)) * f; s.setAttribute('width', vb.width * k); s.setAttribute('height', vb.height * k); });
+    const rows = new Set([...tray.children].map(c => Math.round(c.getBoundingClientRect().top / 10)));
+    if (rows.size <= (innerHeight > innerWidth ? 2 : 1) && tray.scrollHeight <= tray.clientHeight + 2) break;
+  }
+}
+addEventListener('resize', fitTray);
+buildVehicle();
+})();
+</script>
+</body>
+</html>

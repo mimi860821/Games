@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#d9f2f7">
+<link rel="manifest" href="../../manifest.webmanifest">
+<link rel="apple-touch-icon" href="../../icons/icon-180.png">
+<link rel="stylesheet" href="../../common/kid.css">
+<title>洗澡玩水</title>
+<style>
+:root{--bg:#d9f2f7}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+.top{position:fixed;left:0;right:0;top:0}
+#msg{position:fixed;left:50%;top:max(14px,env(safe-area-inset-top));transform:translateX(-50%);background:#fff;border-radius:24px;padding:10px 20px;font-size:clamp(18px,3vmin,26px);font-weight:800;box-shadow:0 4px 0 rgba(0,0,0,.08);white-space:nowrap;z-index:22;pointer-events:none}
+#tools{position:fixed;left:0;right:0;bottom:max(14px,env(safe-area-inset-bottom));display:flex;justify-content:center;gap:clamp(10px,2.5vw,26px);z-index:5;pointer-events:none}
+.tool{width:clamp(60px,min(12vw,12vh),104px);height:clamp(60px,min(12vw,12vh),104px);border-radius:26px;background:#fff;box-shadow:0 6px 0 rgba(0,0,0,.15);font-size:clamp(32px,min(6vw,6vh),56px);opacity:.45;position:relative;display:flex;align-items:center;justify-content:center}
+.tool.now{opacity:1;transform:scale(1.12);box-shadow:0 0 0 5px #ffd34d,0 6px 0 rgba(0,0,0,.15)}
+.tool.ok{opacity:1}
+.tool.ok::after{content:"✔";position:absolute;right:-4px;top:-8px;width:30px;height:30px;border-radius:50%;background:#5cc46b;color:#fff;font-size:20px;line-height:30px;text-align:center;font-family:sans-serif}
+#bar{position:fixed;left:50%;top:calc(max(14px,env(safe-area-inset-top)) + 58px);transform:translateX(-50%);width:min(50vw,360px);height:14px;border-radius:9px;background:rgba(0,0,0,.1);overflow:hidden;z-index:5}
+#bar i{display:block;height:100%;width:0;background:#3fb6e8;border-radius:9px;transition:width .15s}
+#hand{position:fixed;font-size:clamp(44px,8vmin,70px);pointer-events:none;z-index:15;display:none;animation:rub 1.2s ease-in-out infinite}
+@keyframes rub{0%,100%{transform:translateX(-40px)}50%{transform:translateX(40px)}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="bar"><i></i></div>
+<div id="tools"></div>
+<div class="top"><a class="round emoji" href="../../" aria-label="回到遊戲選單">🏠</a></div>
+<div id="msg"></div>
+<div id="hand" class="emoji">👆</div>
+<script src="../../common/kid.js"></script>
+<script>
+(() => {
+const K = Kid, $ = id => document.getElementById(id), cv = $('c'), ctx = cv.getContext('2d');
+const off = document.createElement('canvas'), oc = off.getContext('2d');
+let W, H, DPR, A, AX, AY, TUB;
+function resize() { DPR = Math.min(devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight; cv.width = W * DPR; cv.height = H * DPR; ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  A = Math.min(W * .42, H < 500 ? (H - 150) * .6 : (H - 200) * .55); AX = W / 2; TUB = { y: H * .5 + A * .2, w: Math.min(W * .86, A * 2.3), h: A * .62 }; AY = TUB.y - A * .3; }
+addEventListener('resize', resize); resize();
+const msg = t => $('msg').textContent = t;
+const FONT = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
+function rr(c, x, y, w, h, r) { c.beginPath(); c.roundRect ? c.roundRect(x, y, w, h, r) : c.rect(x, y, w, h); c.fill(); }
+
+const STEPS = [
+  { e: '💧', say: '先把身體弄濕', m: '手指刷一刷，淋濕' },
+  { e: '🧼', say: '抹上肥皂，搓出泡泡', m: '搓一搓，好多泡泡' },
+  { e: '🚿', say: '用水把泡泡沖掉', m: '沖一沖，泡泡不見了' },
+  { e: '💨', say: '吹乾就好囉', m: '吹一吹，吹乾' },
+];
+const ANIMALS = ['🐶', '🐱', '🐻', '🐷', '🐰', '🐼', '🐵', '🐯', '🦁', '🐨', '🐸', '🐮'];
+let animal, step, prog, phase, wet = [], foam = [], drops = [], bubbles = [], shine = 0, t0, last = null, lastSound = 0, hintAt = 0, duck = { x: 0, v: 1, sq: 0 }, enter = 0;
+const tools = STEPS.map(s => { const b = document.createElement('div'); b.className = 'tool emoji'; b.textContent = s.e; $('tools').appendChild(b); return b; });
+function newAnimal() {
+  animal = K.pick(ANIMALS.filter(a => a !== animal)); step = 0; prog = 0; phase = 'in'; enter = 0; wet = []; foam = []; shine = 0;
+  tools.forEach((t, i) => t.className = 'tool emoji' + (i === 0 ? ' now' : ''));
+  msg('洗澡囉！'); K.tone(500, .3, 'sine', .1, 1.6);
+}
+function local(px, py) { return { x: (px - AX) / A, y: (py - AY) / A }; } // 以動物中心、動物大小為單位
+function onAnimal(p) { return Math.abs(p.x) < .5 && p.y > -.55 && p.y < .55; }
+
+/* ---------- 用手指刷 ---------- */
+cv.addEventListener('pointerdown', e => {
+  e.preventDefault(); K.audio(); try { cv.setPointerCapture(e.pointerId); } catch (_) {}
+  const x = e.clientX, y = e.clientY;
+  // 戳泡泡
+  for (const b of bubbles) if (!b.pop && Math.hypot(b.x - x, b.y - y) < b.r + 14) { b.pop = .25; K.tone(K.rand(900, 1400), .08, 'sine', .15, 1.8); K.vib(8); return; }
+  // 小鴨
+  if (Math.hypot(x - (AX + duck.x), y - (TUB.y - A * .06)) < A * .16) { duck.sq = 1; K.tone(1400, .12, 'square', .07, .6); K.tone(1100, .15, 'square', .06, .7, .14); return; }
+  if (phase === 'done') { K.cheer(); return; }
+  last = { x, y }; rub(x, y, 0);
+});
+cv.addEventListener('pointermove', e => { if (!last) return; const d = Math.hypot(e.clientX - last.x, e.clientY - last.y); last = { x: e.clientX, y: e.clientY }; rub(e.clientX, e.clientY, d); });
+const up = () => last = null; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+function rub(x, y, d) {
+  if (phase !== 'wash') return;
+  const p = local(x, y), now = performance.now(); hintAt = now + 6000;
+  if (step === 0 || step === 2) for (let i = 0; i < 3; i++) drops.push({ x: x + K.rand(-10, 10), y: y + K.rand(-10, 10), vx: K.rand(-60, 60), vy: K.rand(-40, 140), life: .6, c: '#7fd0ff', s: K.rand(3, 6) });
+  if (step === 3) drops.push({ x, y, vx: K.rand(120, 260), vy: K.rand(-40, 40), life: .4, c: 'rgba(255,255,255,.85)', s: 3, wind: 1 });
+  if (now - lastSound > 110) { lastSound = now; if (step === 0 || step === 2) K.noise(.15, 3000, .6, .16); else if (step === 1) K.noise(.1, 1400, 2, .14); else K.noise(.15, 700, .5, .15, 0, 'lowpass'); }
+  if (!onAnimal(p)) return;
+  if (step === 0 && Math.random() < .5) wet.push({ x: p.x + K.rand(-.06, .06), y: p.y + K.rand(-.06, .06), r: K.rand(.012, .025) });
+  if (step === 1) { if (foam.length < 120 && Math.random() < .7) foam.push({ x: p.x + K.rand(-.05, .05), y: p.y + K.rand(-.05, .05), r: K.rand(.03, .06), a: 1 }); if (Math.random() < .12) bubble(x, y); }
+  if (step === 2) { for (const f of foam) if (Math.hypot(f.x - p.x, f.y - p.y) < .12) f.a = Math.max(0, f.a - .12); }
+  if (step === 3) { wet = wet.filter(() => Math.random() > .04); shine = Math.min(1, shine + .004); }
+  prog += Math.min(d, 60) / (A * 6.5) + (d === 0 ? .01 : 0);
+  if (prog >= 1) nextStep();
+}
+function bubble(x, y) { bubbles.push({ x, y, r: K.rand(10, 26), vx: K.rand(-20, 20), vy: K.rand(-70, -40), t: K.rand(0, 6) }); }
+function nextStep() {
+  if (step === 2) foam = []; if (step === 3) wet = [];
+  tools[step].className = 'tool emoji ok'; K.pluck(1047, 'bell', .25); K.pluck(1319, 'bell', .2, .1); K.vib([10, 30, 10]);
+  step++; prog = 0;
+  if (step < STEPS.length) { tools[step].classList.add('now'); msg(STEPS[step].m); K.say(STEPS[step].say); hintAt = performance.now() + 4000; }
+  else { phase = 'done'; t0 = performance.now(); shine = 1; K.cheer(); msg('洗好了！好香喔！'); setTimeout(() => K.say('洗好了！好香喔！'), 400); for (let i = 0; i < 10; i++) setTimeout(() => bubble(K.rand(W * .2, W * .8), TUB.y), i * 120); }
+}
+
+/* ---------- 畫 ---------- */
+let lastT = performance.now();
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(.05, (now - lastT) / 1000); lastT = now;
+  if (phase === 'in') { enter = Math.min(1, enter + dt * 1.6); if (enter >= 1) { phase = 'wash'; msg(STEPS[0].m); K.say('洗澡囉！' + STEPS[0].say); hintAt = now + 3500; } }
+  if (phase === 'done' && now - t0 > 5000) { phase = 'out'; }
+  if (phase === 'out') { enter = Math.max(0, enter - dt * 1.6); if (enter <= 0) newAnimal(); }
+  $('bar').firstChild.style.width = (phase === 'wash' ? prog * 100 : phase === 'done' ? 100 : 0) + '%';
+  if (Math.random() < (phase === 'wash' && step === 1 ? .04 : .01)) bubble(K.rand(AX - TUB.w * .4, AX + TUB.w * .4), TUB.y);
+
+  // 浴室
+  ctx.fillStyle = '#d9f2f7'; ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = '#c2e6ee'; ctx.lineWidth = 3; const ts = Math.max(50, A * .28);
+  for (let x = 0; x < W; x += ts) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, TUB.y + TUB.h); ctx.stroke(); }
+  for (let y = 0; y < TUB.y + TUB.h; y += ts) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+  ctx.fillStyle = '#b5dde6'; ctx.fillRect(0, TUB.y + TUB.h * .7, W, H);
+  // 蓮蓬頭
+  const sx = AX + TUB.w * .38, sy = Math.max(90, AY - A * .9);
+  ctx.strokeStyle = '#9aa5b1'; ctx.lineWidth = 8; ctx.beginPath(); ctx.moveTo(AX + TUB.w * .5, TUB.y); ctx.lineTo(AX + TUB.w * .5, sy - 20); ctx.quadraticCurveTo(AX + TUB.w * .5, sy - 50, sx, sy - 30); ctx.stroke();
+  ctx.fillStyle = '#c3ccd6'; ctx.beginPath(); ctx.ellipse(sx, sy - 22, 30, 12, -.3, 0, 6.283); ctx.fill();
+  if (phase === 'wash' && (step === 0 || step === 2) && last) { ctx.fillStyle = 'rgba(127,208,255,.5)'; for (let i = 0; i < 8; i++) { const k = ((now / 300 + i / 8) % 1); ctx.fillRect(sx - 20 + i * 5, sy - 12 + k * 60, 2, 10); } }
+
+  // 動物（從浴缸冒出來）
+  const ay = AY + (1 - enter) * A * .9, bob = phase === 'done' ? Math.abs(Math.sin(now / 200)) * A * .06 : 0;
+  const S2 = Math.ceil(A * 1.2); off.width = S2 * DPR; off.height = S2 * DPR; oc.setTransform(DPR, 0, 0, DPR, 0, 0);
+  oc.font = `${A}px ${FONT}`; oc.textAlign = 'center'; oc.textBaseline = 'middle'; oc.fillText(animal, S2 / 2, S2 / 2);
+  oc.globalCompositeOperation = 'source-atop';
+  for (const w of wet) { oc.fillStyle = 'rgba(80,160,230,.55)'; oc.beginPath(); oc.arc(S2 / 2 + w.x * A, S2 / 2 + w.y * A, w.r * A, 0, 6.283); oc.fill(); }
+  if (shine > 0 && phase === 'done') { const k = ((now / 900) % 1.6) - .3, c01 = v => Math.min(1, Math.max(0, v)), g = oc.createLinearGradient(0, 0, S2, S2); g.addColorStop(c01(k - .1), 'rgba(255,255,255,0)'); g.addColorStop(c01(k), 'rgba(255,255,255,.55)'); g.addColorStop(c01(k + .1), 'rgba(255,255,255,0)'); oc.fillStyle = g; oc.fillRect(0, 0, S2, S2); }
+  oc.globalCompositeOperation = 'source-over';
+  for (const f of foam) if (f.a > 0) { oc.fillStyle = `rgba(255,255,255,${f.a * .95})`; oc.beginPath(); oc.arc(S2 / 2 + f.x * A, S2 / 2 + f.y * A, f.r * A, 0, 6.283); oc.fill(); oc.strokeStyle = `rgba(170,215,255,${f.a})`; oc.lineWidth = 1.5; oc.stroke(); }
+  ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, TUB.y + 4); ctx.clip(); ctx.drawImage(off, AX - S2 / 2, ay - S2 / 2 - bob, S2, S2); ctx.restore();
+
+  // 浴缸與水
+  const tx = AX - TUB.w / 2;
+  ctx.fillStyle = '#7fd0ff'; rr(ctx, tx + 6, TUB.y - 10, TUB.w - 12, 24, 12);
+  duck.x += duck.v * A * .12 * dt; if (Math.abs(duck.x) > TUB.w * .36) duck.v *= -1; duck.sq = Math.max(0, duck.sq - dt * 3);
+  ctx.save(); ctx.translate(AX + duck.x, TUB.y - A * .06 + Math.sin(now / 400) * 3); ctx.scale(duck.v > 0 ? -1 : 1, 1); ctx.scale(1 + duck.sq * .2, 1 - duck.sq * .2);
+  ctx.font = `${A * .3}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('🐤', 0, 0); ctx.restore();
+  ctx.fillStyle = '#ffffff'; rr(ctx, tx, TUB.y, TUB.w, TUB.h, [8, 8, TUB.h * .45, TUB.h * .45]);
+  ctx.fillStyle = '#e9f3f6'; rr(ctx, tx, TUB.y + TUB.h * .55, TUB.w, TUB.h * .45, [0, 0, TUB.h * .45, TUB.h * .45]);
+  ctx.fillStyle = '#ffffff'; rr(ctx, tx - 8, TUB.y - 6, TUB.w + 16, 16, 8);
+  ctx.fillStyle = '#c3ccd6'; for (const k of [.18, .82]) rr(ctx, tx + TUB.w * k - 10, TUB.y + TUB.h - 4, 20, 18, 6);
+  // 泡泡
+  for (const b of bubbles) {
+    b.t += dt; if (b.pop) { b.pop -= dt; } else { b.x += (b.vx + Math.sin(b.t * 2) * 20) * dt; b.y += b.vy * dt; }
+    const a = b.pop ? Math.max(0, b.pop * 4) : 1, r = b.pop ? b.r * (1 + (0.25 - b.pop) * 3) : b.r;
+    ctx.strokeStyle = `rgba(140,200,255,${a})`; ctx.lineWidth = 2; ctx.fillStyle = `rgba(255,255,255,${.25 * a})`; ctx.beginPath(); ctx.arc(b.x, b.y, r, 0, 6.283); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = `rgba(255,255,255,${.8 * a})`; ctx.beginPath(); ctx.arc(b.x - r * .35, b.y - r * .35, r * .2, 0, 6.283); ctx.fill();
+  }
+  bubbles = bubbles.filter(b => (b.pop == null || b.pop > 0) && b.y > -40);
+  for (const d of drops) { d.life -= dt; d.vy += d.wind ? 0 : 500 * dt; d.x += d.vx * dt; d.y += d.vy * dt; ctx.globalAlpha = Math.max(0, d.life * 2); ctx.fillStyle = d.c;
+    if (d.wind) ctx.fillRect(d.x, d.y, 18, 3); else { ctx.beginPath(); ctx.arc(d.x, d.y, d.s, 0, 6.283); ctx.fill(); } }
+  ctx.globalAlpha = 1; drops = drops.filter(d => d.life > 0);
+  if (phase === 'done' && Math.random() < .25) K.fx(K.pick(['✨', '💖', '🫧']), AX + K.rand(-.5, .5) * A, ay - K.rand(0, .5) * A, { vy: -50, g: 0, life: 1, size: 30 });
+  const h = $('hand'); if (phase === 'wash' && now > hintAt && !last) { h.style.display = 'block'; h.style.left = (AX - 20) + 'px'; h.style.top = (AY - A * .1) + 'px'; } else h.style.display = 'none';
+}
+newAnimal();
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
