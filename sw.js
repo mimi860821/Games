@@ -1,5 +1,5 @@
 // 離線快取：先拿網路上的最新版，沒網路時用快取。新增遊戲時把路徑加進 FILES。
-const CACHE = 'games-v20';
+const CACHE = 'games-v21';
 const FILES = [
   './',
   './index.html',
@@ -131,6 +131,9 @@ const FILES = [
   './games/shop/',
   './games/garden/',
   './games/dino/',
+  './games/construction/',
+  './games/garbage/',
+  './games/bus/',
   './games/animals/',
   './games/animals/sounds/dog.mp3',
   './games/animals/sounds/cat.mp3',

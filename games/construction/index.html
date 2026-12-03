@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#bfe6ff">
+<link rel="manifest" href="../../manifest.webmanifest">
+<link rel="apple-touch-icon" href="../../icons/icon-180.png">
+<link rel="stylesheet" href="../../common/kid.css">
+<title>工地工程車</title>
+<style>
+:root{--bg:#bfe6ff}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+.top{position:fixed;left:0;right:0;top:0}
+#msg{position:fixed;left:50%;top:max(14px,env(safe-area-inset-top));transform:translateX(-50%);background:#fff;border-radius:24px;padding:10px 20px;font-size:clamp(18px,3vmin,26px);font-weight:800;box-shadow:0 4px 0 rgba(0,0,0,.08);white-space:nowrap;z-index:22;pointer-events:none;max-width:calc(100vw - 150px);overflow:hidden;text-overflow:ellipsis}
+#hand{position:fixed;font-size:clamp(44px,8vmin,70px);pointer-events:none;z-index:15;display:none;animation:tap 1s ease-in-out infinite}
+#hand.swipe{animation:swipe 1.6s ease-in-out infinite}
+@keyframes tap{50%{transform:translateY(18px) scale(.9)}}
+@keyframes swipe{0%,100%{transform:translateX(-70px)}50%{transform:translateX(70px)}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="top"><a class="round emoji" href="../../" aria-label="回到遊戲選單">🏠</a></div>
+<div id="msg"></div>
+<div id="hand" class="emoji">👆</div>
+<script src="../../common/kid.js"></script>
+<script src="../../common/vehicles.js"></script>
+<script>
+(() => {
+const K = Kid, $ = id => document.getElementById(id), cv = $('c'), ctx = cv.getContext('2d');
+let W, H, DPR, u, GY, WW;
+function resize() { DPR = Math.min(devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight; cv.width = W * DPR; cv.height = H * DPR; ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  u = Math.min(W / 75, H / 62); GY = H * .72; WW = Math.max(W, 178 * u); }
+addEventListener('resize', resize); resize();
+const msg = t => $('msg').textContent = t;
+function rr(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, y, w, h, r) : ctx.rect(x, y, w, h); ctx.fill(); }
+function wheel(x, y, r, rot) { ctx.fillStyle = '#2b2b2b'; ctx.beginPath(); ctx.arc(x, y, r, 0, 6.283); ctx.fill(); ctx.fillStyle = '#cfd6dd'; ctx.beginPath(); ctx.arc(x, y, r * .5, 0, 6.283); ctx.fill();
+  ctx.strokeStyle = '#8a949e'; ctx.lineWidth = r * .14; for (let i = 0; i < 3; i++) { const a = rot + i * 2.094; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(a) * r * .5, y + Math.sin(a) * r * .5); ctx.stroke(); } }
+
+/* 位置都用 u 為單位（畫面寬至少 75u） */
+const DX = 12, PX = 31, TX0 = 54, HX = 128, HW = 8, ROAD = 72;
+const SCOOPS = 5;
+let phase, load, pileH, arm, armT, tx, tilt, level, rx, camX, camT, rot, pours, car, carX, doneT, hint;
+function reset(first) {
+  phase = 'enter'; load = 0; pileH = 13; arm = null; tx = first ? TX0 : -30; tilt = 0; level = -1; rx = null; car = null; doneT = 0; rot = 0; pours = []; squash = 0;
+  camT = 0; if (first) camX = 0;
+  msg('挖土機要挖土囉');
+}
+
+/* ---------- 挖土機手臂（兩節，反向運動學） ---------- */
+function ik(px, py, tx_, ty, L1, L2) {
+  let dx = tx_ - px, dy = ty - py, d = Math.hypot(dx, dy); d = Math.min(d, L1 + L2 - .01);
+  const a = Math.atan2(dy, dx), b = Math.acos(Math.max(-1, Math.min(1, (L1 * L1 + d * d - L2 * L2) / (2 * L1 * d))));
+  const a1 = a - b, ex = px + Math.cos(a1) * L1, ey = py + Math.sin(a1) * L1;
+  return { ex, ey, a1, a2: Math.atan2(ty - ey, tx_ - ex) };
+}
+const lerp = (a, b, k) => a + (b - a) * k, ease = k => k < .5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
+function armPose() {
+  const rest = { x: DX + 20, y: -21, c: 0 }, pile = { x: PX - 1, y: -pileH + 1, c: .2 }, dig = { x: PX + 1, y: -pileH + 4, c: 1.3 },
+    up = { x: (PX + tx - 8) / 2, y: -30, c: 1.3 }, bed = { x: tx - 8, y: -24, c: 1.3 }, dump = { x: tx - 8, y: -24, c: -.9 };
+  if (!arm) return rest;
+  const k = armT, seq = [[0, rest], [.25, pile], [.4, dig], [.6, up], [.75, bed], [.88, dump], [1, rest]];
+  for (let i = 1; i < seq.length; i++) if (k <= seq[i][0]) { const [k0, A] = seq[i - 1], [k1, B] = seq[i], e = ease((k - k0) / (k1 - k0)); return { x: lerp(A.x, B.x, e), y: lerp(A.y, B.y, e), c: lerp(A.c, B.c, e) }; }
+  return rest;
+}
+function scoop() {
+  if (phase !== 'dig' || arm || load >= SCOOPS) return;
+  arm = { dug: false, dumped: false }; armT = 0; K.tone(1000, .15, 'square', .05);
+}
+
+/* ---------- 畫 ---------- */
+function drawDigger(t) {
+  const x = DX * u, g = GY;
+  ctx.fillStyle = '#333'; rr(x - 12 * u, g - 5 * u, 24 * u, 5 * u, 2.5 * u);
+  for (let i = 0; i < 5; i++) wheel(x - 9.6 * u + i * 4.8 * u, g - 2.5 * u, 1.7 * u, rot);
+  ctx.fillStyle = '#ffc21a'; rr(x - 11 * u, g - 12 * u, 21 * u, 7.5 * u, 1.5 * u); rr(x - 10 * u, g - 22 * u, 10 * u, 10.5 * u, 1.5 * u);
+  ctx.fillStyle = '#bfe8ff'; rr(x - 8.4 * u, g - 20.5 * u, 6.8 * u, 6 * u, u);
+  ctx.fillStyle = '#e0a800'; rr(x - 11 * u, g - 8 * u, 21 * u, 1.2 * u, .5 * u);
+  const p = armPose(), P = { x: x + 6 * u, y: g - 11 * u }, B = { x: p.x * u, y: g + p.y * u };
+  const k = ik(P.x, P.y, B.x, B.y, 16 * u, 14 * u);
+  ctx.lineCap = 'round'; ctx.strokeStyle = '#e0a800'; ctx.lineWidth = 3.2 * u; ctx.beginPath(); ctx.moveTo(P.x, P.y); ctx.lineTo(k.ex, k.ey); ctx.stroke();
+  ctx.strokeStyle = '#ffc21a'; ctx.lineWidth = 2.4 * u; ctx.beginPath(); ctx.moveTo(k.ex, k.ey); ctx.lineTo(B.x, B.y); ctx.stroke();
+  ctx.fillStyle = '#555'; ctx.beginPath(); ctx.arc(k.ex, k.ey, 1.2 * u, 0, 6.283); ctx.fill();
+  // 挖斗
+  ctx.save(); ctx.translate(B.x, B.y); ctx.rotate(k.a2 + .6 + p.c); ctx.fillStyle = '#5b5b5b';
+  ctx.beginPath(); ctx.moveTo(0, -1.5 * u); ctx.lineTo(5 * u, -1 * u); ctx.lineTo(4.2 * u, 3.6 * u); ctx.lineTo(.2 * u, 2.8 * u); ctx.closePath(); ctx.fill();
+  if (arm && arm.dug && !arm.dumped) { ctx.fillStyle = '#9a6332'; ctx.beginPath(); ctx.arc(2.5 * u, -1.2 * u, 2.2 * u, Math.PI, 0); ctx.fill(); }
+  ctx.fillStyle = '#ddd'; for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.moveTo(4.4 * u - i * .2 * u, i * 1.3 * u + .2 * u); ctx.lineTo(5.8 * u, i * 1.3 * u + .8 * u); ctx.lineTo(4.3 * u, i * 1.3 * u + 1.2 * u); ctx.fill(); }
+  ctx.restore(); ctx.lineCap = 'butt';
+}
+function drawTruck() {
+  const x = tx * u, g = GY;
+  ctx.fillStyle = '#555'; rr(x - 17 * u, g - 7.5 * u, 33 * u, 2.5 * u, u);
+  // 車斗（以後端為軸翻起）
+  ctx.save(); ctx.translate(x - 17 * u, g - 7.5 * u); ctx.rotate(-tilt);
+  if (load > 0) { ctx.fillStyle = '#9a6332'; const hh = 1 + load / SCOOPS * 6; ctx.beginPath(); ctx.ellipse(10 * u, -9 * u, 9 * u, hh * u, 0, Math.PI, 0); ctx.fill(); ctx.fillRect(1.5 * u, -9 * u, 17 * u, 2 * u); }
+  ctx.fillStyle = '#ff8c1a'; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(20 * u, 0); ctx.lineTo(21 * u, -9 * u); ctx.lineTo(-1 * u, -9 * u); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#e06f00'; for (let i = 0; i < 3; i++) rr(2 * u + i * 6.4 * u, -7.5 * u, 4 * u, 6 * u, u);
+  ctx.restore();
+  ctx.fillStyle = '#ff8c1a'; rr(x + 4.5 * u, g - 16 * u, 11.5 * u, 11 * u, 2 * u); ctx.fillStyle = '#bfe8ff'; rr(x + 9 * u, g - 14.5 * u, 5.5 * u, 4.6 * u, u);
+  ctx.fillStyle = '#ffe066'; rr(x + 15 * u, g - 8.5 * u, 1.4 * u, 1.6 * u, .5 * u);
+  wheel(x - 10 * u, g - 3.6 * u, 3.6 * u, rot); wheel(x - 2.5 * u, g - 3.6 * u, 3.6 * u, rot); wheel(x + 10.5 * u, g - 3.6 * u, 3.6 * u, rot);
+}
+function drawRoller() {
+  const x = rx * u, g = GY;
+  ctx.fillStyle = '#ffd21f'; rr(x - 3 * u, g - 10 * u, 14 * u, 6 * u, 1.5 * u); rr(x + 3 * u, g - 19 * u, 8 * u, 9.5 * u, 1.5 * u);
+  ctx.fillStyle = '#bfe8ff'; rr(x + 4.4 * u, g - 17.5 * u, 5 * u, 4.4 * u, u);
+  ctx.fillStyle = '#333'; rr(x + 2 * u, g - 21 * u, 10 * u, 1.6 * u, .8 * u);
+  wheel(x + 8 * u, g - 3.4 * u, 3.4 * u, rot);
+  // 前面的大滾筒
+  ctx.fillStyle = '#e0a800'; rr(x - 6 * u, g - 9 * u, 6 * u, 1.6 * u, .5 * u);
+  ctx.fillStyle = '#8a949e'; ctx.beginPath(); ctx.arc(x - 8 * u, g - 5 * u, 5 * u, 0, 6.283); ctx.fill();
+  ctx.strokeStyle = '#b6bfc8'; ctx.lineWidth = .6 * u; for (let i = 0; i < 4; i++) { const a = rot + i * 1.571; ctx.beginPath(); ctx.moveTo(x - 8 * u, g - 5 * u); ctx.lineTo(x - 8 * u + Math.cos(a) * 4.4 * u, g - 5 * u + Math.sin(a) * 4.4 * u); ctx.stroke(); }
+  ctx.fillStyle = '#ffd21f'; ctx.beginPath(); ctx.arc(x - 8 * u, g - 5 * u, 1.4 * u, 0, 6.283); ctx.fill();
+}
+function drawGround(now) {
+  // 天空、雲、遠山
+  ctx.fillStyle = '#bfe6ff'; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = 'rgba(255,255,255,.9)'; for (let i = 0; i < 5; i++) { const cx = ((i * 47 * u + now / 90) % (WW + 40 * u)) - 20 * u - camX * .3, cy = H * .14 + (i % 3) * 5 * u; ctx.beginPath(); ctx.arc(cx, cy, 4 * u, 0, 6.283); ctx.arc(cx + 5 * u, cy - 2 * u, 5 * u, 0, 6.283); ctx.arc(cx + 10 * u, cy, 4 * u, 0, 6.283); ctx.fill(); }
+  ctx.save(); ctx.translate(-camX, 0);
+  ctx.fillStyle = '#9dd28a'; ctx.beginPath(); ctx.moveTo(0, GY); for (let x = 0; x <= WW; x += 10 * u) ctx.lineTo(x, GY - 14 * u - Math.sin(x / (17 * u)) * 6 * u); ctx.lineTo(WW, GY); ctx.fill();
+  // 工地（泥土地）與馬路
+  ctx.fillStyle = '#c99a63'; ctx.fillRect(0, GY, ROAD * u, H - GY);
+  ctx.fillStyle = '#7c8794'; ctx.fillRect(ROAD * u, GY, WW - ROAD * u, H - GY);
+  ctx.fillStyle = '#5cc96b'; ctx.fillRect(ROAD * u, GY + 9 * u, WW - ROAD * u, H - GY);
+  ctx.fillStyle = '#fff'; for (let x = ROAD * u + 3 * u; x < WW; x += 14 * u) if (Math.abs(x + 3.5 * u - HX * u) > (HW + 4) * u || paved) ctx.fillRect(x, GY + 4 * u, 7 * u, 1.2 * u);
+  // 坑洞／填土／隆起
+  const hx = HX * u, hw = HW * u;
+  if (!paved) {
+    ctx.fillStyle = '#5a3a1e'; ctx.beginPath(); ctx.moveTo(hx - hw, GY); ctx.lineTo(hx - hw * .8, GY + 7 * u); ctx.lineTo(hx + hw * .8, GY + 7 * u); ctx.lineTo(hx + hw, GY); ctx.fill();
+    if (level > -1) { const top = GY + Math.max(0, -level) * 7 * u; ctx.fillStyle = '#9a6332'; ctx.fillRect(hx - hw * .85, top, hw * 1.7, GY + 7 * u - top);
+      if (level > 0) { ctx.beginPath(); ctx.ellipse(hx, GY, hw * 1.1, level * 6 * u, 0, Math.PI, 0); ctx.fill(); ctx.fillStyle = '#7d4f26'; for (let i = -3; i <= 3; i++) { ctx.beginPath(); ctx.arc(hx + i * hw * .28, GY - level * 4 * u * Math.cos(i / 4), .8 * u, 0, 6.283); ctx.fill(); } } }
+    // 三角錐
+    for (const cx of [hx - hw - 5 * u, hx + hw + 5 * u]) { ctx.fillStyle = '#ff6a1a'; ctx.beginPath(); ctx.moveTo(cx - 2.4 * u, GY); ctx.lineTo(cx, GY - 7 * u); ctx.lineTo(cx + 2.4 * u, GY); ctx.fill(); ctx.fillStyle = '#fff'; ctx.fillRect(cx - 1.4 * u, GY - 4 * u, 2.8 * u, 1.2 * u); }
+  } else { ctx.fillStyle = '#4a525c'; ctx.fillRect(hx - hw * 1.2, GY, hw * 2.4, 3.6 * u); ctx.fillStyle = '#fff'; ctx.fillRect(hx - 3.5 * u, GY + 4 * u, 7 * u, 1.2 * u); }
+  // 土堆
+  if (pileH > 0) { ctx.fillStyle = '#9a6332'; ctx.beginPath(); ctx.ellipse(PX * u, GY, 9 * u, pileH * u, 0, Math.PI, 0); ctx.fill();
+    ctx.fillStyle = '#7d4f26'; for (let i = 0; i < 6; i++) { ctx.beginPath(); ctx.arc(PX * u + (i - 2.5) * 2.6 * u, GY - pileH * u * (.35 + (i % 2) * .25), .8 * u, 0, 6.283); ctx.fill(); } }
+}
+let paved = false;
+
+/* ---------- 操作 ---------- */
+let drag = null;
+cv.addEventListener('pointerdown', e => {
+  e.preventDefault(); K.audio(); try { cv.setPointerCapture(e.pointerId); } catch (_) {}
+  const wx = (e.clientX + camX) / u;
+  if (phase === 'dig') { if (Math.abs(wx - tx) < 16 && e.clientY > GY - 18 * u && load < SCOOPS) honk(); else scoop(); }
+  else if (phase === 'ready') go();
+  else if (phase === 'roll') drag = { x: e.clientX };
+  else if (phase === 'done' && car) car.v.horn();
+});
+cv.addEventListener('pointermove', e => {
+  if (!drag || phase !== 'roll') return;
+  const dx = (e.clientX - drag.x) / u; drag.x = e.clientX;
+  const nx = Math.max(HX - 26, Math.min(HX + 30, rx + dx)), moved = Math.abs(nx - rx); rot += (nx - rx) * -.4; rx = nx;
+  if (Math.abs(rx - 8 - HX) < HW + 6 && level > 0) { level = Math.max(0, level - moved * .022); squash += moved; }
+  if (moved > .2 && performance.now() - lastRumble > 140) { lastRumble = performance.now(); K.noise(.16, 140, .7, .32, 0, 'lowpass'); }
+  if (level <= .03 && !paved) finish();
+});
+const up = () => drag = null; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+let lastRumble = 0, squash = 0;
+function honk() { K.tone(330, .25, 'square', .08); K.tone(415, .25, 'square', .06); }
+function go() {
+  phase = 'drive'; msg('砂石車出發！'); honk(); hint = 0;
+}
+function finish() {
+  paved = true; phase = 'done'; doneT = performance.now(); msg('新馬路蓋好了！');
+  K.cheer(); K.party(); setTimeout(() => K.say('新馬路蓋好了！'), 300);
+  const v = K.pick(VEHICLES.filter(v => !['digger', 'moto'].includes(v.id)));
+  setTimeout(() => { car = { v, x: camX / u - 25 }; v.horn(); }, 1200);
+}
+
+/* ---------- 主迴圈 ---------- */
+let lastT = performance.now(), engineT = 0;
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(.05, (now - lastT) / 1000); lastT = now;
+  // 狀態
+  if (phase === 'enter') { tx += 30 * dt; rot += dt * 8; engine(now, dt); if (tx >= TX0) { tx = TX0; phase = 'dig'; msg('點點土堆，挖土機挖土！'); K.say('挖土機要挖土囉，點點土堆！'); hintAt = now + 3500; } }
+  if (arm) {
+    armT += dt / 1.9;
+    if (!arm.dug && armT > .38) { arm.dug = true; pileH = Math.max(2, pileH - 2.2); K.noise(.3, 500, .6, .3); for (let i = 0; i < 8; i++) pours.push({ x: PX + K.rand(-3, 3), y: -pileH, vx: K.rand(-8, 8), vy: K.rand(-18, -6), life: .7 }); }
+    if (!arm.dumped && armT > .84) { arm.dumped = true; load++; K.noise(.4, 300, .5, .35); K.tone(120, .2, 'sine', .25, .6); for (let i = 0; i < 10; i++) pours.push({ x: tx - 8 + K.rand(-2, 2), y: -24, vx: K.rand(-4, 4), vy: K.rand(0, 6), life: .6 }); }
+    if (armT >= 1) { arm = null; if (load >= SCOOPS) { phase = 'ready'; msg('裝滿了！點點砂石車'); K.say('裝滿了！點點砂石車，出發！'); hintAt = now + 2500; } }
+  }
+  if (phase === 'drive') { const target = HX + 17; tx = Math.min(target, tx + 26 * dt); rot += dt * 8; engine(now, dt); camT = Math.max(0, Math.min(WW - W, tx * u - W * .45));
+    if (tx >= target) { phase = 'pour'; pourT = 0; K.say('倒土囉！'); msg('倒土囉！'); } }
+  if (phase === 'pour') {
+    pourT += dt;
+    if (load > 0) tilt = Math.min(.62, pourT * .7);
+    if (pourT > .8 && load > 0) { level = Math.min(1, level + dt * .85); if (Math.random() < .7) pours.push({ x: HX + K.rand(-2, 3), y: -10, vx: K.rand(-10, 2), vy: K.rand(0, 10), life: .5 });
+      if (now - engineT > 180) { engineT = now; K.noise(.25, 350, .5, .25); } if (level >= 1) load = 0; }
+    if (load === 0 && level >= 1) { tilt = Math.max(0, tilt - dt); if (tilt === 0) { phase = 'leave'; } }
+  }
+  if (phase === 'leave') { tx += 34 * dt; rot += dt * 9; engine(now, dt);
+    if (tx > WW / u + 25) { phase = 'rollin'; rx = WW / u + 20; msg('壓路機來了'); K.say('壓路機來了，推一推，把路壓平！'); } }
+  if (phase === 'rollin') { rx -= 22 * dt; rot += dt * 6; engine(now, dt); camT = Math.max(0, Math.min(WW - W, HX * u - W * .5));
+    if (rx <= HX + 22) { phase = 'roll'; msg('手指左右滑，壓平馬路！'); hintAt = now + 1500; } }
+  if (phase === 'done') {
+    if (car) { car.x += 40 * dt; } if (rx != null) { rx += 30 * dt; rot += dt * 6; }
+    if (now - doneT > 6500) { paved = false; reset(false); camT = 0; }
+  }
+  camX += (camT - camX) * Math.min(1, dt * 2.5);
+  for (const p of pours) { p.life -= dt; p.vy += 60 * dt; p.x += p.vx * dt; p.y += p.vy * dt; }
+  pours = pours.filter(p => p.life > 0 && p.y < 8);
+
+  // 畫
+  drawGround(now);
+  drawDigger(now / 1000);
+  if (phase !== 'rollin' && phase !== 'roll' && phase !== 'done') drawTruck();
+  if (rx != null && phase !== 'done' || (phase === 'done' && rx != null)) drawRoller();
+  if (car) { const s = u * .3; ctx.save(); ctx.translate(car.x * u, GY + 3 * u); ctx.scale(s, s); car.v.draw(ctx, now / 80, now / 1000); ctx.restore(); }
+  ctx.fillStyle = '#9a6332'; for (const p of pours) { ctx.globalAlpha = Math.min(1, p.life * 3); ctx.beginPath(); ctx.arc(p.x * u, GY + p.y * u, .9 * u, 0, 6.283); ctx.fill(); } ctx.globalAlpha = 1;
+  ctx.restore();
+  showHint(now);
+}
+let pourT = 0, hintAt = 0;
+function engine(now, dt) { if (now - engineT > 260) { engineT = now; K.noise(.22, 120, .8, .16, 0, 'lowpass'); } }
+function showHint(now) {
+  const h = $('hand');
+  if (now < hintAt || arm || !['dig', 'ready', 'roll'].includes(phase) || (phase === 'roll' && squash > 4) || (phase === 'dig' && load > 0)) { h.style.display = 'none'; return; }
+  h.style.display = 'block'; h.className = 'emoji' + (phase === 'roll' ? ' swipe' : '');
+  const x = phase === 'dig' ? PX : phase === 'ready' ? tx : HX, y = phase === 'dig' ? GY - pileH * u : GY - 14 * u;
+  h.style.left = (x * u - camX - 20) + 'px'; h.style.top = (y + (phase === 'roll' ? 8 * u : 0)) + 'px';
+}
+reset(true);
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
