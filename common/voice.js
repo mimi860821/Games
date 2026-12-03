@@ -4,12 +4,13 @@
   const me = document.currentScript && document.currentScript.src;
   const base = me ? me.replace(/voice\.js(\?.*)?$/, 'voice/') : '../../common/voice/';
   const norm = t => String(t).replace(/[\s，,。.！!？?～~、…：:]/g, '');
-  let map = null, keys = [], cur = null, seq = 0;
+  let map = null, keys = [], cur = null, seq = 0, ready = false, waiting = [];
   function load() {
     if (map) return;
     map = {};
     const s = document.createElement('script'); s.src = base + 'list.js';
-    s.onload = () => { const L = window.KID_VOICE_LIST || {}; for (const k in L) map[norm(k)] = L[k]; keys = Object.keys(map).filter(Boolean); };
+    s.onload = () => { const L = window.KID_VOICE_LIST || {}; for (const k in L) map[norm(k)] = L[k]; keys = Object.keys(map).filter(Boolean); ready = true; waiting.splice(0).forEach(f => f()); };
+    s.onerror = () => { ready = true; waiting.splice(0).forEach(f => f()); };
     document.head.appendChild(s);
   }
   load();
@@ -26,6 +27,11 @@
   function stop() { seq++; if (cur) { try { cur.pause(); } catch (e) {} cur = null; } }
   // 有錄音就播放並回傳 true；播放失敗時會改用 fallback
   function say(text, fallback, done) {
+    if (!ready && norm(text)) { // 清單還沒載入：最多等 1.5 秒
+      stop(); const my = seq; let gone = false;
+      const go = () => { if (gone) return; gone = true; if (my === seq) say(text, fallback, done); };
+      waiting.push(go); setTimeout(go, 1500); return true;
+    }
     const list = ids(text);
     if (!list) { stop(); fallback && fallback(); return false; }
     try { window.speechSynthesis && speechSynthesis.cancel(); } catch (e) {}
