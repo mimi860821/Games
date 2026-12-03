@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#ffe9c7">
+<link rel="manifest" href="../../manifest.webmanifest">
+<link rel="apple-touch-icon" href="../../icons/icon-180.png">
+<link rel="stylesheet" href="../../common/kid.css">
+<title>修車廠</title>
+<style>
+:root{--bg:#ffe9c7}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+.top{position:fixed;left:0;right:0;top:0}
+#msg{position:fixed;left:50%;top:max(14px,env(safe-area-inset-top));transform:translateX(-50%);background:#fff;border-radius:24px;padding:10px 20px;font-size:clamp(18px,3vmin,26px);font-weight:800;box-shadow:0 4px 0 rgba(0,0,0,.08);white-space:nowrap;z-index:22;pointer-events:none}
+#tools{position:fixed;left:0;right:0;bottom:max(16px,env(safe-area-inset-bottom));display:flex;justify-content:center;gap:clamp(10px,2.5vw,26px);z-index:5;pointer-events:none}
+.tool{width:clamp(64px,min(13vw,13vh),110px);height:clamp(64px,min(13vw,13vh),110px);border-radius:26px;border:0;background:#fff;box-shadow:0 6px 0 rgba(0,0,0,.15);font-size:clamp(34px,min(6.5vw,6.5vh),58px);opacity:.45;position:relative;display:flex;align-items:center;justify-content:center}
+.tool.now{opacity:1;transform:scale(1.12);box-shadow:0 0 0 5px #ffd34d,0 6px 0 rgba(0,0,0,.15)}
+.tool.ok{opacity:1}
+.tool.ok::after{content:"✔";position:absolute;right:-4px;top:-8px;width:30px;height:30px;border-radius:50%;background:#5cc46b;color:#fff;font-size:20px;line-height:30px;text-align:center;font-family:sans-serif}
+#hand{position:fixed;font-size:clamp(44px,8vmin,70px);pointer-events:none;z-index:15;display:none}
+#hand.tap{animation:tap 1s ease-in-out infinite}
+#hand.rub{animation:rub 1.2s ease-in-out infinite}
+@keyframes tap{50%{transform:translateY(18px) scale(.9)}}
+@keyframes rub{0%,100%{transform:translateX(-40px)}50%{transform:translateX(40px)}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="tools"></div>
+<div class="top"><a class="round emoji" href="../../" aria-label="回到遊戲選單">🏠</a></div>
+<div id="msg"></div>
+<div id="hand" class="emoji">👆</div>
+<script src="../../common/kid.js"></script>
+<script>
+(() => {
+const K = Kid, $ = id => document.getElementById(id), cv = $('c'), ctx = cv.getContext('2d');
+let W, H, DPR, S, CY;
+function resize() { DPR = Math.min(devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight; cv.width = W * DPR; cv.height = H * DPR; ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  S = Math.min(W * (W > H ? .5 : .66) / 130, (H - 170) * .78 / 95); CY = H * .62; }
+addEventListener('resize', resize); resize();
+const msg = t => $('msg').textContent = t;
+function rr(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, y, w, h, r) : ctx.rect(x, y, w, h); ctx.fill(); }
+
+const STEPS = {
+  fuel: { e: '⛽', say: '車子沒油了，按住不放，加油', m: '按住不放，加油！' },
+  pump: { e: '💨', say: '輪胎扁扁的，點一點打氣', m: '點一點，幫輪胎打氣' },
+  tire: { e: '🛞', say: '輪胎破掉了，把新輪胎拖過去', m: '把新輪胎拖到車子上' },
+  paint: { e: '🖌️', say: '車子刮傷了，刷一刷補油漆', m: '手指刷一刷，補油漆' },
+};
+const COLORS = ['#ff4b4b', '#2f7bff', '#ffc928', '#3fbf5a', '#9b6bff', '#ff8c1a', '#ff8fb0', '#2fc4c4'];
+let car, steps, step, phase, carX, rot, fuel, flat, broken, scratches, newTire, oldTire, doneT, holding, last, lastSound = 0, hintAt = 0, drops = [];
+function newCar() {
+  const list = K.shuffle(['fuel', 'paint', Math.random() < .5 ? 'tire' : 'pump']);
+  steps = list; step = 0; phase = 'in'; carX = -W * .7; rot = 0;
+  car = { c: K.pick(COLORS.filter(c => !car || c !== car.c)) };
+  fuel = list.includes('fuel') ? .05 : 1; flat = list.includes('pump') ? .45 : 1; broken = list.includes('tire');
+  scratches = list.includes('paint') ? Array.from({ length: 5 }, () => ({ x: K.rand(-48, 44), y: K.rand(-36, -20), a: 1, w: K.rand(10, 18) })) : [];
+  newTire = broken ? { x: W * .84, y: CY + 30 * S, home: true } : null; oldTire = null;
+  const t = $('tools'); t.innerHTML = '';
+  list.forEach((k, i) => { const b = document.createElement('div'); b.className = 'tool emoji'; b.textContent = STEPS[k].e; t.appendChild(b); });
+  K.tone(200, .6, 'sawtooth', .05, 1.5);
+}
+function startStep() {
+  const k = steps[step]; [...$('tools').children].forEach((b, i) => b.className = 'tool emoji' + (i < step ? ' ok' : i === step ? ' now' : ''));
+  msg(STEPS[k].m); K.say(STEPS[k].say); hintAt = performance.now() + 3500;
+}
+function stepDone() {
+  K.pluck(1047, 'bell', .25); K.pluck(1319, 'bell', .2, .1); K.vib([10, 30, 10]);
+  step++;
+  if (step < steps.length) startStep();
+  else { [...$('tools').children].forEach(b => b.className = 'tool emoji ok'); phase = 'done'; doneT = performance.now(); K.cheer(); msg('修好了！'); setTimeout(() => { horn(); K.say('修好了！叭叭，謝謝！'); }, 500); }
+}
+function horn() { K.tone(420, .18, 'square', .1); K.tone(530, .18, 'square', .08); K.tone(420, .25, 'square', .1, 0, .25); K.tone(530, .25, 'square', .08, 0, .25); }
+
+/* 車子座標：中心底部為 (0,0)，寬約 120 */
+const cx = () => W * .5 + carX, wheelPos = side => ({ x: cx() + (side > 0 ? 34 : -34) * S, y: CY - 13 * S });
+const tilt = () => (1 - flat) * .09;
+function local(px, py) { // 螢幕座標 → 車子座標（考慮傾斜）
+  const a = tilt(), rx = -34 * S, dx = px - cx() - rx, dy = py - CY + 13 * S;
+  const c = Math.cos(-a), s = Math.sin(-a); return { x: (dx * c - dy * s + rx) / S, y: (dx * s + dy * c - 13 * S) / S };
+}
+
+/* ---------- 操作 ---------- */
+cv.addEventListener('pointerdown', e => {
+  e.preventDefault(); K.audio(); try { cv.setPointerCapture(e.pointerId); } catch (_) {}
+  const x = e.clientX, y = e.clientY; last = { x, y }; hintAt = performance.now() + 6000;
+  if (phase === 'done') { horn(); return; }
+  if (phase !== 'fix') return;
+  const k = steps[step];
+  if (k === 'fuel') holding = true;
+  if (k === 'pump') { flat = Math.min(1, flat + .09); K.noise(.25, 2400, .7, .25, 0, 'bandpass', 900); for (let i = 0; i < 6; i++) drops.push({ x: wheelPos(1).x + K.rand(-10, 10), y: wheelPos(1).y, vx: K.rand(-60, 60), vy: K.rand(-120, -40), life: .5, c: 'rgba(255,255,255,.9)' }); if (flat >= 1) stepDone(); }
+  if (k === 'tire' && newTire && Math.hypot(x - newTire.x, y - newTire.y) < 30 * S) { newTire.drag = { dx: newTire.x - x, dy: newTire.y - y }; newTire.home = false; K.tone(500, .1, 'sine', .1); }
+  if (k === 'paint') rub(x, y, 0);
+});
+cv.addEventListener('pointermove', e => {
+  if (!last) return; const x = e.clientX, y = e.clientY, d = Math.hypot(x - last.x, y - last.y); last = { x, y };
+  if (phase !== 'fix') return; const k = steps[step];
+  if (k === 'tire' && newTire && newTire.drag) { newTire.x = x + newTire.drag.dx; newTire.y = y + newTire.drag.dy; }
+  if (k === 'paint') rub(x, y, d);
+});
+const up = () => {
+  last = null; holding = false;
+  if (phase === 'fix' && steps[step] === 'tire' && newTire && newTire.drag) {
+    newTire.drag = null; const w = wheelPos(-1);
+    if (Math.hypot(newTire.x - w.x, newTire.y - w.y) < 40 * S) {
+      oldTire = { x: w.x, y: w.y, v: -W * .5 }; broken = false; newTire = null; K.noise(.2, 300, .8, .3); K.tone(700, .1, 'square', .08); K.tone(900, .1, 'square', .08, 0, .12); stepDone();
+    } else { newTire.home = true; }
+  }
+};
+cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+function rub(x, y, d) {
+  const p = local(x, y), now = performance.now();
+  if (now - lastSound > 120) { lastSound = now; K.noise(.1, 1500, 2, .12); }
+  for (const sc of scratches) if (Math.abs(sc.x - p.x) < 14 + sc.w / 2 && Math.abs(sc.y - p.y) < 14) { sc.a = Math.max(0, sc.a - (.05 + d / 400)); if (Math.random() < .3) drops.push({ x, y, vx: K.rand(-40, 40), vy: K.rand(-60, 0), life: .5, c: car.c }); }
+  if (scratches.every(s => s.a <= 0)) { scratches = []; stepDone(); }
+}
+
+/* ---------- 畫 ---------- */
+function wheel(x, y, r, rot, rx = r, ry = r) {
+  ctx.fillStyle = '#2b2b2b'; ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, 6.283); ctx.fill();
+  ctx.fillStyle = '#cfd6dd'; ctx.beginPath(); ctx.ellipse(x, y, rx * .5, ry * .5, 0, 0, 6.283); ctx.fill();
+  ctx.strokeStyle = '#8a949e'; ctx.lineWidth = r * .12; for (let i = 0; i < 3; i++) { const a = rot + i * 2.094; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(a) * rx * .5, y + Math.sin(a) * ry * .5); ctx.stroke(); }
+}
+function brokenWheel(x, y, r) {
+  ctx.fillStyle = '#4a4a4a'; ctx.beginPath(); ctx.ellipse(x, y + r * .15, r * 1.08, r * .85, 0, 0, 6.283); ctx.fill();
+  ctx.fillStyle = '#9aa2ab'; ctx.beginPath(); ctx.arc(x, y, r * .45, 0, 6.283); ctx.fill();
+  ctx.strokeStyle = '#ffde59'; ctx.lineWidth = r * .14; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(x - r * .9, y - r * .3); ctx.lineTo(x - r * .6, y - r * .05); ctx.lineTo(x - r * .75, y + r * .2); ctx.stroke(); ctx.lineCap = 'butt';
+}
+function drawCar(now) {
+  const x = cx(), a = tilt();
+  ctx.fillStyle = 'rgba(0,0,0,.15)'; ctx.beginPath(); ctx.ellipse(x, CY + 2, 66 * S, 6 * S, 0, 0, 6.283); ctx.fill();
+  // 輪子（不跟著車身轉）
+  if (broken) brokenWheel(wheelPos(-1).x, wheelPos(-1).y + 1.5 * S, 14 * S); else wheel(wheelPos(-1).x, wheelPos(-1).y, 14 * S, rot);
+  const fr = 14 * S, fy = CY - fr * flat; wheel(wheelPos(1).x, fy, fr, rot, fr * (1 + (1 - flat) * .35), fr * flat);
+  // 車身（以後輪為軸，前面扁輪胎時往前傾）
+  ctx.save(); ctx.translate(x - 34 * S, CY - 13 * S); ctx.rotate(a); ctx.translate(34 * S, 13 * S); ctx.scale(S, S);
+  ctx.fillStyle = car.c; rr(-60, -44, 120, 30, 12);
+  ctx.beginPath(); ctx.moveTo(-36, -42); ctx.lineTo(-22, -70); ctx.lineTo(22, -70); ctx.lineTo(42, -42); ctx.fill();
+  ctx.fillStyle = '#bfe8ff'; ctx.beginPath(); ctx.moveTo(-29, -44); ctx.lineTo(-18, -65); ctx.lineTo(-2, -65); ctx.lineTo(-2, -44); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(3, -44); ctx.lineTo(3, -65); ctx.lineTo(19, -65); ctx.lineTo(34, -44); ctx.fill();
+  ctx.fillStyle = 'rgba(0,0,0,.12)'; rr(-60, -24, 120, 6, 3);
+  ctx.fillStyle = '#ffe066'; rr(52, -38, 8, 7, 3); ctx.fillStyle = '#ff5a5a'; rr(-60, -38, 6, 7, 3);
+  ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.arc(-48, -34, 4, 0, 6.283); ctx.fill(); // 油箱蓋
+  // 刮痕
+  ctx.lineCap = 'round'; ctx.lineWidth = 2.2;
+  for (const sc of scratches) if (sc.a > 0) { ctx.strokeStyle = `rgba(90,90,90,${sc.a})`; ctx.beginPath(); for (let i = 0; i <= 4; i++) ctx.lineTo(sc.x - sc.w / 2 + i * sc.w / 4, sc.y + (i % 2 ? -3 : 3)); ctx.stroke();
+    ctx.strokeStyle = `rgba(255,255,255,${sc.a * .5})`; ctx.beginPath(); ctx.moveTo(sc.x - sc.w / 2, sc.y + 5); ctx.lineTo(sc.x + sc.w / 2, sc.y - 1); ctx.stroke(); }
+  ctx.lineCap = 'butt';
+  ctx.restore();
+}
+function drawPumpStation(now) {
+  // 加油機（左邊）
+  const px = Math.max(40, W * .1), py = CY;
+  ctx.fillStyle = '#ff5a5a'; rr(px - 22 * S, py - 70 * S, 44 * S, 70 * S, 8 * S);
+  { const gx = px, gy = py - 46 * S, r = 15 * S;
+    ctx.fillStyle = '#fff'; rr(px - 19 * S, py - 66 * S, 38 * S, 26 * S, 5 * S);
+    ctx.lineWidth = 4 * S; [['#ff5a5a', 0, .25], ['#ffc928', .25, .5], ['#3fbf5a', .5, 1]].forEach(([c, a0, a1]) => { ctx.strokeStyle = c; ctx.beginPath(); ctx.arc(gx, gy, r * .85, Math.PI + a0 * Math.PI, Math.PI + a1 * Math.PI); ctx.stroke(); });
+    const ang = Math.PI + fuel * Math.PI; ctx.strokeStyle = '#333'; ctx.lineWidth = 2.4 * S; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(gx, gy); ctx.lineTo(gx + Math.cos(ang) * r * .75, gy + Math.sin(ang) * r * .75); ctx.stroke(); ctx.lineCap = 'butt';
+    ctx.fillStyle = '#333'; ctx.beginPath(); ctx.arc(gx, gy, 2.4 * S, 0, 6.283); ctx.fill(); }
+  ctx.font = `${14 * S}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('⛽', px, py - 22 * S);
+  if (phase === 'fix' && steps[step] === 'fuel') {
+    // 油管連到油箱蓋
+    const a = tilt(), tx = cx() - 34 * S + (-14) * S * Math.cos(a) - (-21) * S * Math.sin(a), ty = CY - 13 * S + (-14) * S * Math.sin(a) + (-21) * S * Math.cos(a);
+    ctx.strokeStyle = '#333'; ctx.lineWidth = 3 * S; ctx.beginPath(); ctx.moveTo(px + 20 * S, py - 40 * S); ctx.quadraticCurveTo((px + tx) / 2, py + 10 * S, tx - 4 * S, ty); ctx.stroke();
+    ctx.fillStyle = '#555'; rr(tx - 8 * S, ty - 4 * S, 10 * S, 8 * S, 2 * S);
+    if (holding) for (let i = 0; i < 3; i++) { const k = ((now / 400 + i / 3) % 1); ctx.fillStyle = `rgba(255,200,60,${1 - k})`; ctx.beginPath(); ctx.arc(px + 20 * S + (tx - px - 20 * S) * k, py - 40 * S + (ty - py + 40 * S) * k + Math.sin(k * 3.14) * 20 * S, 2.5 * S, 0, 6.283); ctx.fill(); }
+  }
+  // 打氣機（前輪旁）
+  if (phase === 'fix' && steps[step] === 'pump') {
+    const w = wheelPos(1), bx = cx() + 76 * S, by = CY;
+    ctx.fillStyle = '#2f7bff'; rr(bx - 8 * S, by - 34 * S, 16 * S, 34 * S, 4 * S); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(bx, by - 24 * S, 5 * S, 0, 6.283); ctx.fill();
+    ctx.strokeStyle = '#333'; ctx.lineWidth = 2.5 * S; ctx.beginPath(); ctx.moveTo(bx - 8 * S, by - 10 * S); ctx.quadraticCurveTo(bx - 20 * S, by, w.x + 8 * S, CY - 14 * S * flat); ctx.stroke();
+  }
+}
+const lastT0 = { t: performance.now() };
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(.05, (now - lastT0.t) / 1000); lastT0.t = now;
+  if (phase === 'in') { carX += (0 - carX) * Math.min(1, dt * 3); rot += dt * 10; if (Math.abs(carX) < 2) { carX = 0; phase = 'fix'; startStep(); } }
+  if (phase === 'fix' && steps[step] === 'fuel' && holding) { fuel = Math.min(1, fuel + dt / 2.6); if (now - lastSound > 260) { lastSound = now; K.tone(K.rand(160, 220), .12, 'sine', .2, .7); } if (fuel >= 1) { holding = false; stepDone(); } }
+  if (phase === 'done' && now - doneT > 2600) { carX += W * 1.2 * dt; rot += dt * 14; if (carX > W) newCar(); }
+  if (oldTire) { oldTire.x += oldTire.v * dt; if (oldTire.x < -60) oldTire = null; }
+  if (newTire && newTire.home && !newTire.drag) { newTire.x += (W * .84 - newTire.x) * Math.min(1, dt * 8); newTire.y += (CY + 30 * S - newTire.y) * Math.min(1, dt * 8); }
+
+  // 背景：修車廠
+  ctx.fillStyle = '#ffe9c7'; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = '#ffd49a'; for (let x = 0; x < W; x += 90) ctx.fillRect(x, 0, 45, CY);
+  ctx.fillStyle = '#7c8794'; ctx.fillRect(0, CY, W, H);
+  ctx.fillStyle = '#ffd34d'; for (let x = 0; x < W; x += 60) ctx.fillRect(x, CY + 4, 30, 6);
+  // 工具牆
+  ctx.font = `${Math.min(46, 16 * S)}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ['🔧', '🔩', '🪛', '🔨'].forEach((e, i) => ctx.fillText(e, W * (.62 + i * .09), Math.max(110, CY - 120 * S)));
+  drawPumpStation(now);
+  drawCar(now);
+  if (newTire) { wheel(newTire.x, newTire.y, 14 * S, now / 600); if (newTire.home && phase === 'fix') { ctx.strokeStyle = '#ffd34d'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(newTire.x, newTire.y, 18 * S + Math.sin(now / 200) * 3, 0, 6.283); ctx.stroke(); } }
+  if (oldTire) brokenWheel(oldTire.x, oldTire.y, 14 * S);
+  if (phase === 'done' && Math.random() < .3) K.fx('✨', cx() + K.rand(-60, 60) * S, CY - K.rand(10, 70) * S, { vy: -40, g: 0, life: .8, size: 30 });
+  for (const d of drops) { d.life -= dt; d.vy += 300 * dt; d.x += d.vx * dt; d.y += d.vy * dt; ctx.globalAlpha = Math.max(0, d.life * 2); ctx.fillStyle = d.c; ctx.beginPath(); ctx.arc(d.x, d.y, 4, 0, 6.283); ctx.fill(); }
+  ctx.globalAlpha = 1; drops = drops.filter(d => d.life > 0);
+  // 提示手指
+  const h = $('hand');
+  if (phase === 'fix' && now > hintAt) {
+    const k = steps[step]; h.style.display = 'block';
+    let p = k === 'fuel' ? { x: cx(), y: CY - 40 * S } : k === 'pump' ? wheelPos(1) : k === 'tire' ? { x: newTire ? newTire.x : 0, y: newTire ? newTire.y : 0 } : { x: cx(), y: CY - 30 * S };
+    h.className = 'emoji ' + (k === 'paint' ? 'rub' : 'tap'); h.style.left = (p.x - 20) + 'px'; h.style.top = (p.y) + 'px';
+  } else h.style.display = 'none';
+}
+newCar();
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
