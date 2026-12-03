@@ -95,17 +95,23 @@ function truckRect(t) { const x = t.pos * W + off; return { x0: x - 72 * S, x1: 
 /* ---------- 拖曳 ---------- */
 let hintAt = 0;
 function bindDrag(el) {
-  let ox, oy, sx, sy, home;
+  let ox, oy, home, pid = null, backT = 0;
+  // 飛回原位完成（或飛回去途中又被抓起來時立刻歸位）
+  const settle = () => { clearTimeout(backT); backT = 0; el.classList.remove('back', 'drag'); el.style.cssText = ''; if (el._ph) { el._ph.replaceWith(el); el._ph = null; } };
   el.addEventListener('pointerdown', e => {
-    if (phase !== 'wait' || el.classList.contains('used')) return;
-    e.preventDefault(); K.audio(); try { el.setPointerCapture(e.pointerId); } catch (_) {}
-    const r = el.getBoundingClientRect(); home = r; ox = e.clientX - r.left; oy = e.clientY - r.top;
-    el.classList.remove('hint', 'back'); el.classList.add('drag'); el.style.left = r.left + 'px'; el.style.top = r.top + 'px'; el.style.width = r.width + 'px'; el.style.height = r.height + 'px';
+    if (phase !== 'wait' || el.classList.contains('used') || pid !== null) return;
+    e.preventDefault(); K.audio(); const r0 = el.getBoundingClientRect(); if (backT) settle(); // 飛回去途中被抓起來：留在手指下
+    pid = e.pointerId; // 移動和放開都聽整個畫面，手指滑很快或系統搶走觸控也不會卡住
+    addEventListener('pointermove', move); addEventListener('pointerup', drop); addEventListener('pointercancel', drop);
+    const r = el.getBoundingClientRect(); home = r; ox = e.clientX - r0.left; oy = e.clientY - r0.top;
+    el.classList.remove('hint', 'back'); el.classList.add('drag'); el.style.left = r0.left + 'px'; el.style.top = r0.top + 'px'; el.style.width = r.width + 'px'; el.style.height = r.height + 'px';
     const ph = document.createElement('div'); ph.className = 'item used'; ph.style.cssText = `width:${r.width}px;height:${r.height}px`; el.after(ph); el._ph = ph;
     K.tone(600, .08, 'sine', .1); hintAt = performance.now() + 8000;
   });
-  el.addEventListener('pointermove', e => { if (!el.classList.contains('drag')) return; el.style.left = (e.clientX - ox) + 'px'; el.style.top = (e.clientY - oy) + 'px'; });
+  const move = e => { if (e.pointerId !== pid) return; el.style.left = (e.clientX - ox) + 'px'; el.style.top = (e.clientY - oy) + 'px'; };
   const drop = e => {
+    if (e.pointerId !== pid) return; pid = null;
+    removeEventListener('pointermove', move); removeEventListener('pointerup', drop); removeEventListener('pointercancel', drop);
     if (!el.classList.contains('drag')) return;
     const r = el.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
     const t = trucks.find(t => { const q = truckRect(t); return cx > q.x0 && cx < q.x1 && cy > q.y0 - 40 && cy < q.y1 + 30; });
@@ -113,7 +119,7 @@ function bindDrag(el) {
       // 丟進車子
       const q = truckRect(t); el.classList.remove('drag'); el.style.transition = 'left .3s,top .3s,transform .3s,opacity .3s';
       el.style.position = 'fixed'; el.style.left = (q.x0 + 14 * S) + 'px'; el.style.top = (ROAD - 75 * S) + 'px'; el.style.transform = 'scale(.3)'; el.style.opacity = '0';
-      setTimeout(() => { el._ph.remove(); el.remove(); }, 320);
+      const ph = el._ph; el._ph = null; setTimeout(() => { ph.remove(); el.remove(); }, 320);
       t.bounce = 1; K.noise(.25, 400, .6, .3, .12); K.tone(180, .15, 'square', .08, .6, .2); K.vib(15);
       K.burst(cx, q.y0 + 30, ['⭐', '✨'], 4, 30);
       left--;
@@ -122,11 +128,10 @@ function bindDrag(el) {
     } else {
       el.classList.remove('drag'); el.classList.add('back');
       el.style.left = el._ph.getBoundingClientRect().left + 'px'; el.style.top = el._ph.getBoundingClientRect().top + 'px';
-      setTimeout(() => { el.classList.remove('back'); el.style.cssText = ''; el._ph.replaceWith(el); }, 320);
+      backT = setTimeout(settle, 320);
       if (t) { K.buzz(); K.say(el.dataset.kind === 'trash' ? '這個要給垃圾車喔' : '這個要給回收車喔'); }
     }
   };
-  el.addEventListener('pointerup', drop); el.addEventListener('pointercancel', drop);
 }
 function finish() {
   phase = 'done'; K.cheer(); msg('好乾淨！'); K.say('好乾淨！垃圾車要走囉，掰掰！');
