@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#fff7e8">
+<link rel="manifest" href="../../manifest.webmanifest">
+<link rel="apple-touch-icon" href="../../icons/icon-180.png">
+<link rel="stylesheet" href="../../common/kid.css">
+<title>貼紙書</title>
+<style>
+:root{--bg:#fff7e8;--accent:#ff8c1a;--sz:clamp(56px,min(11vw,13vh),110px)}
+#scene{position:relative;flex:1;min-height:0;margin:0 max(10px,env(safe-area-inset-right)) 0 max(10px,env(safe-area-inset-left));border-radius:26px;overflow:hidden;box-shadow:inset 0 0 0 5px rgba(255,255,255,.7)}
+.deco{position:absolute;pointer-events:none;line-height:1}
+.st{position:absolute;font-size:var(--sz);line-height:1;transform:translate(-50%,-50%);touch-action:none;cursor:grab;user-select:none}
+.st.big{transform:translate(-50%,-50%) scale(1.15);z-index:5;filter:drop-shadow(0 8px 6px rgba(0,0,0,.25))}
+.st.boing{animation:boing .5s}
+@keyframes boing{30%{transform:translate(-50%,-50%) scale(1.3) rotate(-8deg)}60%{transform:translate(-50%,-50%) scale(.9) rotate(6deg)}}
+#tray{flex:none;display:flex;gap:clamp(4px,1.4vw,14px);overflow-x:auto;padding:10px max(14px,env(safe-area-inset-left)) max(12px,env(safe-area-inset-bottom));scrollbar-width:none}
+#tray::-webkit-scrollbar{display:none}
+.tr{flex:none;width:calc(var(--sz) * 1.15);height:calc(var(--sz) * 1.15);border-radius:22px;background:#fff;box-shadow:0 4px 0 rgba(0,0,0,.1);display:flex;align-items:center;justify-content:center;font-size:calc(var(--sz) * .82);touch-action:pan-x;cursor:grab}
+#trash{position:absolute;right:12px;bottom:12px;width:70px;height:70px;border-radius:50%;background:rgba(255,255,255,.85);display:none;align-items:center;justify-content:center;font-size:40px;z-index:6;pointer-events:none}
+#trash.on{display:flex}
+#trash.hot{background:#ff8a8a;transform:scale(1.2)}
+.flier{position:fixed;font-size:var(--sz);line-height:1;transform:translate(-50%,-50%) scale(1.15);z-index:40;pointer-events:none;filter:drop-shadow(0 8px 6px rgba(0,0,0,.25))}
+</style>
+</head>
+<body>
+<div class="top">
+  <a class="round emoji" href="../../" aria-label="回到遊戲選單">🏠</a>
+  <div class="mid" id="scenes"></div>
+  <button class="round emoji" id="clear" aria-label="清除">🧽</button>
+</div>
+<div id="scene"><div id="trash" class="emoji">🗑️</div></div>
+<div id="tray" data-scroll></div>
+<script src="../../common/kid.js"></script>
+<script>
+(() => {
+const K = Kid, $ = id => document.getElementById(id);
+const SCENES = {
+  farm: { e: '🌾', n: '農場', bg: 'linear-gradient(#bfe8ff 0 55%,#8fd36b 55%)',
+    deco: [['☀️', 6, 8, 12], ['☁️', 30, 10, 10], ['☁️', 62, 6, 8], ['🏡', 78, 42, 16], ['🌳', 8, 44, 14]],
+    st: ['🐄', '🐖', '🐑', '🐓', '🐴', '🐶', '🐱', '🦆', '🐇', '🚜', '🌻', '🌳', '🥕', '🐝', '🦋', '🍎'] },
+  sea: { e: '🌊', n: '海洋', bg: 'linear-gradient(#6fd0ff,#1f8ed6 80%,#f3d79b 80%)',
+    deco: [['🫧', 12, 20, 6], ['🫧', 70, 30, 5], ['🫧', 45, 12, 4], ['🪸', 8, 74, 12], ['🪨', 85, 76, 10]],
+    st: ['🐠', '🐟', '🐡', '🐙', '🦀', '🐳', '🐬', '🦈', '🐢', '🦑', '🐚', '⭐', '🦞', '🪼', '⛵', '🧜'] },
+  road: { e: '🚗', n: '馬路', bg: 'linear-gradient(#bfe8ff 0 30%,#9dd28a 30% 48%,#7c8794 48% 82%,#9dd28a 82%)',
+    deco: [['🏠', 10, 18, 12], ['🏫', 40, 16, 14], ['🏥', 70, 18, 12], ['🌳', 90, 30, 10]],
+    st: ['🚗', '🚕', '🚙', '🚌', '🚓', '🚑', '🚒', '🚚', '🚜', '🛵', '🚲', '🚦', '🚧', '⛽', '🚏', '🌳'] },
+  space: { e: '🚀', n: '太空', bg: 'radial-gradient(circle at 80% 20%,#3a3f8f 0,transparent 30%),radial-gradient(#ffffff 1px,transparent 1.5px) 0 0/40px 40px,radial-gradient(#ffffffaa 1px,transparent 1.5px) 20px 20px/56px 56px,#141a44',
+    deco: [['🌕', 82, 14, 14], ['🌍', 10, 70, 16]],
+    st: ['🚀', '🛸', '👽', '🌙', '⭐', '🪐', '☄️', '🛰️', '👩‍🚀', '🌟', '🌎', '☀️', '🌈', '🤖', '🦄', '✨'] },
+};
+const order = ['farm', 'sea', 'road', 'space'];
+let cur = K.store.get('kid-stickers-scene', 'farm'); if (!SCENES[cur]) cur = 'farm';
+const saved = K.store.get('kid-stickers', {});
+function save() { const list = [...document.querySelectorAll('#scene .st')].map(s => [s.textContent, +s.dataset.x, +s.dataset.y]); saved[cur] = list; K.store.set('kid-stickers', saved); }
+
+/* ---------- 場景 ---------- */
+const sc = $('scenes');
+for (const k of order) { const b = document.createElement('button'); b.className = 'pill'; b.innerHTML = `<span class="emoji">${SCENES[k].e}</span>${SCENES[k].n}`; b.dataset.k = k; b.onclick = () => { if (k !== cur) { save(); show(k); K.pluck(784, 'xylo', .25); } }; sc.appendChild(b); }
+function show(k) {
+  cur = k; K.store.set('kid-stickers-scene', k); const S = SCENES[k], el = $('scene');
+  [...sc.children].forEach(b => b.classList.toggle('on', b.dataset.k === k));
+  el.style.background = S.bg; el.querySelectorAll('.st,.deco').forEach(x => x.remove());
+  for (const [e, x, y, s] of S.deco) { const d = document.createElement('div'); d.className = 'deco emoji'; d.textContent = e; d.style.cssText = `left:${x}%;top:${y}%;font-size:${s}vmin;opacity:.9`; el.appendChild(d); }
+  for (const [e, x, y] of (saved[k] || [])) place(e, x, y);
+  const t = $('tray'); t.innerHTML = ''; t.scrollLeft = 0;
+  for (const e of S.st) { const d = document.createElement('div'); d.className = 'tr emoji'; d.textContent = e; t.appendChild(d); bindTray(d); }
+}
+function place(e, x, y) {
+  const s = document.createElement('div'); s.className = 'st emoji'; s.textContent = e; s.dataset.x = x; s.dataset.y = y; s.style.left = x + '%'; s.style.top = y + '%';
+  $('scene').appendChild(s); bindPlaced(s); return s;
+}
+function sceneXY(cx, cy) { const r = $('scene').getBoundingClientRect(); return { x: (cx - r.left) / r.width * 100, y: (cy - r.top) / r.height * 100, inside: cx > r.left && cx < r.right && cy > r.top && cy < r.bottom }; }
+function sound() { const n = [523, 587, 659, 784, 880, 1047]; K.pluck(K.pick(n), 'xylo', .28); K.tone(1400, .05, 'sine', .06); }
+
+/* ---------- 從托盤拿貼紙（往上拉；左右滑是捲動） ---------- */
+function bindTray(d) {
+  let start = null, fl = null, id = null;
+  d.addEventListener('pointerdown', e => { K.audio(); start = { x: e.clientX, y: e.clientY }; id = e.pointerId; });
+  d.addEventListener('pointermove', e => {
+    if (!start) return;
+    if (!fl) {
+      const dx = e.clientX - start.x, dy = e.clientY - start.y;
+      if (Math.abs(dx) > 14 && Math.abs(dx) > Math.abs(dy) * 1.2) { start = null; return; } // 左右滑：捲動托盤
+      if (Math.hypot(dx, dy) < 10) return;
+      try { d.setPointerCapture(id); } catch (_) {}
+      fl = document.createElement('div'); fl.className = 'flier emoji'; fl.textContent = d.textContent; document.body.appendChild(fl); K.tone(600, .06, 'sine', .1);
+    }
+    fl.style.left = e.clientX + 'px'; fl.style.top = e.clientY + 'px';
+  });
+  const end = e => {
+    if (fl) { const p = sceneXY(e.clientX, e.clientY); fl.remove(); fl = null; if (p.inside) { const s = place(d.textContent, clamp(p.x), clamp(p.y)); boing(s); sound(); K.vib(10); save(); } }
+    else if (start && e.type === 'pointerup') { // 點一下：自動貼到畫面上隨機位置
+      const s = place(d.textContent, K.rand(15, 85), K.rand(25, 80)); boing(s); sound(); save(); }
+    start = null;
+  };
+  d.addEventListener('pointerup', end); d.addEventListener('pointercancel', end);
+}
+const clamp = v => Math.max(4, Math.min(96, v));
+function boing(s) { s.classList.remove('boing'); void s.offsetWidth; s.classList.add('boing'); }
+
+/* ---------- 已貼上的貼紙：拖曳移動、點一下會動、拖到垃圾桶刪掉 ---------- */
+function bindPlaced(s) {
+  let st = null;
+  s.addEventListener('pointerdown', e => { e.preventDefault(); K.audio(); try { s.setPointerCapture(e.pointerId); } catch (_) {} st = { x: e.clientX, y: e.clientY, moved: false }; s.classList.add('big'); $('scene').appendChild(s); });
+  s.addEventListener('pointermove', e => {
+    if (!st) return; if (Math.hypot(e.clientX - st.x, e.clientY - st.y) > 8) st.moved = true; if (!st.moved) return;
+    const p = sceneXY(e.clientX, e.clientY); s.style.left = clamp(p.x) + '%'; s.style.top = clamp(p.y) + '%'; s.dataset.x = clamp(p.x); s.dataset.y = clamp(p.y);
+    $('trash').classList.add('on'); $('trash').classList.toggle('hot', overTrash(e));
+  });
+  const end = e => {
+    if (!st) return; s.classList.remove('big');
+    if (st.moved && overTrash(e)) { s.remove(); K.noise(.2, 800, 1, .2); }
+    else if (!st.moved) { boing(s); sound(); }
+    $('trash').classList.remove('on', 'hot'); st = null; save();
+  };
+  s.addEventListener('pointerup', end); s.addEventListener('pointercancel', end);
+}
+function overTrash(e) { const r = $('trash').getBoundingClientRect(); return e.clientX > r.left - 20 && e.clientX < r.right + 20 && e.clientY > r.top - 20 && e.clientY < r.bottom + 20; }
+$('clear').onclick = () => { K.audio(); document.querySelectorAll('#scene .st').forEach((s, i) => setTimeout(() => s.remove(), i * 40)); K.noise(.5, 2000, .5, .15, 0, 'bandpass', 400); setTimeout(save, 600); };
+show(cur);
+setTimeout(() => K.say('把貼紙拉到畫面上，貼一貼'), 600);
+})();
+</script>
+</body>
+</html>
