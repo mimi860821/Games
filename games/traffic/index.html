@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#9fd88a">
+<link rel="manifest" href="../../manifest.webmanifest">
+<link rel="apple-touch-icon" href="../../icons/icon-180.png">
+<link rel="stylesheet" href="../../common/kid.css">
+<title>紅綠燈過馬路</title>
+<style>
+:root{--bg:#9fd88a}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+.top{position:fixed;left:0;right:0;top:0}
+#msg{position:fixed;left:50%;top:max(14px,env(safe-area-inset-top));transform:translateX(-50%);background:#fff;border-radius:24px;padding:10px 20px;font-size:clamp(18px,3vmin,26px);font-weight:800;box-shadow:0 4px 0 rgba(0,0,0,.08);white-space:nowrap;z-index:22;pointer-events:none}
+#btn{position:fixed;left:max(18px,env(safe-area-inset-left));bottom:max(18px,env(safe-area-inset-bottom));height:clamp(80px,15vmin,120px);padding:0 22px;border-radius:30px;border:0;background:#ffd34d;box-shadow:0 8px 0 #d9a91c;font-size:clamp(22px,4vmin,32px);font-weight:900;color:#3b3355;z-index:10;cursor:pointer;display:flex;align-items:center;gap:10px;font-family:inherit}
+#btn span{font-size:1.6em}
+#btn.pulse{animation:pulse 1s ease-in-out infinite}
+#btn:disabled{opacity:.5;animation:none}
+#btn:active{transform:translateY(6px);box-shadow:0 2px 0 #d9a91c}
+@keyframes pulse{50%{transform:scale(1.08)}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<button id="btn"><span class="emoji">🚦</span>按按鈕</button>
+<div class="top"><a class="round emoji" href="../../" aria-label="回到遊戲選單">🏠</a></div>
+<div id="msg"></div>
+<script src="../../common/kid.js"></script>
+<script>
+(() => {
+const K = Kid, $ = id => document.getElementById(id), cv = $('c'), ctx = cv.getContext('2d');
+let W, H, DPR, R0, R1, CX, CW, U;
+function resize() { DPR = Math.min(devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight; cv.width = W * DPR; cv.height = H * DPR; ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  U = Math.min(W, H) / 100; R0 = H * .36; R1 = H * .66; CX = W * .55; CW = Math.max(18 * U, W * .14); }
+addEventListener('resize', resize); resize();
+const msg = t => $('msg').textContent = t;
+const FONT = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
+function rr(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, y, w, h, r) : ctx.rect(x, y, w, h); ctx.fill(); }
+const COLORS = ['#ff4b4b', '#2f7bff', '#ffc928', '#5cc96b', '#ff8c1a', '#9b6bff', '#ff8fb0', '#f4f6fb'];
+const ANIMALS = ['🐶', '🐱', '🐰', '🐻', '🐼', '🐷', '🐸', '🐵', '🦊', '🐯', '🐨', '🐔', '🐧', '🐹', '🦆'];
+
+/* light：車子的燈 green / yellow / red；行人燈跟它相反 */
+let light = 'green', lightT = 0, cars = [], walkers = [], spawnT = 0, phaseEnd = 0;
+const lanes = () => [{ y: R0 + (R1 - R0) * .27, dir: -1 }, { y: R0 + (R1 - R0) * .73, dir: 1 }];
+function stopLine(dir) { return dir > 0 ? CX - CW / 2 - 3 * U : CX + CW / 2 + 3 * U; }
+function carLen() { return 17 * U; }
+function spawnCar(dir) {
+  const L = carLen(), x = dir > 0 ? -L : W + L;
+  if (cars.some(c => c.dir === dir && Math.abs(c.x - x) < L * 1.6)) return;
+  cars.push({ x, dir, v: 0, c: K.pick(COLORS), kind: Math.random() < .2 ? 'bus' : 'car', bounce: 0 });
+}
+function newWalkers() {
+  const n = 2 + ((Math.random() * 2) | 0), list = K.shuffle(ANIMALS).slice(0, n);
+  walkers = walkers.filter(w => w.st === 'walk' || w.st === 'off');
+  list.forEach((e, i) => walkers.push({ e, st: 'wait', i, x: CX + (i - (n - 1) / 2) * 11 * U, y: R1 + 9 * U, shake: 0 }));
+}
+function pressBtn() {
+  if (light !== 'green') return;
+  $('btn').disabled = true; $('btn').classList.remove('pulse');
+  K.tone(880, .12, 'square', .08); K.tone(880, .12, 'square', .08, 0, .2);
+  msg('等一下，變黃燈了'); light = 'yellow'; lightT = performance.now();
+  setTimeout(() => { light = 'red'; msg('綠燈了，點小動物過馬路！'); K.say('綠燈了，可以過馬路囉！'); phaseEnd = performance.now() + 15000; walkBeep(); }, 1800);
+}
+$('btn').addEventListener('click', e => { K.audio(); pressBtn(); });
+// 綠燈時的嗶嗶聲
+let beepT = null;
+function walkBeep() { clearTimeout(beepT); if (light !== 'red') return; K.tone(1400, .05, 'square', .04); beepT = setTimeout(walkBeep, 450); }
+function backToCars() {
+  light = 'green'; clearTimeout(beepT); msg('車子要走囉'); K.say('紅燈了，車子要走囉，在旁邊等一等');
+  setTimeout(() => { newWalkers(); $('btn').disabled = false; $('btn').classList.add('pulse'); msg('想過馬路，按按鈕'); }, 2500);
+}
+cv.addEventListener('pointerdown', e => {
+  e.preventDefault(); K.audio();
+  const x = e.clientX, y = e.clientY;
+  // 點車子：叭叭
+  for (const c of cars) { const L = c.kind === 'bus' ? carLen() * 1.5 : carLen(); if (Math.abs(x - c.x) < L / 2 && Math.abs(y - lanes()[c.dir > 0 ? 1 : 0].y) < 6 * U) { c.bounce = 1; K.tone(420, .18, 'square', .1); K.tone(530, .18, 'square', .08); return; } }
+  const waiting = walkers.filter(w => w.st === 'wait');
+  if (!waiting.length) return;
+  let w = waiting.find(w => Math.hypot(w.x - x, w.y - y) < 9 * U) || (y > R1 ? waiting[0] : null);
+  if (!w) return;
+  if (light === 'red' && !cars.some(c => inCross(c))) { w.st = 'walk'; K.tone(600, .15, 'sine', .12, 1.5); K.say(K.pick(['左看右看，過馬路', '走斑馬線'])); }
+  else { w.shake = 1; K.buzz(); K.say('紅燈，等一等'); }
+});
+function inCross(c) { const L = c.kind === 'bus' ? carLen() * 1.5 : carLen(); return Math.abs(c.x - CX) < CW / 2 + L / 2; }
+
+/* ---------- 畫 ---------- */
+function drawCar(c, y) {
+  const L = c.kind === 'bus' ? carLen() * 1.5 : carLen(), Wd = 9 * U, b = Math.sin(c.bounce * 9) * c.bounce * U;
+  ctx.save(); ctx.translate(c.x, y + b); if (c.dir < 0) ctx.scale(-1, 1);
+  ctx.fillStyle = '#222'; for (const [dx, dy] of [[-.3, -1], [.3, -1], [-.3, 1], [.3, 1]]) rr(dx * L - 2 * U, dy * Wd / 2 - 1.2 * U, 4 * U, 2.4 * U, U);
+  ctx.fillStyle = c.kind === 'bus' ? '#2fb36b' : c.c; rr(-L / 2, -Wd / 2, L, Wd, 2.5 * U);
+  ctx.fillStyle = '#bfe8ff'; if (c.kind === 'bus') { for (let i = 0; i < 4; i++) rr(-L / 2 + 2 * U + i * L * .2, -Wd / 2 + U, L * .14, 1.4 * U, .6 * U); rr(L / 2 - 4 * U, -Wd / 2 + 1.2 * U, 2.6 * U, Wd - 2.4 * U, U); }
+  else { rr(L * .1, -Wd / 2 + 1.2 * U, L * .2, Wd - 2.4 * U, U); rr(-L * .36, -Wd / 2 + 1.5 * U, L * .14, Wd - 3 * U, U); ctx.fillStyle = 'rgba(0,0,0,.12)'; rr(-L * .2, -Wd / 2 + 1.2 * U, L * .28, Wd - 2.4 * U, U); }
+  ctx.fillStyle = '#fff3a0'; rr(L / 2 - 1.2 * U, -Wd / 2 + .8 * U, 1.2 * U, 1.8 * U, .5 * U); rr(L / 2 - 1.2 * U, Wd / 2 - 2.6 * U, 1.2 * U, 1.8 * U, .5 * U);
+  if (c.v < 5 && light !== 'green') { ctx.fillStyle = '#ff3030'; rr(-L / 2, -Wd / 2 + .8 * U, 1.2 * U, 1.8 * U, .5 * U); rr(-L / 2, Wd / 2 - 2.6 * U, 1.2 * U, 1.8 * U, .5 * U); }
+  ctx.restore();
+}
+function walkerFigure(x, y, s, col, step) {
+  ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = s * .16; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.arc(x, y - s * .75, s * .14, 0, 6.283); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(x, y - s * .58); ctx.lineTo(x, y - s * .2);
+  const a = step ? .35 : .12; ctx.moveTo(x, y - s * .2); ctx.lineTo(x - s * a, y + s * .2); ctx.moveTo(x, y - s * .2); ctx.lineTo(x + s * a, y + s * .2);
+  ctx.moveTo(x, y - s * .5); ctx.lineTo(x - s * a * .9, y - s * .25); ctx.moveTo(x, y - s * .5); ctx.lineTo(x + s * a * .9, y - s * .25); ctx.stroke(); ctx.lineCap = 'butt';
+}
+function drawLights(now) {
+  // 車子的紅綠燈（直的三顆）
+  const y = R0 - 2 * U, s = Math.max(14, Math.min(6 * U, (y - 78) / 5.5)), x = CX - CW / 2 - 9 * U;
+  ctx.fillStyle = '#666'; ctx.fillRect(x - s * .15, y - s * 2, s * .3, s * 2);
+  ctx.fillStyle = '#333'; rr(x - s * .75, y - s * 5.5, s * 1.5, s * 3.8, s * .4);
+  const on = { red: light === 'red', yellow: light === 'yellow' && Math.sin(now / 150) > -.3, green: light === 'green' };
+  [['red', '#ff3b30', '#5a1a16'], ['yellow', '#ffcc00', '#5a4a10'], ['green', '#34c759', '#1a4a24']].forEach(([k, c1, c0], i) => {
+    ctx.fillStyle = on[k] ? c1 : c0; ctx.beginPath(); ctx.arc(x, y - s * 4.85 + i * s * 1.2, s * .5, 0, 6.283); ctx.fill();
+    if (on[k]) { ctx.fillStyle = c1 + '44'; ctx.beginPath(); ctx.arc(x, y - s * 4.85 + i * s * 1.2, s * .8, 0, 6.283); ctx.fill(); } });
+  // 行人燈（小綠人會走路）
+  const px = CX + CW / 2 + 9 * U, walk = light === 'red', flash = walk && phaseEnd - now < 4000 && Math.sin(now / 120) < 0;
+  ctx.fillStyle = '#666'; ctx.fillRect(px - s * .15, y - s * 2, s * .3, s * 2);
+  ctx.fillStyle = '#333'; rr(px - s * .85, y - s * 5.5, s * 1.7, s * 3.6, s * .4);
+  ctx.fillStyle = '#111'; rr(px - s * .65, y - s * 5.3, s * 1.3, s * 3.2, s * .3);
+  if (!flash) walkerFigure(px, y - s * 2.9, s * 1.9, walk ? '#34c759' : '#ff3b30', walk && Math.floor(now / 300) % 2);
+}
+let lastT = performance.now();
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(.05, (now - lastT) / 1000); lastT = now;
+  if (now > spawnT) { spawnCar(Math.random() < .5 ? 1 : -1); spawnT = now + (light === 'green' ? 900 : 1600) + Math.random() * 1200; }
+  if (light === 'red' && !walkers.some(w => w.st === 'walk') && (now > phaseEnd || (!walkers.some(w => w.st === 'wait' || w.st === 'walk') && now > phaseEnd - 12500))) backToCars();
+  // 車子移動（遇紅黃燈在停止線前停下，跟前車保持距離）
+  const VMAX = W * .22;
+  for (const c of cars) {
+    const L = c.kind === 'bus' ? carLen() * 1.5 : carLen(), front = c.x + c.dir * L / 2;
+    let limit = Infinity;
+    const sl = stopLine(c.dir), before = c.dir > 0 ? front <= sl + 2 : front >= sl - 2;
+    if ((light !== 'green' || walkers.some(w => w.st === 'walk')) && before) limit = Math.abs(sl - front);
+    for (const o of cars) if (o !== c && o.dir === c.dir && (o.x - c.x) * c.dir > 0) { const OL = o.kind === 'bus' ? carLen() * 1.5 : carLen(); limit = Math.min(limit, Math.abs(o.x - c.x) - L / 2 - OL / 2 - 3 * U); }
+    const ACC = W * .5, want = Math.min(VMAX, Math.sqrt(2 * ACC * Math.max(0, limit)));
+    c.v = Math.min(want, c.v + ACC * dt); c.x += c.dir * Math.min(c.v * dt, Math.max(0, limit)); c.bounce = Math.max(0, c.bounce - dt * 2);
+  }
+  cars = cars.filter(c => c.x > -W * .3 && c.x < W * 1.3);
+  for (const w of walkers) {
+    w.shake = Math.max(0, w.shake - dt * 2);
+    if (w.st === 'walk') { w.y -= 14 * U * dt; if (w.y < R0 - 9 * U) { w.st = 'off'; K.pluck(1047, 'bell', .2); K.burst(w.x, w.y, ['⭐', '✨'], 4, 28); } }
+    if (w.st === 'off') { w.y -= 10 * U * dt; w.x += (w.i % 2 ? 1 : -1) * 10 * U * dt; w.fade = (w.fade == null ? 1 : w.fade) - dt * .6; if (w.fade <= 0) w.st = 'gone'; }
+  }
+  walkers = walkers.filter(w => w.st !== 'gone');
+
+  // 背景：草地、人行道、馬路、斑馬線
+  ctx.fillStyle = '#9fd88a'; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = '#e8dfd0'; ctx.fillRect(0, R0 - 14 * U, W, 14 * U); ctx.fillRect(0, R1, W, 16 * U);
+  ctx.fillStyle = '#c9bfae'; for (let x = 0; x < W; x += 8 * U) { ctx.fillRect(x, R0 - 14 * U, 1, 14 * U); ctx.fillRect(x, R1, 1, 16 * U); }
+  ctx.fillStyle = '#6f7a86'; ctx.fillRect(0, R0, W, R1 - R0);
+  ctx.fillStyle = '#ffd34d'; ctx.fillRect(0, (R0 + R1) / 2 - .5 * U, CX - CW / 2, U); ctx.fillRect(CX + CW / 2, (R0 + R1) / 2 - .5 * U, W, U);
+  ctx.fillStyle = '#fff'; const n = 7, sh = (R1 - R0) / (n * 2 - 1); for (let i = 0; i < n; i++) ctx.fillRect(CX - CW / 2, R0 + i * sh * 2, CW, sh);
+  ctx.fillRect(stopLine(1) - U, (R0 + R1) / 2, U * 1.2, (R1 - R0) / 2); ctx.fillRect(stopLine(-1), R0, U * 1.2, (R1 - R0) / 2);
+  // 樹與房子
+  for (let i = 0; i < 6; i++) { const x = (i + .5) * W / 6; if (Math.abs(x - CX) < CW) continue; ctx.font = `${10 * U}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom'; ctx.fillText(i % 2 ? '🌳' : '🏠', x, R0 - 14 * U); }
+  for (let i = 0; i < 5; i++) { const x = (i + .5) * W / 5; if (Math.abs(x - CX) < CW * .8 || x < 0.25 * W) continue; ctx.font = `${9 * U}px ${FONT}`; ctx.textBaseline = 'top'; ctx.fillText(i % 2 ? '🌷' : '🌳', x, R1 + 17 * U); }
+  const ls = lanes();
+  for (const c of cars) drawCar(c, ls[c.dir > 0 ? 1 : 0].y);
+  for (const w of walkers) {
+    const bob = w.st === 'walk' ? Math.abs(Math.sin(now / 130 + w.i)) * 1.5 * U : 0, sx = Math.sin(w.shake * 20) * w.shake * 2 * U;
+    ctx.globalAlpha = w.fade == null ? 1 : Math.max(0, w.fade); ctx.font = `${9 * U}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(w.e, w.x + sx, w.y - bob); ctx.globalAlpha = 1;
+  }
+  drawLights(now);
+}
+newWalkers(); $('btn').classList.add('pulse'); msg('想過馬路，按按鈕');
+setTimeout(() => K.say('想過馬路，先按按鈕，等綠燈喔'), 600);
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

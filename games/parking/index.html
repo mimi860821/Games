@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#6f7a86">
+<link rel="manifest" href="../../manifest.webmanifest">
+<link rel="apple-touch-icon" href="../../icons/icon-180.png">
+<link rel="stylesheet" href="../../common/kid.css">
+<title>停車場</title>
+<style>
+:root{--bg:#6f7a86;--u:min(1vw,1.4vh)}
+body{background:#6f7a86}
+.top{position:fixed;left:0;right:0;top:0}
+#msg{position:fixed;left:50%;top:max(14px,env(safe-area-inset-top));transform:translateX(-50%);background:#fff;border-radius:24px;padding:10px 20px;font-size:clamp(18px,3vmin,26px);font-weight:800;box-shadow:0 4px 0 rgba(0,0,0,.08);white-space:nowrap;z-index:22;pointer-events:none}
+#lot{position:fixed;left:0;right:0;top:calc(max(14px,env(safe-area-inset-top)) + 64px);height:46vh;display:flex;justify-content:center;align-items:stretch;gap:0;padding:0 4vw}
+.slot{flex:1;max-width:calc(var(--u)*17);border-left:calc(var(--u)*.8) solid #fff;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;padding-bottom:2vh}
+.slot:last-child{border-right:calc(var(--u)*.8) solid #fff}
+.slot .mark{width:calc(var(--u)*10);height:calc(var(--u)*10);border-radius:calc(var(--u)*2.4);border:calc(var(--u)*1) dashed var(--c);display:flex;align-items:center;justify-content:center;font-size:calc(var(--u)*6);color:var(--c);font-weight:900;background:rgba(255,255,255,.08)}
+.slot .line{position:absolute;left:12%;right:12%;bottom:0;height:calc(var(--u)*1.4);background:var(--c);border-radius:99px}
+.slot.full .mark{visibility:hidden}
+.slot.glow{background:rgba(255,255,255,.18)}
+#lane{position:fixed;left:0;right:0;bottom:0;height:calc(100vh - 46vh - 90px);background:#5e6873;display:flex;justify-content:center;align-items:center;gap:calc(var(--u)*3)}
+#lane::before{content:'';position:absolute;left:0;right:0;top:50%;height:6px;background:repeating-linear-gradient(90deg,#ffd34d 0 40px,transparent 40px 80px);opacity:.7}
+.car{position:relative;width:calc(var(--u)*11);height:calc(var(--u)*19);touch-action:none;cursor:grab;z-index:2;transition:transform .25s}
+.car .body{position:absolute;inset:0;background:var(--c);border-radius:calc(var(--u)*3.6);box-shadow:inset 0 calc(var(--u)*-1) 0 rgba(0,0,0,.18),0 calc(var(--u)*.8) 0 rgba(0,0,0,.25)}
+.car .ws{position:absolute;left:14%;right:14%;top:20%;height:20%;background:#bfe8ff;border-radius:calc(var(--u)*1.4) calc(var(--u)*1.4) calc(var(--u)*.6) calc(var(--u)*.6)}
+.car .rw{position:absolute;left:18%;right:18%;bottom:10%;height:12%;background:#bfe8ff;border-radius:calc(var(--u)*.6)}
+.car .roof{position:absolute;left:18%;right:18%;top:42%;height:24%;border-radius:calc(var(--u)*1.2);background:rgba(255,255,255,.22);display:flex;align-items:center;justify-content:center;color:#fff;font-weight:900;font-size:calc(var(--u)*5);text-shadow:0 2px 0 rgba(0,0,0,.25)}
+.car .hl{position:absolute;top:2%;width:22%;height:6%;background:#fff6a8;border-radius:99px}
+.car .hl.l{left:10%}.car .hl.r{right:10%}
+.car .tire{position:absolute;width:14%;height:20%;background:#222;border-radius:calc(var(--u)*.8)}
+.car .tire.a{left:-8%;top:16%}.car .tire.b{right:-8%;top:16%}.car .tire.c{left:-8%;bottom:14%}.car .tire.d{right:-8%;bottom:14%}
+.car.drag{position:fixed;z-index:30;transition:none;transform:scale(1.12);pointer-events:none}
+.car.back{position:fixed;z-index:30;transition:left .35s,top .35s}
+.car.parked{cursor:default}
+.car.hint{animation:wig 1s ease-in-out infinite}
+.car.blink .hl{animation:blink .3s steps(2) 4}
+@keyframes blink{50%{background:#ffb000;box-shadow:0 0 12px #ffb000}}
+@keyframes wig{25%{transform:rotate(-6deg)}75%{transform:rotate(6deg)}}
+</style>
+</head>
+<body>
+<div id="lot"></div>
+<div id="lane"></div>
+<div class="top"><a class="round emoji" href="../../" aria-label="回到遊戲選單">🏠</a></div>
+<div id="msg"></div>
+<script src="../../common/kid.js"></script>
+<script>
+(() => {
+const K = Kid, $ = id => document.getElementById(id);
+const msg = t => $('msg').textContent = t;
+const KINDS = [
+  { n: '紅色', c: '#ff4b4b', s: '★' }, { n: '藍色', c: '#2f7bff', s: '●' }, { n: '黃色', c: '#ffc928', s: '▲' },
+  { n: '綠色', c: '#3fbf5a', s: '■' }, { n: '紫色', c: '#9b6bff', s: '♥' }, { n: '橘色', c: '#ff8c1a', s: '◆' },
+];
+let round = 0, left = 0, hintAt = 0;
+function carEl(k) {
+  const el = document.createElement('div'); el.className = 'car'; el.style.setProperty('--c', k.c); el.dataset.k = k.n;
+  el.innerHTML = '<div class="tire a"></div><div class="tire b"></div><div class="tire c"></div><div class="tire d"></div><div class="body"></div><div class="hl l"></div><div class="hl r"></div><div class="ws"></div><div class="roof">' + k.s + '</div><div class="rw"></div>';
+  return el;
+}
+function newRound() {
+  round++;
+  const n = Math.min(KINDS.length, 2 + Math.min(round, 3) + (innerWidth > 700 ? 0 : -1)), kinds = K.shuffle(KINDS).slice(0, Math.max(3, n));
+  const lot = $('lot'), lane = $('lane'); lot.innerHTML = ''; lane.innerHTML = '';
+  for (const k of K.shuffle(kinds)) { const s = document.createElement('div'); s.className = 'slot'; s.style.setProperty('--c', k.c); s.dataset.k = k.n; s.innerHTML = `<div class="mark">${k.s}</div><div class="line"></div>`; lot.appendChild(s); }
+  left = kinds.length;
+  K.shuffle(kinds).forEach((k, i) => { const el = carEl(k); el.style.transform = 'translateX(110vw)'; lane.appendChild(el); bind(el);
+    setTimeout(() => { el.style.transition = 'transform .6s'; el.style.transform = ''; setTimeout(() => el.style.transition = '', 650); }, 100 + i * 180); });
+  K.tone(220, .5, 'sawtooth', .05, 1.4);
+  msg('把車子停進一樣顏色的車位'); if (round === 1) setTimeout(() => K.say('把車子停進一樣顏色的車位'), 500);
+  hintAt = performance.now() + 7000;
+}
+function bind(el) {
+  let ox, oy, ph = null;
+  el.addEventListener('pointerdown', e => {
+    if (el.classList.contains('parked') || el.classList.contains('back')) return;
+    e.preventDefault(); K.audio(); try { el.setPointerCapture(e.pointerId); } catch (_) {}
+    const r = el.getBoundingClientRect(); ox = e.clientX - r.left; oy = e.clientY - r.top;
+    ph = document.createElement('div'); ph.style.cssText = `width:${r.width}px;height:${r.height}px;flex:none`; el.before(ph);
+    el.classList.remove('hint'); el.classList.add('drag'); el.style.left = r.left + 'px'; el.style.top = r.top + 'px'; el.style.width = r.width + 'px'; el.style.height = r.height + 'px';
+    K.tone(300, .25, 'sawtooth', .05, 1.3); hintAt = performance.now() + 9000;
+  });
+  el.addEventListener('pointermove', e => {
+    if (!el.classList.contains('drag')) return; el.style.left = (e.clientX - ox) + 'px'; el.style.top = (e.clientY - oy) + 'px';
+    const s = slotAt(e.clientX, e.clientY); document.querySelectorAll('.slot').forEach(x => x.classList.toggle('glow', x === s));
+  });
+  const drop = e => {
+    if (!el.classList.contains('drag')) return;
+    document.querySelectorAll('.slot').forEach(x => x.classList.remove('glow'));
+    const s = slotAt(e.clientX, e.clientY);
+    if (s && !s.classList.contains('full') && s.dataset.k === el.dataset.k) {
+      // 停進去
+      const r = s.getBoundingClientRect(), w = el.offsetWidth, h = el.offsetHeight;
+      el.classList.remove('drag'); el.classList.add('back'); el.style.left = (r.left + r.width / 2 - w / 2) + 'px'; el.style.top = (r.bottom - h - r.height * .12) + 'px';
+      s.classList.add('full'); ph.style.visibility = 'hidden';
+      setTimeout(() => { el.classList.remove('back'); el.classList.add('parked', 'blink'); el.style.position = 'absolute'; el.style.left = (s.clientWidth / 2 - w / 2) + 'px'; el.style.top = (s.clientHeight - h - s.clientHeight * .12) + 'px'; s.appendChild(el); ph.remove(); }, 380);
+      for (let i = 0; i < 3; i++) K.tone(1000, .1, 'square', .05, 0, i * .22);
+      K.pluck(1047, 'bell', .25, .7); K.vib(15);
+      left--;
+      if (left === 0) setTimeout(finish, 900); else K.say('停好了！');
+    } else {
+      el.classList.remove('drag'); el.classList.add('back');
+      const r = ph.getBoundingClientRect(); el.style.left = r.left + 'px'; el.style.top = r.top + 'px';
+      setTimeout(() => { el.classList.remove('back'); el.style.left = el.style.top = el.style.width = el.style.height = ''; ph.replaceWith(el); }, 380);
+      if (s) { K.buzz(); K.say(`這是${el.dataset.k}的車子，找${el.dataset.k}的車位`); }
+    }
+  };
+  el.addEventListener('pointerup', drop); el.addEventListener('pointercancel', drop);
+}
+function slotAt(x, y) { for (const s of document.querySelectorAll('.slot')) { const r = s.getBoundingClientRect(); if (x > r.left && x < r.right && y > r.top - 20 && y < r.bottom + 30) return s; } return null; }
+function finish() {
+  K.cheer(); K.party(); msg('全部停好了！'); K.say('全部停好了！好棒！');
+  document.querySelectorAll('.car').forEach((c, i) => setTimeout(() => { c.classList.remove('blink'); void c.offsetWidth; c.classList.add('blink'); K.tone(420 + i * 40, .15, 'square', .06); }, 900 + i * 200));
+  setTimeout(() => {
+    document.querySelectorAll('.car').forEach((c, i) => { c.style.transition = 'transform .9s ease-in'; setTimeout(() => c.style.transform = 'translateY(-70vh)', i * 150); });
+    K.tone(200, .8, 'sawtooth', .05, 1.6);
+  }, 3200);
+  setTimeout(newRound, 5000);
+}
+// 沒動作時，讓一台車搖一搖
+setInterval(() => { if (performance.now() > hintAt) { const c = document.querySelector('#lane .car'); if (c) c.classList.add('hint'); hintAt = performance.now() + 99999; } }, 500);
+newRound();
+})();
+</script>
+</body>
+</html>
