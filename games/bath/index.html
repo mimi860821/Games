@@ -14,102 +14,181 @@
 <style>
 :root{--bg:#d9f2f7}
 canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
-.top{position:fixed;left:0;right:0;top:0}
-#msg{position:fixed;left:50%;top:max(14px,env(safe-area-inset-top));transform:translateX(-50%);background:#fff;border-radius:24px;padding:10px 20px;font-size:clamp(18px,3vmin,26px);font-weight:800;box-shadow:0 4px 0 rgba(0,0,0,.08);white-space:nowrap;z-index:22;pointer-events:none}
-#tools{position:fixed;left:0;right:0;bottom:max(14px,env(safe-area-inset-bottom));display:flex;justify-content:center;gap:clamp(10px,2.5vw,26px);z-index:5;pointer-events:none}
-.tool{width:clamp(60px,min(12vw,12vh),104px);height:clamp(60px,min(12vw,12vh),104px);border-radius:26px;background:#fff;box-shadow:0 6px 0 rgba(0,0,0,.15);font-size:clamp(32px,min(6vw,6vh),56px);opacity:.45;position:relative;display:flex;align-items:center;justify-content:center}
-.tool.now{opacity:1;transform:scale(1.12);box-shadow:0 0 0 5px #ffd34d,0 6px 0 rgba(0,0,0,.15)}
-.tool.ok{opacity:1}
-.tool.ok::after{content:"✔";position:absolute;right:-4px;top:-8px;width:30px;height:30px;border-radius:50%;background:#5cc46b;color:#fff;font-size:20px;line-height:30px;text-align:center;font-family:sans-serif}
-#bar{position:fixed;left:50%;top:calc(max(14px,env(safe-area-inset-top)) + 58px);transform:translateX(-50%);width:min(50vw,360px);height:14px;border-radius:9px;background:rgba(0,0,0,.1);overflow:hidden;z-index:5}
-#bar i{display:block;height:100%;width:0;background:#3fb6e8;border-radius:9px;transition:width .15s}
-#hand{position:fixed;font-size:clamp(44px,8vmin,70px);pointer-events:none;z-index:15;display:none;animation:rub 1.2s ease-in-out infinite}
-@keyframes rub{0%,100%{transform:translateX(-40px)}50%{transform:translateX(40px)}}
+.top{position:fixed;left:0;right:0;top:0;justify-content:space-between}
+#tray{position:fixed;left:50%;transform:translateX(-50%);bottom:max(10px,env(safe-area-inset-bottom));display:flex;flex-wrap:wrap;justify-content:center;width:max-content;max-width:calc(100vw - 20px);align-items:center;gap:clamp(6px,1.6vw,16px);z-index:5;background:rgba(255,255,255,.55);padding:8px 12px;border-radius:30px}
+.tool{width:clamp(58px,min(11vw,11vh),96px);height:clamp(58px,min(11vw,11vh),96px);border-radius:24px;background:#fff;box-shadow:0 5px 0 rgba(0,0,0,.14);font-size:clamp(32px,min(6vw,6vh),54px);display:flex;align-items:center;justify-content:center;touch-action:none;cursor:grab}
+.tool.toy{background:#fff6c9}
+.tool.out{opacity:.3}
+.tool.wig{animation:wig .5s}
+@keyframes wig{25%{transform:rotate(-14deg) scale(1.1)}75%{transform:rotate(14deg) scale(1.1)}}
+.sep{width:4px;min-height:40px;align-self:stretch;border-radius:2px;background:rgba(0,0,0,.12)}
+#held{position:fixed;left:0;top:0;font-size:clamp(64px,13vmin,120px);pointer-events:none;z-index:30;display:none;filter:drop-shadow(0 6px 4px rgba(0,0,0,.25))}
+#hand{position:fixed;font-size:clamp(44px,8vmin,70px);pointer-events:none;z-index:15;display:none}
+#hand.go{display:block;animation:hint 2s ease-in-out infinite}
+@keyframes hint{0%{transform:translate(0,0);opacity:0}15%{opacity:1}70%{transform:translate(var(--dx),var(--dy));opacity:1}100%{transform:translate(var(--dx),var(--dy));opacity:0}}
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
-<div id="bar"><i></i></div>
-<div id="tools"></div>
-<div class="top"><a class="round emoji" href="../../" aria-label="回到遊戲選單">🏠</a></div>
-<div id="msg"></div>
+<div class="top"><a class="round emoji" href="../../" aria-label="回到遊戲選單">🏠</a><button class="round emoji" id="next" aria-label="換一隻動物">🔄</button></div>
+<div id="tray"></div>
+<div id="held" class="emoji"></div>
 <div id="hand" class="emoji">👆</div>
 <script src="../../common/kid.js"></script>
 <script>
 (() => {
+// 自由玩的浴室：工具和玩具拖到浴缸，點水龍頭放水、點塞子放掉水，沒有固定順序
 const K = Kid, $ = id => document.getElementById(id), cv = $('c'), ctx = cv.getContext('2d');
 const off = document.createElement('canvas'), oc = off.getContext('2d');
 let W, H, DPR, A, AX, AY, TUB;
 function resize() { DPR = Math.min(devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight; cv.width = W * DPR; cv.height = H * DPR; ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-  A = Math.min(W * .42, H < 500 ? (H - 150) * .6 : (H - 200) * .55); AX = W / 2; TUB = { y: H * .5 + A * .2, w: Math.min(W * .86, A * 2.3), h: A * .62 }; AY = TUB.y - A * .3; }
+  A = Math.min(W * .4, H < 500 ? (H - 150) * .58 : (H - 210) * .52); AX = W / 2; TUB = { y: H * .5 + A * .2, w: Math.min(W * .86, A * 2.4), h: A * .6 }; AY = TUB.y - A * .3; }
 addEventListener('resize', resize); resize();
-const msg = t => $('msg').textContent = t;
 const FONT = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
 function rr(c, x, y, w, h, r) { c.beginPath(); c.roundRect ? c.roundRect(x, y, w, h, r) : c.rect(x, y, w, h); c.fill(); }
 
-const STEPS = [
-  { e: '💧', say: '先把身體弄濕', m: '手指刷一刷，淋濕' },
-  { e: '🧼', say: '抹上肥皂，搓出泡泡', m: '搓一搓，好多泡泡' },
-  { e: '🚿', say: '用水把泡泡沖掉', m: '沖一沖，泡泡不見了' },
-  { e: '💨', say: '吹乾就好囉', m: '吹一吹，吹乾' },
+const TOOLS = [
+  { k: 'soap', e: '🧼', say: '抹上肥皂，搓出泡泡' },
+  { k: 'shampoo', e: '🧴', say: '抹上肥皂，搓出泡泡' },
+  { k: 'shower', e: '🚿', say: '用水把泡泡沖掉' },
+  { k: 'dryer', e: '💨', say: '吹乾就好囉' },
 ];
+const TOYS = ['🐤', '⛵', '🐳', '🐙'];
 const ANIMALS = ['🐶', '🐱', '🐻', '🐷', '🐰', '🐼', '🐵', '🐯', '🦁', '🐨', '🐸', '🐮'];
-let animal, step, prog, phase, wet = [], foam = [], drops = [], bubbles = [], shine = 0, t0, last = null, lastSound = 0, hintAt = 0, duck = { x: 0, v: 1, sq: 0 }, enter = 0;
-const tools = STEPS.map(s => { const b = document.createElement('div'); b.className = 'tool emoji'; b.textContent = s.e; $('tools').appendChild(b); return b; });
-function newAnimal() {
-  animal = K.pick(ANIMALS.filter(a => a !== animal)); step = 0; prog = 0; phase = 'in'; enter = 0; wet = []; foam = []; shine = 0;
-  tools.forEach((t, i) => t.className = 'tool emoji' + (i === 0 ? ' now' : ''));
-  msg('洗澡囉！'); K.tone(500, .3, 'sine', .1, 1.6);
-}
-function local(px, py) { return { x: (px - AX) / A, y: (py - AY) / A }; } // 以動物中心、動物大小為單位
-function onAnimal(p) { return Math.abs(p.x) < .5 && p.y > -.55 && p.y < .55; }
+let animal, phase = 'in', enter = 0, jump = 0, wet = [], foam = [], drops = [], bubbles = [], toys = [], level = .45, filling = false, draining = false;
+let hadFoam = false, hadWater = false, sparkle = 0, lastSound = 0, idleAt = performance.now(), hinted = 0, saidTool = {};
 
-/* ---------- 用手指刷 ---------- */
-cv.addEventListener('pointerdown', e => {
-  e.preventDefault(); K.audio(); try { cv.setPointerCapture(e.pointerId); } catch (_) {}
-  const x = e.clientX, y = e.clientY;
-  // 戳泡泡
-  for (const b of bubbles) if (!b.pop && Math.hypot(b.x - x, b.y - y) < b.r + 14) { b.pop = .25; K.tone(K.rand(900, 1400), .08, 'sine', .15, 1.8); K.vib(8); return; }
-  // 小鴨
-  if (Math.hypot(x - (AX + duck.x), y - (TUB.y - A * .06)) < A * .16) { duck.sq = 1; K.tone(1400, .12, 'square', .07, .6); K.tone(1100, .15, 'square', .06, .7, .14); return; }
-  if (phase === 'done') { K.cheer(); return; }
-  last = { x, y }; rub(x, y, 0);
+/* ---------- 工具列 ---------- */
+const btns = [];
+TOOLS.forEach(t => addBtn(t.e, 'tool', { tool: t }));
+const sep = document.createElement('div'); sep.className = 'sep'; $('tray').appendChild(sep);
+TOYS.forEach(e => addBtn(e, 'tool toy', { toy: e }));
+function addBtn(e, cls, data) {
+  const b = document.createElement('div'); b.className = cls + ' emoji'; b.textContent = e; Object.assign(b, data); $('tray').appendChild(b); btns.push(b);
+  b.addEventListener('pointerdown', ev => { ev.preventDefault(); K.audio(); if (b.toy && b.classList.contains('out')) return; startDrag(ev, data.tool ? { tool: data.tool, e } : { toy: e, from: b }); });
+}
+function refreshToys() { btns.forEach(b => b.toy && b.classList.toggle('out', toys.some(t => t.e === b.toy))); }
+
+/* ---------- 拖曳（工具或玩具都用同一套） ---------- */
+let drag = null;
+const held = $('held');
+function startDrag(ev, what) {
+  idleAt = performance.now(); $('hand').className = 'emoji';
+  drag = { ...what, id: ev.pointerId, x: ev.clientX, y: ev.clientY, sx: ev.clientX, sy: ev.clientY, moved: 0 };
+  held.textContent = what.tool ? what.tool.e : what.toy; held.style.display = 'block'; place();
+  if (what.tool && !saidTool[what.tool.k]) { saidTool[what.tool.k] = 1; K.say(what.tool.say); }
+  K.tone(600, .1, 'sine', .08, 1.5);
+}
+function place() { const s = held.offsetWidth || 90; held.style.transform = `translate(${drag.x - s / 2}px,${drag.y - s * .85}px)${drag.tool && drag.tool.k === 'shower' ? ' rotate(-30deg)' : ''}`; }
+addEventListener('pointermove', e => {
+  if (!drag || e.pointerId !== drag.id) return;
+  const d = Math.hypot(e.clientX - drag.x, e.clientY - drag.y); drag.x = e.clientX; drag.y = e.clientY; drag.moved += d; place();
+  if (drag.tool) use(drag.tool.k, drag.x, drag.y - (held.offsetWidth || 90) * .4, d);
 });
-cv.addEventListener('pointermove', e => { if (!last) return; const d = Math.hypot(e.clientX - last.x, e.clientY - last.y); last = { x: e.clientX, y: e.clientY }; rub(e.clientX, e.clientY, d); });
-const up = () => last = null; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
-function rub(x, y, d) {
-  if (phase !== 'wash') return;
-  const p = local(x, y), now = performance.now(); hintAt = now + 6000;
-  if (step === 0 || step === 2) for (let i = 0; i < 3; i++) drops.push({ x: x + K.rand(-10, 10), y: y + K.rand(-10, 10), vx: K.rand(-60, 60), vy: K.rand(-40, 140), life: .6, c: '#7fd0ff', s: K.rand(3, 6) });
-  if (step === 3) drops.push({ x, y, vx: K.rand(120, 260), vy: K.rand(-40, 40), life: .4, c: 'rgba(255,255,255,.85)', s: 3, wind: 1 });
-  if (now - lastSound > 110) { lastSound = now; if (step === 0 || step === 2) K.noise(.15, 3000, .6, .16); else if (step === 1) K.noise(.1, 1400, 2, .14); else K.noise(.15, 700, .5, .15, 0, 'lowpass'); }
-  if (!onAnimal(p)) return;
-  if (step === 0 && Math.random() < .5) wet.push({ x: p.x + K.rand(-.06, .06), y: p.y + K.rand(-.06, .06), r: K.rand(.012, .025) });
-  if (step === 1) { if (foam.length < 120 && Math.random() < .7) foam.push({ x: p.x + K.rand(-.05, .05), y: p.y + K.rand(-.05, .05), r: K.rand(.03, .06), a: 1 }); if (Math.random() < .12) bubble(x, y); }
-  if (step === 2) { for (const f of foam) if (Math.hypot(f.x - p.x, f.y - p.y) < .12) f.a = Math.max(0, f.a - .12); }
-  if (step === 3) { wet = wet.filter(() => Math.random() > .04); shine = Math.min(1, shine + .004); }
-  prog += Math.min(d, 60) / (A * 6.5) + (d === 0 ? .01 : 0);
-  if (prog >= 1) nextStep();
+function endDrag(e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  const dr = drag; drag = null; held.style.display = 'none';
+  if (dr.toy) {
+    const inTub = dr.x > AX - TUB.w / 2 && dr.x < AX + TUB.w / 2 && dr.y > AY - A * .6 && dr.y < TUB.y + TUB.h;
+    if (inTub) { toys.push({ e: dr.toy, x: Math.max(-.42, Math.min(.42, (dr.x - AX) / TUB.w)), v: K.pick([-1, 1]) * K.rand(.03, .06), sq: 1, drop: Math.min(0, dr.y - waterY()) });
+      splash(dr.x, waterY(), 10); K.noise(.25, 1200, 1, .18); }
+    else if (dr.moved < 15 && dr.from) { dr.from.classList.remove('wig'); void dr.from.offsetWidth; dr.from.classList.add('wig'); showHand(dr.from); }
+    refreshToys();
+  } else if (dr.moved < 15) { const b = btns.find(b => b.tool === dr.tool); b.classList.remove('wig'); void b.offsetWidth; b.classList.add('wig'); showHand(b); }
+}
+addEventListener('pointerup', endDrag); addEventListener('pointercancel', endDrag);
+// 只點一下工具時：示範往動物拖
+function showHand(b) {
+  const r = b.getBoundingClientRect(), h = $('hand');
+  h.style.left = (r.left + r.width * .3) + 'px'; h.style.top = (r.top + r.height * .3) + 'px';
+  h.style.setProperty('--dx', (AX - r.left - r.width * .3) + 'px'); h.style.setProperty('--dy', (AY - r.top) + 'px');
+  h.className = 'emoji'; void h.offsetWidth; h.className = 'emoji go'; hinted = performance.now();
+}
+
+/* ---------- 工具的效果 ---------- */
+function local(px, py) { return { x: (px - AX) / A, y: (py - AY + jumpY()) / A }; }
+function onAnimal(p) { return Math.abs(p.x) < .5 && p.y > -.55 && p.y < .5; }
+function use(k, x, y, d) {
+  if (phase !== 'play') return;
+  const now = performance.now(); idleAt = now;
+  if (k === 'shower') {
+    for (let i = 0; i < 3; i++) drops.push({ x: x + K.rand(-18, 18), y: y + K.rand(0, 20), vx: K.rand(-30, 30), vy: K.rand(250, 420), life: .7, c: '#7fd0ff', s: K.rand(3, 6) });
+    if (now - lastSound > 110) { lastSound = now; K.noise(.15, 3000, .6, .16); }
+    level = Math.min(1, level + .0012);
+    for (let j = 1; j <= 4; j++) { const p = local(x + K.rand(-15, 15), y + j * A * .12); if (!onAnimal(p)) continue;
+      if (Math.random() < .35) wet.push({ x: p.x + K.rand(-.06, .06), y: p.y + K.rand(-.06, .06), r: K.rand(.015, .03) });
+      for (const f of foam) if (Math.hypot(f.x - p.x, f.y - p.y) < .14) f.a = Math.max(0, f.a - .1); }
+    hadWater = true;
+  } else if (k === 'soap' || k === 'shampoo') {
+    if (now - lastSound > 110) { lastSound = now; K.noise(.1, k === 'soap' ? 1400 : 1900, 2, .14); }
+    const p = local(x, y); if (!onAnimal(p)) return;
+    const pink = k === 'shampoo';
+    if (foam.length < 160 && Math.random() < .8) foam.push({ x: p.x + K.rand(-.06, .06), y: (pink ? Math.min(p.y, -.25) : p.y) + K.rand(-.06, .06), r: K.rand(.035, pink ? .08 : .06), a: 1, pink });
+    if (Math.random() < .15) bubble(x, y);
+    if (foam.length > 25) hadFoam = true;
+  } else if (k === 'dryer') {
+    drops.push({ x, y, vx: K.rand(160, 300), vy: K.rand(-40, 40), life: .4, c: 'rgba(255,255,255,.85)', s: 3, wind: 1 });
+    if (now - lastSound > 110) { lastSound = now; K.noise(.15, 700, .5, .15, 0, 'lowpass'); }
+    const p = local(x, y); if (!onAnimal(p)) return;
+    wet = wet.filter(w => Math.hypot(w.x - p.x, w.y - p.y) > .32 || Math.random() > .3);
+    for (const f of foam) if (Math.hypot(f.x - p.x, f.y - p.y) < .18) f.a = Math.max(0, f.a - .02);
+    if (hadFoam && hadWater && wet.length < 6 && foam.every(f => f.a < .3)) clean();
+  }
+}
+function clean() {
+  hadFoam = hadWater = false; foam = []; sparkle = 1;
+  K.cheer(); K.vib([20, 40, 20]); setTimeout(() => K.say('洗好了！好香喔！'), 300);
+  for (let i = 0; i < 10; i++) setTimeout(() => bubble(K.rand(W * .2, W * .8), TUB.y), i * 120);
 }
 function bubble(x, y) { bubbles.push({ x, y, r: K.rand(10, 26), vx: K.rand(-20, 20), vy: K.rand(-70, -40), t: K.rand(0, 6) }); }
-function nextStep() {
-  if (step === 2) foam = []; if (step === 3) wet = [];
-  tools[step].className = 'tool emoji ok'; K.pluck(1047, 'bell', .25); K.pluck(1319, 'bell', .2, .1); K.vib([10, 30, 10]);
-  step++; prog = 0;
-  if (step < STEPS.length) { tools[step].classList.add('now'); msg(STEPS[step].m); K.say(STEPS[step].say); hintAt = performance.now() + 4000; }
-  else { phase = 'done'; t0 = performance.now(); shine = 1; K.cheer(); msg('洗好了！好香喔！'); setTimeout(() => K.say('洗好了！好香喔！'), 400); for (let i = 0; i < 10; i++) setTimeout(() => bubble(K.rand(W * .2, W * .8), TUB.y), i * 120); }
+function splash(x, y, n = 6) { for (let i = 0; i < n; i++) drops.push({ x, y, vx: K.rand(-160, 160), vy: K.rand(-380, -180), life: .8, c: '#7fd0ff', s: K.rand(3, 7) }); }
+const waterY = () => TUB.y - level * A * .2;
+const jumpY = () => Math.sin(Math.min(1, jump) * Math.PI) * A * .35;
+// 水龍頭與塞子的位置
+const tap = () => ({ x: AX - TUB.w * .42, y: TUB.y - A * .42 });
+const plug = () => ({ x: AX + TUB.w * .4, y: TUB.y - A * .1 });
+
+/* ---------- 直接點畫面 ---------- */
+cv.addEventListener('pointerdown', e => {
+  e.preventDefault(); K.audio(); idleAt = performance.now();
+  const x = e.clientX, y = e.clientY, R = A * .17;
+  for (const b of bubbles) if (!b.pop && Math.hypot(b.x - x, b.y - y) < b.r + 14) { b.pop = .25; K.tone(K.rand(900, 1400), .08, 'sine', .15, 1.8); K.vib(8); return; }
+  const tp = tap(); if (Math.hypot(x - tp.x, y - tp.y) < R * 1.2) { filling = !filling; draining = false; K.tone(filling ? 700 : 500, .12, 'square', .06); return; }
+  const pg = plug(); if (Math.hypot(x - pg.x, y - pg.y) < R) { draining = !draining; filling = false; K.tone(300, .15, 'sine', .15, 2); return; }
+  // 玩具：點一下會叫，按住可以拖出浴缸
+  for (let i = toys.length - 1; i >= 0; i--) { const t = toys[i], tx = AX + t.x * TUB.w, ty = waterY() - A * .05;
+    if (Math.hypot(x - tx, y - ty) < A * .17) { toyTap(t, tx, ty); toys.splice(i, 1); refreshToys(); startDrag(e, { toy: t.e }); return; } }
+  const p = local(x, y);
+  if (phase === 'play' && onAnimal(p) && jump <= 0) { jump = .001; K.tone(700, .25, 'sine', .14, 1.8); K.tone(900, .2, 'triangle', .06, 1.5, .1); if (level > .1) setTimeout(() => { splash(AX, waterY(), 14); K.noise(.3, 900, 1, .2); }, 420); return; }
+  if (y > waterY() && y < TUB.y + TUB.h && Math.abs(x - AX) < TUB.w / 2 && level > .05) { splash(x, waterY(), 8); K.noise(.2, 1500, 1, .16); }
+});
+function toyTap(t, x, y) {
+  t.sq = 1;
+  if (t.e === '🐤') { K.tone(1400, .12, 'square', .07, .6); K.tone(1100, .15, 'square', .06, .7, .14); }
+  else if (t.e === '⛵') { K.tone(220, .5, 'sawtooth', .06); K.tone(233, .5, 'sawtooth', .05); }
+  else if (t.e === '🐳') { for (let i = 0; i < 10; i++) drops.push({ x, y: y - A * .1, vx: K.rand(-60, 60), vy: K.rand(-520, -380), life: 1, c: '#7fd0ff', s: K.rand(3, 6) }); K.noise(.4, 2500, .7, .18); }
+  else { K.tone(400, .2, 'sine', .12, 2.5); bubble(x, y - 20); bubble(x + 10, y - 30); }
+}
+
+$('next').onclick = () => { if (phase === 'play') { phase = 'out'; K.tone(600, .3, 'sine', .1, .5); } };
+function newAnimal() {
+  animal = K.pick(ANIMALS.filter(a => a !== animal)); phase = 'in'; enter = 0; wet = []; foam = []; sparkle = 0; hadFoam = hadWater = false; saidTool = {};
+  K.tone(500, .3, 'sine', .1, 1.6);
 }
 
 /* ---------- 畫 ---------- */
-let lastT = performance.now();
+let lastT = performance.now(), runSnd = 0;
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(.05, (now - lastT) / 1000); lastT = now;
-  if (phase === 'in') { enter = Math.min(1, enter + dt * 1.6); if (enter >= 1) { phase = 'wash'; msg(STEPS[0].m); K.say('洗澡囉！' + STEPS[0].say); hintAt = now + 3500; } }
-  if (phase === 'done' && now - t0 > 5000) { phase = 'out'; }
-  if (phase === 'out') { enter = Math.max(0, enter - dt * 1.6); if (enter <= 0) newAnimal(); }
-  $('bar').firstChild.style.width = (phase === 'wash' ? prog * 100 : phase === 'done' ? 100 : 0) + '%';
-  if (Math.random() < (phase === 'wash' && step === 1 ? .04 : .01)) bubble(K.rand(AX - TUB.w * .4, AX + TUB.w * .4), TUB.y);
+  if (phase === 'in') { enter = Math.min(1, enter + dt * 1.6); if (enter >= 1) { phase = 'play'; K.say('洗澡囉！'); } }
+  if (phase === 'out') { enter = Math.max(0, enter - dt * 1.8); if (enter <= 0) newAnimal(); }
+  if (jump > 0) { jump += dt * 1.8; if (jump >= 1) jump = 0; }
+  if (filling) { level = Math.min(1, level + dt * .12); if (level >= 1) filling = false; if (now - runSnd > 160) { runSnd = now; K.noise(.2, 2200, .5, .1); } if (Math.random() < .3) bubble(tap().x + K.rand(0, 30), waterY()); }
+  if (draining) { level = Math.max(0, level - dt * .15); if (level <= 0) draining = false; if (now - runSnd > 220) { runSnd = now; K.tone(K.rand(150, 260), .15, 'sine', .08, 1.8); } }
+  sparkle = Math.max(0, sparkle - dt / 5);
+  if (Math.random() < .01 + (foam.length > 30 ? .03 : 0)) bubble(K.rand(AX - TUB.w * .4, AX + TUB.w * .4), waterY());
+  const wy = waterY();
 
   // 浴室
   ctx.fillStyle = '#d9f2f7'; ctx.fillRect(0, 0, W, H);
@@ -117,33 +196,45 @@ function frame(now) {
   for (let x = 0; x < W; x += ts) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, TUB.y + TUB.h); ctx.stroke(); }
   for (let y = 0; y < TUB.y + TUB.h; y += ts) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
   ctx.fillStyle = '#b5dde6'; ctx.fillRect(0, TUB.y + TUB.h * .7, W, H);
-  // 蓮蓬頭
-  const sx = AX + TUB.w * .38, sy = Math.max(90, AY - A * .9);
-  ctx.strokeStyle = '#9aa5b1'; ctx.lineWidth = 8; ctx.beginPath(); ctx.moveTo(AX + TUB.w * .5, TUB.y); ctx.lineTo(AX + TUB.w * .5, sy - 20); ctx.quadraticCurveTo(AX + TUB.w * .5, sy - 50, sx, sy - 30); ctx.stroke();
-  ctx.fillStyle = '#c3ccd6'; ctx.beginPath(); ctx.ellipse(sx, sy - 22, 30, 12, -.3, 0, 6.283); ctx.fill();
-  if (phase === 'wash' && (step === 0 || step === 2) && last) { ctx.fillStyle = 'rgba(127,208,255,.5)'; for (let i = 0; i < 8; i++) { const k = ((now / 300 + i / 8) % 1); ctx.fillRect(sx - 20 + i * 5, sy - 12 + k * 60, 2, 10); } }
+  // 水龍頭
+  const tp = tap();
+  ctx.fillStyle = '#b8c3ce'; rr(ctx, tp.x - A * .05, tp.y - A * .02, A * .26, A * .09, A * .045); rr(ctx, tp.x + A * .14, tp.y - A * .02, A * .07, A * .18, A * .03);
+  ctx.save(); ctx.translate(tp.x, tp.y); ctx.rotate(filling ? now / 300 : 0); ctx.fillStyle = filling ? '#3fb6e8' : '#ff6f6f';
+  for (let i = 0; i < 4; i++) { ctx.rotate(Math.PI / 2); rr(ctx, -A * .025, -A * .1, A * .05, A * .1, A * .02); } ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(0, 0, A * .035, 0, 6.283); ctx.fill(); ctx.restore();
+  if (filling) { ctx.fillStyle = 'rgba(127,208,255,.8)'; ctx.fillRect(tp.x + A * .155, tp.y + A * .16, A * .04, Math.max(0, wy - tp.y - A * .16)); }
+  else if (now - idleAt > 6000 && level < .3) { ctx.font = `${A * .16}px ${FONT}`; ctx.textAlign = 'center'; ctx.fillText('👆', tp.x + Math.sin(now / 200) * 4, tp.y + A * .2); }
 
-  // 動物（從浴缸冒出來）
-  const ay = AY + (1 - enter) * A * .9, bob = phase === 'done' ? Math.abs(Math.sin(now / 200)) * A * .06 : 0;
+  // 動物（從浴缸冒出來，點一下會跳）
+  const ay = AY + (1 - enter) * A * .9 - jumpY() + (1 - level) * A * .05;
   const S2 = Math.ceil(A * 1.2); off.width = S2 * DPR; off.height = S2 * DPR; oc.setTransform(DPR, 0, 0, DPR, 0, 0);
   oc.font = `${A}px ${FONT}`; oc.textAlign = 'center'; oc.textBaseline = 'middle'; oc.fillText(animal, S2 / 2, S2 / 2);
   oc.globalCompositeOperation = 'source-atop';
   for (const w of wet) { oc.fillStyle = 'rgba(80,160,230,.55)'; oc.beginPath(); oc.arc(S2 / 2 + w.x * A, S2 / 2 + w.y * A, w.r * A, 0, 6.283); oc.fill(); }
-  if (shine > 0 && phase === 'done') { const k = ((now / 900) % 1.6) - .3, c01 = v => Math.min(1, Math.max(0, v)), g = oc.createLinearGradient(0, 0, S2, S2); g.addColorStop(c01(k - .1), 'rgba(255,255,255,0)'); g.addColorStop(c01(k), 'rgba(255,255,255,.55)'); g.addColorStop(c01(k + .1), 'rgba(255,255,255,0)'); oc.fillStyle = g; oc.fillRect(0, 0, S2, S2); }
+  if (sparkle > 0) { const k = ((now / 900) % 1.6) - .3, c01 = v => Math.min(1, Math.max(0, v)), g = oc.createLinearGradient(0, 0, S2, S2); g.addColorStop(c01(k - .1), 'rgba(255,255,255,0)'); g.addColorStop(c01(k), 'rgba(255,255,255,.55)'); g.addColorStop(c01(k + .1), 'rgba(255,255,255,0)'); oc.fillStyle = g; oc.fillRect(0, 0, S2, S2); }
   oc.globalCompositeOperation = 'source-over';
-  for (const f of foam) if (f.a > 0) { oc.fillStyle = `rgba(255,255,255,${f.a * .95})`; oc.beginPath(); oc.arc(S2 / 2 + f.x * A, S2 / 2 + f.y * A, f.r * A, 0, 6.283); oc.fill(); oc.strokeStyle = `rgba(170,215,255,${f.a})`; oc.lineWidth = 1.5; oc.stroke(); }
-  ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, TUB.y + 4); ctx.clip(); ctx.drawImage(off, AX - S2 / 2, ay - S2 / 2 - bob, S2, S2); ctx.restore();
+  for (const f of foam) if (f.a > 0) { oc.fillStyle = f.pink ? `rgba(255,214,236,${f.a * .95})` : `rgba(255,255,255,${f.a * .95})`; oc.beginPath(); oc.arc(S2 / 2 + f.x * A, S2 / 2 + f.y * A, f.r * A, 0, 6.283); oc.fill(); oc.strokeStyle = f.pink ? `rgba(240,150,200,${f.a})` : `rgba(170,215,255,${f.a})`; oc.lineWidth = 1.5; oc.stroke(); }
+  ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, TUB.y + 4); ctx.clip(); ctx.drawImage(off, AX - S2 / 2, ay - S2 / 2, S2, S2); ctx.restore();
 
-  // 浴缸與水
+  // 水面（蓋住動物下半身）與玩具
   const tx = AX - TUB.w / 2;
-  ctx.fillStyle = '#7fd0ff'; rr(ctx, tx + 6, TUB.y - 10, TUB.w - 12, 24, 12);
-  duck.x += duck.v * A * .12 * dt; if (Math.abs(duck.x) > TUB.w * .36) duck.v *= -1; duck.sq = Math.max(0, duck.sq - dt * 3);
-  ctx.save(); ctx.translate(AX + duck.x, TUB.y - A * .06 + Math.sin(now / 400) * 3); ctx.scale(duck.v > 0 ? -1 : 1, 1); ctx.scale(1 + duck.sq * .2, 1 - duck.sq * .2);
-  ctx.font = `${A * .3}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('🐤', 0, 0); ctx.restore();
+  if (level > 0) { ctx.fillStyle = 'rgba(110,195,250,.55)'; ctx.beginPath(); ctx.moveTo(tx + 6, TUB.y + 4); for (let x = tx + 6; x <= tx + TUB.w - 6; x += 10) ctx.lineTo(x, wy + Math.sin(x / 25 + now / 250) * 3); ctx.lineTo(tx + TUB.w - 6, TUB.y + 4); ctx.fill(); }
+  for (const t of toys) {
+    t.x += t.v * dt; if (Math.abs(t.x) > .42) { t.v *= -1; t.x = Math.sign(t.x) * .42; } t.sq = Math.max(0, t.sq - dt * 3); t.drop = Math.min(0, t.drop + dt * 900);
+    const ty = (level > .05 ? wy : TUB.y) - A * .05 + Math.sin(now / 400 + t.x * 9) * (level > .05 ? 3 : 0) + t.drop;
+    ctx.save(); ctx.translate(AX + t.x * TUB.w, ty); ctx.scale(t.v > 0 ? -1 : 1, 1); ctx.scale(1 + t.sq * .2, 1 - t.sq * .2);
+    ctx.font = `${A * .28}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(t.e, 0, 0); ctx.restore();
+  }
+  // 浴缸
   ctx.fillStyle = '#ffffff'; rr(ctx, tx, TUB.y, TUB.w, TUB.h, [8, 8, TUB.h * .45, TUB.h * .45]);
   ctx.fillStyle = '#e9f3f6'; rr(ctx, tx, TUB.y + TUB.h * .55, TUB.w, TUB.h * .45, [0, 0, TUB.h * .45, TUB.h * .45]);
   ctx.fillStyle = '#ffffff'; rr(ctx, tx - 8, TUB.y - 6, TUB.w + 16, 16, 8);
   ctx.fillStyle = '#c3ccd6'; for (const k of [.18, .82]) rr(ctx, tx + TUB.w * k - 10, TUB.y + TUB.h - 4, 20, 18, 6);
+  // 水量刻度（在浴缸上畫一排水滴）
+  for (let i = 0; i < 5; i++) { ctx.globalAlpha = level * 5 > i + .5 ? 1 : .25; ctx.font = `${A * .1}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('💧', AX + (i - 2) * A * .14, TUB.y + TUB.h * .4); } ctx.globalAlpha = 1;
+  // 塞子
+  const pg = plug(); ctx.strokeStyle = '#9aa5b1'; ctx.lineWidth = 3; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(pg.x, pg.y); ctx.quadraticCurveTo(pg.x + A * .08, pg.y + A * .08, pg.x + A * .02, TUB.y - 2); ctx.stroke(); ctx.setLineDash([]);
+  ctx.fillStyle = draining ? '#ffb3b3' : '#ff5c5c'; ctx.beginPath(); ctx.arc(pg.x, pg.y, A * .06, 0, 6.283); ctx.fill(); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(pg.x, pg.y, A * .02, 0, 6.283); ctx.fill();
+  if (draining) { ctx.strokeStyle = 'rgba(80,160,230,.7)'; ctx.lineWidth = 3; for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.arc(AX + TUB.w * .3, wy + 4, 8 + i * 8, now / 150 + i, now / 150 + i + 4); ctx.stroke(); } }
   // 泡泡
   for (const b of bubbles) {
     b.t += dt; if (b.pop) { b.pop -= dt; } else { b.x += (b.vx + Math.sin(b.t * 2) * 20) * dt; b.y += b.vy * dt; }
@@ -151,14 +242,15 @@ function frame(now) {
     ctx.strokeStyle = `rgba(140,200,255,${a})`; ctx.lineWidth = 2; ctx.fillStyle = `rgba(255,255,255,${.25 * a})`; ctx.beginPath(); ctx.arc(b.x, b.y, r, 0, 6.283); ctx.fill(); ctx.stroke();
     ctx.fillStyle = `rgba(255,255,255,${.8 * a})`; ctx.beginPath(); ctx.arc(b.x - r * .35, b.y - r * .35, r * .2, 0, 6.283); ctx.fill();
   }
-  bubbles = bubbles.filter(b => (b.pop == null || b.pop > 0) && b.y > -40);
-  for (const d of drops) { d.life -= dt; d.vy += d.wind ? 0 : 500 * dt; d.x += d.vx * dt; d.y += d.vy * dt; ctx.globalAlpha = Math.max(0, d.life * 2); ctx.fillStyle = d.c;
+  bubbles = bubbles.filter(b => (b.pop == null || b.pop > 0) && b.y > -40).slice(-120);
+  for (const d of drops) { d.life -= dt; d.vy += d.wind ? 0 : 700 * dt; d.x += d.vx * dt; d.y += d.vy * dt; ctx.globalAlpha = Math.max(0, d.life * 2); ctx.fillStyle = d.c;
     if (d.wind) ctx.fillRect(d.x, d.y, 18, 3); else { ctx.beginPath(); ctx.arc(d.x, d.y, d.s, 0, 6.283); ctx.fill(); } }
-  ctx.globalAlpha = 1; drops = drops.filter(d => d.life > 0);
-  if (phase === 'done' && Math.random() < .25) K.fx(K.pick(['✨', '💖', '🫧']), AX + K.rand(-.5, .5) * A, ay - K.rand(0, .5) * A, { vy: -50, g: 0, life: 1, size: 30 });
-  const h = $('hand'); if (phase === 'wash' && now > hintAt && !last) { h.style.display = 'block'; h.style.left = (AX - 20) + 'px'; h.style.top = (AY - A * .1) + 'px'; } else h.style.display = 'none';
+  ctx.globalAlpha = 1; drops = drops.filter(d => d.life > 0).slice(-400);
+  if (sparkle > 0 && Math.random() < .25) K.fx(K.pick(['✨', '💖', '🫧']), AX + K.rand(-.5, .5) * A, ay - K.rand(0, .5) * A, { vy: -50, g: 0, life: 1, size: 30 });
+  // 很久沒動：示範把肥皂拖到動物身上
+  if (phase === 'play' && !drag && now - idleAt > 7000 && now - hinted > 6000) showHand(btns[foam.length > 20 ? 2 : 0]);
 }
-newAnimal();
+newAnimal(); refreshToys();
 requestAnimationFrame(frame);
 })();
 </script>

@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#8fd3ff">
+<link rel="manifest" href="../../manifest.webmanifest">
+<link rel="apple-touch-icon" href="../../icons/icon-180.png">
+<link rel="stylesheet" href="../../common/kid.css">
+<title>動物小鎮</title>
+<style>
+:root{--bg:#8fd3ff}
+#world{position:fixed;inset:0;overflow:hidden}
+#sky{position:absolute;left:0;right:0;top:0;height:var(--g0);background:linear-gradient(#8fd3ff,#d6f1ff);transition:background 1.2s}
+#ground{position:absolute;left:0;right:0;top:var(--g0);bottom:0;background:#93d46e;transition:background 1.2s}
+#road{position:absolute;left:0;right:0;top:var(--r0);bottom:0;background:#6d717c;transition:background 1.2s}
+#road::after{content:"";position:absolute;left:0;right:0;top:50%;height:6px;margin-top:-3px;background:repeating-linear-gradient(90deg,#fff 0 40px,transparent 40px 80px);opacity:.85}
+#road::before{content:"";position:absolute;left:0;right:0;top:-8px;height:8px;background:#c9c2b4}
+.night #sky{background:linear-gradient(#141a48,#3a3f7a)}
+.night #ground{background:#4d7d48}
+.night #road{background:#45484f}
+#stars{position:absolute;inset:0 0 auto 0;height:var(--g0);opacity:0;transition:opacity 1.2s;pointer-events:none}
+.night #stars{opacity:1}
+#stars i{position:absolute;color:#fff6b0;font-style:normal;animation:tw 1.6s ease-in-out infinite alternate}
+@keyframes tw{to{opacity:.3;transform:scale(.7)}}
+.prop{position:absolute;left:0;top:0;line-height:1;-webkit-tap-highlight-color:transparent}
+#sun{transition:transform .5s;cursor:pointer}
+#sun:active{transform:scale(.9)}
+#pond{border-radius:50%;background:radial-gradient(#7fd6ff,#3fb0ec);box-shadow:inset 0 -6px 0 rgba(0,0,0,.1),0 0 0 8px #c9ecb0}
+.night #pond{filter:brightness(.7)}
+#garden{background:#9a6b45;border-radius:22px;display:flex;justify-content:space-around;align-items:center;box-shadow:inset 0 -6px 0 rgba(0,0,0,.15)}
+#tree{transform-origin:50% 100%}
+#tree.shake{animation:shake .5s}
+@keyframes shake{25%{transform:rotate(-4deg)}75%{transform:rotate(4deg)}}
+#fire .flame{position:absolute;left:50%;bottom:28%;transform-origin:50% 100%;animation:flick .35s ease-in-out infinite alternate}
+@keyframes flick{from{transform:translateX(-50%) scale(1,1)}to{transform:translateX(-50%) scale(1.08,.9)}}
+#fire .logs{position:absolute;left:50%;bottom:0;transform:translateX(-50%)}
+#fire .ring{position:absolute;left:0;right:0;bottom:-4%;height:30%;border-radius:50%;background:#9aa0a8;box-shadow:inset 0 4px 0 rgba(0,0,0,.2)}
+#house .roof{position:absolute;left:-7%;right:-7%;top:0;height:44%;background:#e8574f;clip-path:polygon(50% 0,100% 100%,0 100%)}
+#house .chim{position:absolute;right:16%;top:6%;width:12%;height:26%;background:#b9453f}
+#house .wall{position:absolute;left:3%;right:3%;top:42%;bottom:0;background:#ffe2a8;border-radius:0 0 8px 8px;box-shadow:inset 0 -8px 0 rgba(0,0,0,.08)}
+.night #house .wall{background:#d8bd88}
+#house .win{position:absolute;left:10%;top:16%;width:34%;height:40%;background:#a8dcff;border:5px solid #fff;border-radius:10px;overflow:hidden;display:flex;align-items:flex-end;justify-content:center;transition:background 1s}
+.night #house .win{background:#ffe27a;box-shadow:0 0 24px #ffe27a}
+#house .peek{line-height:1;animation:peek 1.4s ease-in-out infinite alternate}
+@keyframes peek{from{transform:translateY(25%)}to{transform:translateY(5%)}}
+#house .doorway{position:absolute;right:10%;bottom:0;width:34%;height:70%;background:#3f2616;border-radius:50% 50% 0 0/30% 30% 0 0;perspective:500px}
+#house .door{position:absolute;inset:0;background:#b06a3b;border-radius:inherit;transform-origin:left center;transition:transform .35s;box-shadow:inset 0 0 0 4px #8d5230}
+#house .door::after{content:"";position:absolute;right:14%;top:52%;width:14%;aspect-ratio:1;border-radius:50%;background:#ffd34d}
+#house .door.open{transform:rotateY(-80deg)}
+.it{position:absolute;left:0;top:0;line-height:1;transform-origin:50% 100%;touch-action:none;-webkit-tap-highlight-color:transparent;will-change:transform}
+.night .it{filter:brightness(.85)}
+.top{position:fixed;left:0;right:0;top:0;z-index:100000;pointer-events:none}
+.top .round{pointer-events:auto}
+#hand{position:fixed;font-size:clamp(44px,8vmin,70px);pointer-events:none;z-index:100001;display:none;left:0;top:0}
+#hand.go{display:block;animation:hint 2.2s ease-in-out infinite}
+@keyframes hint{0%{transform:translate(var(--x0),var(--y0));opacity:0}15%{opacity:1;transform:translate(var(--x0),var(--y0))}75%{transform:translate(var(--x1),var(--y1));opacity:1}100%{transform:translate(var(--x1),var(--y1));opacity:0}}
+</style>
+</head>
+<body>
+<div id="world">
+  <div id="sky"></div><div id="stars"></div><div id="ground"></div><div id="road"></div>
+  <div id="sun" class="prop emoji">☀️</div>
+  <div id="pond" class="prop"></div>
+  <div id="tree" class="prop emoji">🌳</div>
+  <div id="garden" class="prop"><span class="emoji">🌱</span><span class="emoji">🌱</span><span class="emoji">🌱</span></div>
+  <div id="fire" class="prop"><div class="ring"></div><div class="logs emoji">🪵</div><div class="flame emoji">🔥</div></div>
+  <div id="house" class="prop"><div class="chim"></div><div class="roof"></div><div class="wall"><div class="win"><span class="peek emoji"></span></div><div class="doorway"><div class="door"></div></div></div></div>
+</div>
+<div class="top"><a class="round emoji" href="../../" aria-label="回到遊戲選單">🏠</a></div>
+<div id="hand" class="emoji">👆</div>
+<script src="../../common/kid.js"></script>
+<script>
+(() => {
+// 動物小鎮：自由玩。東西拖到不同地方會有不同反應（火上煮東西、動物進屋子、鳥在天上飛、魚在池塘游、車在路上跑）
+const K = Kid, $ = id => document.getElementById(id), world = $('world');
+const DEF = {
+  '🐶': { t: 'animal', say: '小狗，汪汪' }, '🐱': { t: 'animal', say: '小貓，喵喵' }, '🐷': { t: 'animal', say: '小豬，齁齁' },
+  '🐑': { t: 'animal', say: '綿羊，咩～' }, '🐮': { t: 'animal', say: '乳牛，哞～' }, '🐸': { t: 'animal', say: '青蛙，呱呱', swim: 1 },
+  '🦆': { t: 'animal', say: '鴨子，呱呱', swim: 1 }, '🐔': { t: 'hen' },
+  '🐦': { t: 'bird', say: '小鳥，啾啾' }, '🦉': { t: 'bird', say: '貓頭鷹，咕咕' },
+  '🐟': { t: 'fish' }, '🐠': { t: 'fish' },
+  '🚗': { t: 'car' }, '🚌': { t: 'car' }, '🚒': { t: 'car' }, '🚜': { t: 'car' },
+};
+const COOK = { '🍎': '🥧', '🍓': '🥧', '🍑': '🥧', '🍐': '🥧', '🍊': '🥧', '🥚': '🍳', '🌽': '🍿', '🥔': '🍟' };
+const COOK_SAY = { '🥧': '變成水果派了！', '🍳': '煎蛋好了！', '🍿': '爆米花！', '🍟': '薯條好了！' };
+const def = e => DEF[e] || { t: 'food' };
+let W, H, G0, R0, S, P, TREE, FIRE, HOUSE, GARD, night = false;
+const items = [];
+const inside = []; // 在屋子裡的動物
+let doorOpen = false, doorT = 0, idleAt = performance.now(), hintAt = 0, lastSay = 0;
+
+/* ---------- 版面 ---------- */
+function box(el, x, y, w, h, z) { Object.assign(el.style, { width: w + 'px', height: h + 'px', transform: `translate(${x - w / 2}px,${y - h}px)`, zIndex: z }); }
+function layout() {
+  const oW = W, oH = H;
+  W = innerWidth; H = innerHeight; const port = W < H * .9;
+  G0 = H * (port ? .4 : .5); R0 = H * (port ? .86 : .84); S = Math.round(Math.max(44, Math.min(W, H) * .1));
+  const B = R0 - G0, at = (lx, ly, px, py) => port ? [W * px, G0 + B * py] : [W * lx, H * ly];
+  world.style.setProperty('--g0', G0 + 'px'); world.style.setProperty('--r0', R0 + 'px');
+  let [px, py] = at(.14, .69, .22, .22);
+  P = { cx: px, cy: py, rx: Math.max(S * 1.3, Math.min(W * (port ? .18 : .12), H * .2)), ry: Math.max(S * .5, H * .07) };
+  box($('pond'), P.cx, P.cy + P.ry, P.rx * 2, P.ry * 2, 1);
+  const ts = port ? Math.min(W * .4, B * .5) : Math.min(H * .42, W * .24); [px, py] = at(.34, .6, .6, .14); TREE = { x: px, y: py, s: ts };
+  const tr = $('tree'); tr.style.fontSize = ts + 'px'; box(tr, TREE.x, TREE.y + ts * .05, ts, ts, Math.round(TREE.y));
+  [px, py] = at(.34, .79, .5, .97); GARD = { x: px, y: py, w: Math.max(S * 2.2, W * .12), h: S * .9 };
+  const gd = $('garden'); box(gd, GARD.x, GARD.y, GARD.w, GARD.h, 2); gd.style.fontSize = S * .55 + 'px';
+  [px, py] = at(.53, .72, .24, .66); FIRE = { x: px, y: py, s: S * 1.5 };
+  const fr = $('fire'); box(fr, FIRE.x, FIRE.y, FIRE.s, FIRE.s, Math.round(FIRE.y) - 2);
+  fr.querySelector('.flame').style.fontSize = FIRE.s * .7 + 'px'; fr.querySelector('.logs').style.fontSize = FIRE.s * .5 + 'px';
+  const hw = port ? W * .38 : Math.min(W * .24, H * .42), hh = hw * 1.1; [px, py] = at(.8, .72, .76, .6); HOUSE = { x: px, y: py, w: hw, h: hh };
+  box($('house'), HOUSE.x, HOUSE.y, hw, hh, Math.round(HOUSE.y) - S);
+  $('house').querySelector('.peek').style.fontSize = hh * .2 + 'px';
+  const sn = $('sun'); sn.style.fontSize = S * 1.4 + 'px'; box(sn, W - S * 1.3, S * 2, S * 1.6, S * 1.6, 3);
+  if (oW) for (const it of items) { it.x *= W / oW; it.y *= H / oH; if (it.by) it.by *= H / oH; }
+  for (const it of items) it.el.style.fontSize = S + 'px';
+}
+addEventListener('resize', layout);
+layout();
+// 星星
+for (let i = 0; i < 26; i++) { const s = document.createElement('i'); s.textContent = '✦'; Object.assign(s.style, { left: K.rand(2, 96) + '%', top: K.rand(4, 90) + '%', fontSize: K.rand(10, 22) + 'px', animationDelay: K.rand(0, 1.6) + 's' }); $('stars').appendChild(s); }
+
+const inPond = (x, y) => ((x - P.cx) / P.rx) ** 2 + ((y - P.cy) / P.ry) ** 2 < 1.1;
+const nearFire = (x, y) => Math.abs(x - FIRE.x) < FIRE.s * .65 && y > FIRE.y - FIRE.s * 1.1 && y < FIRE.y + S * .5;
+const inHouse = (x, y) => Math.abs(x - HOUSE.x) < HOUSE.w * .55 && y > HOUSE.y - HOUSE.h && y < HOUSE.y + S * .4;
+// 找一塊空地（避開池塘、火堆、屋子、菜園和其他東西）
+function freeSpot(nx, ny, r = 1e9) {
+  let best = null, bs = -Infinity;
+  for (let i = 0; i < 120; i++) {
+    const x = nx == null ? K.rand(S, W - S) : Math.max(S * .6, Math.min(W - S * .6, nx + K.rand(-r, r))), y = K.rand(G0 + (R0 - G0) * .18, R0 - 8);
+    if (nx != null && ny != null && Math.abs(y - ny) > r) continue;
+    let d = Math.min(Math.hypot(x - FIRE.x, y - FIRE.y) - FIRE.s, Math.hypot((x - P.cx) / P.rx, (y - P.cy) / P.ry) * S - S * 1.3,
+      Math.abs(x - HOUSE.x) < HOUSE.w * .5 + S * .5 && y < HOUSE.y + S && y > HOUSE.y - HOUSE.h ? -1 : 1e9,
+      Math.abs(x - TREE.x) < TREE.s * .35 && y < TREE.y + S * .6 ? -1 : 1e9,
+      Math.abs(x - GARD.x) < GARD.w * .5 + S * .4 && y > GARD.y - GARD.h && y < GARD.y + S ? -1 : 1e9);
+    for (const o of items) if (o.mode !== 'house' && o.mode !== 'fly' && o.mode !== 'drive') d = Math.min(d, Math.hypot(o.x - x, o.y - y) - S * .9);
+    if (d > bs) { bs = d; best = { x, y }; } if (d > S * .4) break;
+  }
+  return best || { x: nx == null ? W / 2 : nx, y: R0 - 10 };
+}
+const groundY = () => K.rand(G0 + (R0 - G0) * .25, R0 - 10);
+function speak(t, gap = 1200) { const n = performance.now(); if (n - lastSay < gap) return; lastSay = n; K.say(t); }
+
+/* ---------- 物件 ---------- */
+function add(e, x, y, mode = 'ground') {
+  const el = document.createElement('div'); el.className = 'it emoji'; el.textContent = e; el.style.fontSize = S + 'px'; world.appendChild(el);
+  const it = { e, d: def(e), el, x, y, vx: 0, vy: 0, mode, dir: 1, t: Math.random() * 9, hop: 0, sq: 0 };
+  items.push(it);
+  el.addEventListener('pointerdown', ev => grab(ev, it));
+  settle(it, true);
+  if (it.d.t === 'food') { const fs = items.filter(o => o.d.t === 'food' && o.mode !== 'held'); if (fs.length > 12) remove(fs[0], true); }
+  return it;
+}
+function remove(it, poof) { if (poof) K.burst(it.x, it.y - S / 2, ['💨'], 3, 26); it.el.remove(); items.splice(items.indexOf(it), 1); }
+function setE(it, e) { it.e = e; it.d = def(e); it.el.textContent = e; }
+// 放好位置後決定要做什麼
+function settle(it, quiet) {
+  const { x, y } = it, t = it.d.t;
+  if (inPond(x, y)) { it.mode = 'swim'; it.by = y; it.vx = (t === 'fish' || it.d.swim ? K.rand(25, 45) : 0) * K.pick([-1, 1]); if (!quiet) splash(x, y); return; }
+  if (t === 'fish') { it.mode = 'flop'; it.timer = 1.4; return; }
+  if (t === 'car' && y > R0 - S * .2) { it.mode = 'drive'; it.y = R0 + (H - R0) * .78; it.vx = K.rand(70, 110) * (it.vx < 0 || it.dir < 0 ? -1 : 1); return; }
+  it.mode = 'ground'; it.vx = 0; it.idle = K.rand(1, 4);
+}
+// 從空中掉下來
+function fall(it) {
+  it.mode = 'fall'; it.vy = Math.min(0, it.vy || 0);
+  it.ty = Math.abs(it.x - P.cx) < P.rx * .8 ? P.cy : it.d.t === 'car' ? R0 + (H - R0) * .78 : groundY();
+}
+function hopTo(it, x, y, dur, then) { it.mode = 'arc'; it.arc = { x0: it.x, y0: it.y, x1: x, y1: y, t: 0, dur, then }; }
+
+/* ---------- 拖曳 ---------- */
+let drag = null;
+function grab(ev, it) {
+  ev.preventDefault(); ev.stopPropagation(); K.audio(); idleAt = performance.now(); $('hand').className = 'emoji';
+  if (it.mode === 'house' || it.mode === 'cook' && it.cookT > 1.2) return;
+  drag = { it, id: ev.pointerId, sx: ev.clientX, sy: ev.clientY, moved: 0, t0: performance.now(), prev: it.mode };
+  it.mode = 'held'; it.lift = 1; K.tone(650, .08, 'sine', .07, 1.4);
+}
+addEventListener('pointermove', e => {
+  if (!drag || e.pointerId !== drag.id) return;
+  const it = drag.it, nx = e.clientX, ny = e.clientY + S * .45;
+  if (nx !== it.x) it.dir = nx > it.x ? 1 : -1;
+  drag.moved += Math.hypot(nx - it.x, ny - it.y); it.x = Math.max(S / 2, Math.min(W - S / 2, nx)); it.y = Math.max(S, Math.min(H - 4, ny));
+  idleAt = performance.now();
+});
+function release(e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  const { it, moved, t0, prev } = drag; drag = null;
+  if (moved < 12 && performance.now() - t0 < 500) { it.mode = prev === 'held' ? 'ground' : prev; tapItem(it); return; }
+  drop(it);
+}
+addEventListener('pointerup', release); addEventListener('pointercancel', release);
+
+function drop(it) {
+  const { x, y } = it, t = it.d.t;
+  // 食物放到動物身上：吃掉
+  if (t === 'food') {
+    const a = items.find(o => o !== it && (o.d.t === 'animal' || o.d.t === 'hen' || o.d.t === 'bird') && o.mode !== 'house' && Math.hypot(o.x - x, o.y - S / 2 - (y - S / 2)) < S * .8);
+    if (a) return eat(a, it);
+    if (nearFire(x, y)) return cook(it);
+  }
+  if ((t === 'animal' || t === 'hen' || t === 'bird') && inHouse(x, y)) return goHome(it);
+  if (t !== 'food' && t !== 'car' && t !== 'fish' && nearFire(x, y)) { K.tone(900, .15, 'square', .06, 1.5); speak('燙燙！'); it.x = FIRE.x + FIRE.s; return fall(it); }
+  if (t === 'bird' && y < G0 + S * .3) { it.mode = 'fly'; it.by = Math.min(y, G0 - S * .4); it.vx = K.rand(60, 100) * it.dir; speak('小鳥飛起來了！', 4000); K.tone(1800, .1, 'sine', .08, 1.3); K.tone(2100, .1, 'sine', .08, 1.3, .12); return; }
+  if (y < G0 + S * .3) return fall(it);
+  settle(it); K.tone(400, .08, 'sine', .08, .8);
+}
+function tapItem(it) {
+  const t = it.d.t; it.hop = .001; it.sq = 1;
+  if (t === 'animal') { speak(it.d.say, 900); if (it.mode === 'swim') splash(it.x, it.y); }
+  else if (t === 'hen') { K.tone(700, .1, 'square', .06, 1.3); K.tone(800, .1, 'square', .06, 1.2, .14); setTimeout(() => { const g = add('🥚', it.x, it.y - S * .3, 'fall'); g.vx = K.rand(-120, 120) || 80; g.vy = -350; fall(g); K.tone(500, .2, 'sine', .12, 1.6); }, 300); }
+  else if (t === 'bird') { speak(it.d.say, 900); if (it.mode === 'ground') { it.mode = 'fly'; it.by = G0 * K.rand(.35, .7); it.vx = K.rand(60, 100) * K.pick([-1, 1]); } }
+  else if (t === 'fish') { splash(it.x, it.y); K.noise(.25, 1500, 1, .15); }
+  else if (t === 'car') { K.tone(440, .18, 'square', .06); K.tone(554, .18, 'square', .05); K.tone(440, .2, 'square', .06, 0, .24); K.tone(554, .2, 'square', .05, 0, .24); if (it.mode !== 'drive' && it.y > R0 - S * .2) settle(it); }
+  else { K.tone(K.rand(600, 900), .1, 'sine', .1, 1.4); }
+}
+function eat(a, f) {
+  remove(f); a.chew = 1; a.hop = .001;
+  for (let i = 0; i < 3; i++) setTimeout(() => K.noise(.08, 2500, 2, .15), i * 160);
+  K.burst(a.x, a.y - S, ['💖', '💕'], 4, 28); speak('嗯～好好吃！謝謝你！', 2500);
+}
+function cook(it) {
+  it.mode = 'cook'; it.cookT = 0; it.x = FIRE.x; it.y = FIRE.y - FIRE.s * .35;
+  K.noise(1.3, 3500, .8, .1);
+}
+function goHome(it) {
+  hopTo(it, HOUSE.x + HOUSE.w * .26, HOUSE.y - 4, .45, () => {
+    it.mode = 'house'; it.el.style.display = 'none'; inside.push(it); peek();
+    if (!doorOpen) { setDoor(true); setTimeout(() => setDoor(false), 700); }
+    K.tone(600, .12, 'sine', .1, 1.3); speak('進屋子囉！', 2500);
+  });
+  setDoor(true);
+}
+function setDoor(o) { if (doorOpen === o) return; doorOpen = o; $('house').querySelector('.door').classList.toggle('open', o); K.tone(o ? 330 : 220, .12, 'triangle', .1); if (!o) K.noise(.08, 600, 1, .2, .3); }
+function peek() { const p = $('house').querySelector('.peek'); p.textContent = inside.length ? inside[inside.length - 1].e : ''; }
+function comeOut() {
+  setDoor(true);
+  const out = inside.splice(0); peek();
+  if (out.length) speak('大家出來玩囉！', 2000);
+  out.forEach((it, i) => setTimeout(() => {
+    it.el.style.display = ''; it.x = HOUSE.x + HOUSE.w * .26; it.y = HOUSE.y - 2; it.mode = 'ground';
+    const sp = freeSpot(HOUSE.x - HOUSE.w * .3, HOUSE.y, S * 3); hopTo(it, sp.x, sp.y, .5, () => settle(it));
+    K.tone(500 + i * 80, .1, 'sine', .1, 1.4);
+  }, 250 + i * 260));
+  setTimeout(() => { if (!inside.length) setDoor(false); }, 900 + out.length * 260);
+}
+function splash(x, y) { for (let i = 0; i < 6; i++) K.fx('💧', x, y - 10, { vx: K.rand(-160, 160), vy: K.rand(-380, -200), g: 900, life: .7, size: 22 }); K.noise(.25, 1300, 1, .15); }
+
+/* ---------- 場景互動 ---------- */
+const tapProp = (id, f) => $(id).addEventListener('pointerdown', e => {
+  e.preventDefault(); K.audio(); idleAt = performance.now();
+  // 東西被場景擋住一部分時，優先抓東西
+  let near = null, nd = S * .6;
+  for (const it of items) { if (it.mode === 'house') continue; const d = Math.hypot(it.x - e.clientX, it.y - S / 2 - e.clientY); if (d < nd) { nd = d; near = it; } }
+  if (near) return grab(e, near);
+  f(e);
+});
+tapProp('tree', () => {
+  const tr = $('tree'); tr.classList.remove('shake'); void tr.offsetWidth; tr.classList.add('shake'); K.noise(.4, 2500, .6, .12);
+  const f = add(K.pick(['🍎', '🍎', '🍐', '🍑', '🍊']), TREE.x + K.rand(-.3, .3) * TREE.s, TREE.y - TREE.s * K.rand(.45, .75), 'fall'); fall(f); f.ty = Math.max(TREE.y + S * .3, f.ty);
+  K.tone(700, .2, 'sine', .1, .5, .25);
+});
+tapProp('garden', () => {
+  const f = add(K.pick(['🌽', '🥔', '🥕', '🍓']), GARD.x + K.rand(-.35, .35) * GARD.w, GARD.y - GARD.h * .5, 'fall'); f.vy = -600; fall(f); f.ty = Math.min(R0 - 10, GARD.y + K.rand(-S * .3, S * .2));
+  K.tone(300, .15, 'sine', .14, 2.5); K.burst(f.x, GARD.y - GARD.h * .4, ['🌱', '✨'], 3, 22);
+});
+tapProp('fire', () => { K.noise(.5, 2000, .5, .14); for (let i = 0; i < 5; i++) K.fx('✨', FIRE.x + K.rand(-20, 20), FIRE.y - FIRE.s * .6, { vx: K.rand(-60, 60), vy: K.rand(-260, -160), g: 0, life: .8, size: 20 }); });
+tapProp('pond', e => splash(e.clientX, e.clientY));
+tapProp('house', () => { if (inside.length) comeOut(); else if (doorOpen) setDoor(false); else { setDoor(true); K.tone(523, .15, 'sine', .1); setTimeout(() => setDoor(false), 1200); } });
+tapProp('sun', () => {
+  night = !night; world.classList.toggle('night', night); $('sun').textContent = night ? '🌙' : '☀️';
+  if (night) { K.say('天黑了，該睡覺囉'); [523, 440, 392].forEach((f, i) => K.pluck(f, 'bell', .2, i * .25)); }
+  else { K.say('太陽暖暖的'); [392, 523, 659, 784].forEach((f, i) => K.pluck(f, 'bell', .2, i * .15)); }
+});
+
+/* ---------- 每一格動畫 ---------- */
+let lastT = performance.now();
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(.05, (now - lastT) / 1000); lastT = now;
+  for (const it of [...items]) {
+    it.t += dt; const s = S; let flap = 1, rot = 0, bob = 0;
+    switch (it.mode) {
+      case 'fall': it.vy += 2200 * dt; it.y += it.vy * dt; it.x += (it.vx || 0) * dt; it.x = Math.max(s / 2, Math.min(W - s / 2, it.x));
+        if (it.vy > 0 && it.y >= it.ty) { it.y = it.ty; it.vy = 0; it.vx = 0; it.sq = 1; K.tone(220, .08, 'sine', .1, .7); settle(it); } break;
+      case 'fly': it.x += it.vx * dt; if (it.x < s / 2 || it.x > W - s / 2) { it.vx *= -1; it.x = Math.max(s / 2, Math.min(W - s / 2, it.x)); }
+        it.y = it.by + Math.sin(it.t * 2) * s * .3; it.dir = Math.sign(it.vx); flap = 1 + Math.sin(it.t * 18) * .15;
+        if (Math.random() < dt * .15) K.tone(K.rand(1800, 2400), .08, 'sine', .04, 1.3); break;
+      case 'swim': if (it.vx) { it.x += it.vx * dt; if (!inPond(it.x + Math.sign(it.vx) * s * .4, it.by)) it.vx *= -1; it.dir = Math.sign(it.vx); }
+        it.y = it.by; bob = Math.sin(it.t * 3) * 3; rot = Math.sin(it.t * 2) * .08; break;
+      case 'drive': it.x += it.vx * dt; it.dir = Math.sign(it.vx); if (it.x > W + s) it.x = -s; if (it.x < -s) it.x = W + s; bob = Math.abs(Math.sin(it.t * 12)) * -2; break;
+      case 'flop': it.timer -= dt; if (Math.random() < dt * 4) it.hop = .001;
+        if (it.timer <= 0) hopTo(it, P.cx + K.rand(-.5, .5) * P.rx, P.cy + K.rand(-.3, .3) * P.ry, .6, () => settle(it)); break;
+      case 'arc': { const a = it.arc; a.t += dt / a.dur; const k = Math.min(1, a.t); it.x = a.x0 + (a.x1 - a.x0) * k; it.y = a.y0 + (a.y1 - a.y0) * k - Math.sin(k * Math.PI) * S * 1.2; if (a.x1 !== a.x0) it.dir = Math.sign(a.x1 - a.x0);
+        if (k >= 1) { it.mode = 'ground'; a.then && a.then(); } break; }
+      case 'cook': it.cookT += dt; bob = Math.sin(it.t * 30) * 2; if (Math.random() < dt * 6) K.fx('💨', it.x + K.rand(-15, 15), it.y - s, { vy: -90, g: 0, life: .9, size: 24, spin: 1 });
+        if (it.cookT > 1.6) { const c = COOK[it.e];
+          if (c) { setE(it, c); K.cheer(); K.burst(it.x, it.y - s / 2, ['✨', '⭐'], 6, 30); speak(COOK_SAY[c], 0); }
+          else K.tone(300, .2, 'sine', .1, .6);
+          const sp = freeSpot(FIRE.x, FIRE.y, S * 2.5); it.vx = (sp.x - it.x) / .75; it.vy = -800; fall(it); it.ty = sp.y; } break;
+      case 'ground': if (it.d.t === 'animal' || it.d.t === 'hen') { it.idle -= dt; if (it.idle <= 0) { it.idle = K.rand(2, 5); if (night) K.fx('💤', it.x + s * .3, it.y - s, { vy: -40, g: 0, life: 1.4, size: 22, spin: 0 }); else { it.hop = .001; it.x = Math.max(s, Math.min(W - s, it.x + K.rand(-1, 1) * s * .6)); it.dir = K.pick([-1, 1]); } } } break;
+    }
+    if (it.hop > 0) { it.hop += dt * 2.6; if (it.hop >= 1) it.hop = 0; }
+    it.sq = Math.max(0, it.sq - dt * 4); it.chew = Math.max(0, (it.chew || 0) - dt * .8);
+    const hy = it.hop > 0 ? -Math.sin(it.hop * Math.PI) * s * .45 : 0, lift = it.mode === 'held' ? 1.25 : 1;
+    const sx = (1 + it.sq * .18 + (it.chew ? Math.sin(it.t * 30) * .06 : 0)) * lift, sy = (1 - it.sq * .18) * flap * lift;
+    // 表情符號原本大多面向左邊，往右走就翻過來
+    it.el.style.transform = `translate(${it.x - s / 2}px,${it.y - s + hy + bob}px) rotate(${rot}rad) scale(${sx * (it.dir > 0 ? -1 : 1)},${sy})`;
+    it.el.style.zIndex = it.mode === 'held' ? 99999 : it.mode === 'swim' ? 2 : it.mode === 'cook' ? Math.round(FIRE.y) + 1 : Math.round(it.y);
+  }
+  // 很久沒動：示範把蘋果拖到火上
+  if (!drag && now - idleAt > 9000 && now - hintAt > 9000) {
+    const f = items.find(o => COOK[o.e] && o.mode === 'ground');
+    if (f) { hintAt = now; const h = $('hand'); h.style.setProperty('--x0', f.x - 20 + 'px'); h.style.setProperty('--y0', f.y - S * .6 + 'px'); h.style.setProperty('--x1', FIRE.x - 20 + 'px'); h.style.setProperty('--y1', FIRE.y - FIRE.s * .6 + 'px'); h.className = 'emoji'; void h.offsetWidth; h.className = 'emoji go'; }
+  }
+}
+
+/* ---------- 一開始的東西 ---------- */
+const spawn = e => { const sp = freeSpot(); return add(e, sp.x, sp.y); };
+['🐶', '🐱', '🐷', '🐑', '🐔', '🐮', '🍎', '🥚', '🌽'].forEach(spawn);
+add('🦆', P.cx + P.rx * .3, P.cy); add('🐟', P.cx - P.rx * .3, P.cy); add('🐠', P.cx, P.cy + P.ry * .3);
+[['🐦', .2, .4, 70], ['🦉', .7, .6, -55]].forEach(([e, x, y, v]) => { const b = add(e, W * x, G0 * y); b.mode = 'fly'; b.by = G0 * y; b.vx = v; });
+add('🚗', W * .2, H); add('🚌', W * .6, H); add('🚒', W * .9, H); items.filter(i => i.d.t === 'car').forEach((c, i) => c.vx = i === 1 ? -80 : 90);
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

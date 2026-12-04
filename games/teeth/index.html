@@ -20,6 +20,8 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 #tools .pill .ic{width:52px;height:52px;flex:none}
 #tools .pill.now{border-color:#ff8c1a;animation:glow 1s infinite alternate}
 #tools .pill:disabled{opacity:.35}
+#hint{position:absolute;font-size:clamp(46px,8vmin,68px);pointer-events:none;z-index:6;display:none;animation:tap 1s ease-in-out infinite;filter:drop-shadow(0 3px 2px rgba(0,0,0,.25))}
+@keyframes tap{0%,100%{transform:translate(0,0) rotate(-20deg)}50%{transform:translate(-14px,-14px) rotate(-20deg) scale(.9)}}
 @keyframes glow{to{box-shadow:0 0 0 8px rgba(255,140,26,.35),0 3px 0 rgba(0,0,0,.12)}}
 #msg{position:absolute;left:50%;top:max(14px,env(safe-area-inset-top));transform:translateX(-50%);background:#fff;border-radius:24px;padding:10px 20px;font-size:clamp(18px,3vmin,26px);font-weight:800;box-shadow:0 4px 0 rgba(0,0,0,.08);white-space:nowrap;z-index:4;pointer-events:none}
 </style>
@@ -28,6 +30,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 <canvas id="c"></canvas>
 <div class="top"><a class="round emoji" href="../../" aria-label="回到遊戲選單">🏠</a></div>
 <div id="msg"></div>
+<div id="hint" class="emoji">👆</div>
 <div id="tools">
   <button class="pill" id="paste"><svg class="ic" viewBox="0 0 64 64" aria-hidden="true"><g transform="rotate(-30 32 32)"><rect x="12" y="22" width="34" height="20" rx="4" fill="#fff" stroke="#3fb6e8" stroke-width="3"/><path d="M12 22 L6 24 L6 40 L12 42 Z" fill="#3fb6e8"/><rect x="46" y="27" width="6" height="10" rx="1.5" fill="#ff6fb5"/><rect x="52" y="28" width="6" height="8" rx="1.5" fill="#ff6fb5"/><rect x="18" y="28" width="22" height="3.5" rx="1.7" fill="#ff6fb5"/><rect x="18" y="33.5" width="16" height="3" rx="1.5" fill="#7fd0ff"/></g><path d="M50 14 q6 -2 8 4 q-1 4 -6 3 q-4 -1 -2 -7z" fill="#fff" stroke="#9adcff" stroke-width="2"/></svg>擠牙膏</button>
   <button class="pill" id="rinse"><svg class="ic" viewBox="0 0 64 64" aria-hidden="true"><path d="M14 14 H46 L42 56 H18 Z" fill="#bfe9ff" stroke="#2fa8e0" stroke-width="3" stroke-linejoin="round"/><path d="M17 30 H43 L41 54 H19 Z" fill="#5cc4f5" opacity=".75"/><path d="M45 22 q12 0 12 12 q0 11 -13 11" fill="none" stroke="#2fa8e0" stroke-width="5" stroke-linecap="round"/><ellipse cx="30" cy="14" rx="16" ry="3" fill="#e6f7ff" stroke="#2fa8e0" stroke-width="3"/><path d="M22 36 v14" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".7"/></svg>漱口</button>
@@ -85,12 +88,22 @@ function setTools() {
   $('rinse').disabled = phase !== 'rinse';
   $('paste').disabled = phase === 'rinse' || phase === 'done';
 }
-$('paste').onclick = () => {
-  if (phase !== 'paste' && phase !== 'brush') return;
+// 小朋友看不懂字：直接刷也會自動擠上牙膏；閒著時有手指提示該按哪個
+let idleAt = performance.now();
+function doPaste() {
   pasted = true; phase = 'brush'; setTools();
   K.noise(.35, 900, 2, .2, 0, 'bandpass', 400); K.tone(500, .25, 'sine', .08, 1.6, .2);
+  K.fx('✨', innerWidth - 90, innerHeight - 170, { vy: -60, g: 0, life: .8, size: 34 });
   msg('刷刷刷，把細菌趕走！'); K.say('刷刷刷，把細菌趕走');
-};
+}
+$('paste').onclick = () => { if (phase === 'paste' || (phase === 'brush' && !pasted)) doPaste(); };
+function hintLoop(now) {
+  requestAnimationFrame(hintLoop);
+  const h = $('hint'), b = phase === 'paste' || (phase === 'brush' && !pasted) ? $('paste') : phase === 'rinse' ? $('rinse') : null;
+  if (!b || brush || now - idleAt < 1800) { h.style.display = 'none'; return; }
+  const r = b.getBoundingClientRect(); h.style.display = 'block'; h.style.left = (r.left + r.width * .3) + 'px'; h.style.top = (r.top + r.height * .45) + 'px';
+}
+requestAnimationFrame(hintLoop);
 $('rinse').onclick = () => {
   if (phase !== 'rinse') return;
   phase = 'rinsing'; setTools(); msg('咕嚕咕嚕～');
@@ -112,6 +125,7 @@ $('rinse').onclick = () => {
 
 /* ---------- 用手指刷牙 ---------- */
 let brush = null, lastSound = 0, lastNag = 0;
+addEventListener('pointerdown', () => idleAt = performance.now(), true);
 cv.addEventListener('pointerdown', e => { e.preventDefault(); K.audio(); try { cv.setPointerCapture(e.pointerId); } catch (_) {} brush = { x: e.clientX, y: e.clientY, id: e.pointerId }; scrub(0); });
 cv.addEventListener('pointermove', e => { if (!brush || brush.id !== e.pointerId) return; const d = Math.hypot(e.clientX - brush.x, e.clientY - brush.y); brush.x = e.clientX; brush.y = e.clientY; scrub(d); });
 const up = e => { if (brush && brush.id === e.pointerId) brush = null; };
@@ -121,10 +135,9 @@ function inMouth(x, y) { const g = geo; return ((x - g.cx) / g.rx) ** 2 + ((y - 
 function scrub(d) {
   const now = performance.now(), x = brush.x, y = brush.y;
   if (!inMouth(x, y)) return;
-  if (phase === 'paste' || (phase === 'brush' && !pasted)) {
-    if (now - lastNag > 3500) { lastNag = now; K.say('先擠牙膏喔'); }
-    return;
-  }
+  idleAt = now;
+  if (phase === 'paste' || (phase === 'brush' && !pasted)) doPaste();
+  if (phase === 'rinse') { $('rinse').onclick(); return; }
   if (phase !== 'brush') { if (phase === 'done' && now - lastSound > 400) { lastSound = now; K.pluck(K.pick([1319, 1568, 1760]), 'bell', .15); K.fx('✨', x, y, { size: 30, vy: -80, g: 0, life: .8 }); } return; }
   tickle = 1;
   if (now - lastSound > 90 && d > 2) { lastSound = now; K.noise(.08, K.rand(3000, 5000), 1.2, .14); }
