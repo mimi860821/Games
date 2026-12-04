@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#9fdcff">
+<link rel="manifest" href="../../manifest.webmanifest">
+<link rel="apple-touch-icon" href="../../icons/icon-180.png">
+<link rel="stylesheet" href="../../common/kid.css">
+<title>公園遊樂場</title>
+<style>
+:root{--bg:#9fdcff}
+#world{position:fixed;inset:0;overflow:hidden;background:linear-gradient(#9fdcff 0,#d9f3ff 55%,#8fd16a 55%,#7cc25a 100%)}
+.eq{position:absolute;left:0;top:0;pointer-events:none}
+.eq svg{width:100%;height:100%;overflow:visible;display:block}
+.rope{position:absolute;left:0;top:0;transform-origin:50% 0;pointer-events:none}
+.rope::before,.rope::after{content:"";position:absolute;top:0;bottom:8%;width:4px;background:#8a6a4a}
+.rope::before{left:8%}.rope::after{right:8%}
+.rope i{position:absolute;left:0;right:0;bottom:0;height:10%;background:#ff6b6b;border-radius:6px;box-shadow:inset 0 -4px 0 rgba(0,0,0,.15)}
+.plank{position:absolute;left:0;top:0;height:7%;border-radius:10px;background:#ffb627;box-shadow:inset 0 -5px 0 rgba(0,0,0,.15);pointer-events:none}
+.it{position:absolute;left:0;top:0;line-height:1;transform-origin:50% 100%;touch-action:none;-webkit-tap-highlight-color:transparent;will-change:transform}
+.cloud{position:absolute;font-size:60px;opacity:.9;pointer-events:none}
+.top{position:fixed;left:0;right:0;top:0;z-index:100000;pointer-events:none}
+.top .round{pointer-events:auto}
+#hand{position:fixed;left:0;top:0;font-size:clamp(44px,8vmin,70px);pointer-events:none;z-index:100001;display:none}
+</style>
+</head>
+<body>
+<div id="world"></div>
+<div class="top"><a class="round emoji" href="../../" aria-label="回到遊戲選單">🏠</a></div>
+<div id="hand" class="emoji">👆</div>
+<script src="../../common/kid.js"></script>
+<script>
+(() => {
+// 公園遊樂場：把動物拖到溜滑梯、鞦韆、翹翹板、旋轉木馬上，牠們就會自己玩
+const K = Kid, $ = id => document.getElementById(id), world = $('world');
+const SAY = { '🐕': '小狗，汪汪', '🐈': '小貓，喵喵', '🐖': '小豬，齁齁', '🦆': '鴨子，呱呱', '🐑': '綿羊，咩～', '🐘': '大象，叭～' };
+let W, H, E, S, GND, EQ = {}, items = [], drag = null, idleAt = performance.now(), mgAngle = 0, mgNote = 0, mgT = 0;
+
+/* ---------- 遊樂器材（SVG 畫的，座標 0~100，底部 y=100 是地面） ---------- */
+const SVG = {
+  slide: `<svg viewBox="0 0 100 100"><g stroke="#4a7fd4" stroke-width="3" fill="none"><path d="M14 100V18M30 100V18"/><path d="M14 34h16M14 50h16M14 66h16M14 82h16"/></g>
+    <rect x="10" y="14" width="32" height="7" rx="3" fill="#4a7fd4"/><path d="M38 16 C60 18 66 70 98 92 L98 100 C64 80 56 28 38 24 Z" fill="#ff6b6b"/><path d="M38 16 C60 18 66 70 98 92" stroke="#ffa8a8" stroke-width="3" fill="none"/>
+    <path d="M86 86V100M70 64V100" stroke="#4a7fd4" stroke-width="3"/></svg>`,
+  swing: `<svg viewBox="0 0 100 100"><g stroke="#2f9e6a" stroke-width="5" stroke-linecap="round" fill="none"><path d="M4 100 L14 6 L24 100M76 100 L86 6 L96 100"/><path d="M10 7H90"/></g></svg>`,
+  seesaw: `<svg viewBox="0 0 100 100"><path d="M38 100 L50 80 L62 100 Z" fill="#9b6bd6"/><circle cx="50" cy="80" r="4" fill="#6c45a8"/></svg>`,
+  merry: `<svg viewBox="0 0 100 100"><path d="M48 18h4v74h-4z" fill="#c9a227"/><path d="M8 26 L50 4 L92 26 Z" fill="#ff7aa2"/><path d="M8 26h84v5H8z" fill="#ffd93d"/>
+    <ellipse cx="50" cy="92" rx="46" ry="9" fill="#8a5cc7"/><ellipse cx="50" cy="89" rx="46" ry="9" fill="#b28dff"/></svg>`,
+};
+function layout() {
+  const oW = W, oH = H; W = innerWidth; H = innerHeight; const port = W < H * .9;
+  E = port ? Math.min(W * .44, H * .3) : Math.min(W * .22, H * .46); S = Math.round(E * .3);
+  const spots = port ? { slide: [.27, .52], swing: [.73, .52], seesaw: [.27, .82], merry: [.73, .82] } : { slide: [.14, .8], swing: [.38, .8], seesaw: [.62, .8], merry: [.86, .8] };
+  GND = port ? [H * .86, H - 10] : [H * .84, H - 10];
+  world.style.background = `linear-gradient(#9fdcff 0,#d9f3ff ${port ? 40 : 55}%,#8fd16a ${port ? 40 : 55}%,#7cc25a 100%)`;
+  for (const k in SVG) {
+    let el = EQ[k] && EQ[k].el; if (!el) { el = document.createElement('div'); el.className = 'eq'; el.innerHTML = SVG[k]; world.appendChild(el); }
+    const [fx, fy] = spots[k], x = W * fx - E / 2, y = H * fy - E;
+    Object.assign(el.style, { width: E + 'px', height: E + 'px', transform: `translate(${x}px,${y}px)`, zIndex: Math.round(H * fy) - 40 });
+    EQ[k] = Object.assign(EQ[k] || {}, { el, x, y, cx: x + E / 2, base: y + E });
+  }
+  // 鞦韆的繩子和座位、翹翹板的板子
+  const sw = EQ.swing; if (!sw.seats) sw.seats = [0, 1].map(i => { const r = document.createElement('div'); r.className = 'rope'; r.innerHTML = '<i></i>'; world.appendChild(r); return { el: r, amp: .25, ph: i * 1.3, who: null }; });
+  sw.seats.forEach((s, i) => { s.px = sw.x + E * (i ? .66 : .34); s.py = sw.y + E * .07; s.len = E * .68; Object.assign(s.el.style, { width: E * .22 + 'px', height: s.len + 'px', zIndex: Math.round(sw.base) - 30 }); });
+  const ss = EQ.seesaw; if (!ss.plank) { ss.plank = document.createElement('div'); ss.plank.className = 'plank'; world.appendChild(ss.plank); ss.tilt = 0; ss.who = [null, null]; }
+  Object.assign(ss.plank.style, { width: E * .96 + 'px', height: E * .07 + 'px', zIndex: Math.round(ss.base) - 30 });
+  const mg = EQ.merry; mg.rx = E * .4; mg.ry = E * .08; mg.oy = mg.y + E * .87;
+  if (oW) for (const it of items) { it.x *= W / oW; it.y *= H / oH; }
+  items.forEach(it => it.el.style.fontSize = S + 'px');
+}
+
+/* ---------- 動物 ---------- */
+function add(e, x, y) {
+  const el = document.createElement('div'); el.className = 'it emoji'; el.textContent = e; el.style.fontSize = S + 'px'; world.appendChild(el);
+  const it = { e, el, x, y, mode: 'ground', dir: K.pick([-1, 1]), hop: 0, t: Math.random() * 5, vy: 0 };
+  el.addEventListener('pointerdown', ev => grab(ev, it)); items.push(it); return it;
+}
+function leave(it) { // 從器材上下來
+  const sw = EQ.swing, ss = EQ.seesaw;
+  sw.seats.forEach(s => { if (s.who === it) s.who = null; }); ss.who = ss.who.map(w => w === it ? null : w);
+}
+function grab(ev, it) {
+  ev.preventDefault(); K.audio(); idleAt = performance.now(); $('hand').style.display = 'none';
+  if (drag) return;
+  drag = { it, id: ev.pointerId, moved: 0, t0: performance.now(), prev: it.mode };
+}
+addEventListener('pointermove', e => {
+  if (!drag || e.pointerId !== drag.id) return;
+  const it = drag.it, nx = e.clientX, ny = e.clientY + S * .45;
+  drag.moved += Math.hypot(nx - it.x, ny - it.y);
+  if (drag.moved > 12 && it.mode !== 'held') { leave(it); it.mode = 'held'; K.tone(650, .08, 'sine', .07, 1.4); }
+  if (it.mode === 'held') { if (nx !== it.x) it.dir = nx > it.x ? 1 : -1; it.x = nx; it.y = Math.max(S, Math.min(H - 4, ny)); }
+});
+function release(e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  const { it } = drag; drag = null;
+  if (it.mode !== 'held') return tap(it);
+  drop(it);
+}
+addEventListener('pointerup', release); addEventListener('pointercancel', release);
+const inBox = (k, x, y, pad = 0) => { const q = EQ[k]; return x > q.x - pad && x < q.x + E + pad && y > q.y - pad && y < q.base + S * .3; };
+function drop(it) {
+  const { x, y } = it;
+  if (inBox('slide', x, y)) return startSlide(it);
+  if (inBox('swing', x, y)) { const s = EQ.swing.seats.filter(s => !s.who).sort((a, b) => Math.abs(a.px - x) - Math.abs(b.px - x))[0]; if (s) { s.who = it; s.amp = .7; it.mode = 'swing'; K.say('哇！好高喔！'); return; } }
+  if (inBox('seesaw', x, y)) { const ss = EQ.seesaw, side = x < EQ.seesaw.cx ? 0 : 1, sd = ss.who[side] ? 1 - side : side; if (!ss.who[sd]) { ss.who[sd] = it; it.mode = 'seesaw'; it.side = sd; K.tone(300, .15, 'sine', .12, 1.6); if (ss.who[0] && ss.who[1]) K.say('翹翹板，上上下下'); return; } }
+  if (inBox('merry', x, y)) { const mg = EQ.merry; it.mode = 'merry'; it.th = Math.atan2((y - mg.oy) / mg.ry, (x - mg.cx) / mg.rx); K.say('轉圈圈！'); return; }
+  ground(it);
+}
+function ground(it) { if (it.y < GND[0]) { it.mode = 'fall'; it.vy = 0; it.ty = K.rand(GND[0], GND[1]); } else { it.mode = 'ground'; it.y = Math.min(it.y, GND[1]); } }
+function tap(it) {
+  it.hop = .001; if (SAY[it.e]) K.say(SAY[it.e]); else K.tone(K.rand(600, 900), .15, 'sine', .12, 1.4);
+  if (it.mode === 'swing') { const s = EQ.swing.seats.find(s => s.who === it); s.amp = Math.min(.95, s.amp + .3); K.noise(.3, 900, .6, .1); }
+}
+function startSlide(it) {
+  // 先跳到滑梯頂端，再滑下來
+  const q = EQ.slide; it.mode = 'climb'; it.p = 0; it.from = { x: it.x, y: it.y }; it.dir = 1;
+}
+const slidePt = p => { // 滑道的貝茲曲線（和 SVG 一樣）
+  const q = EQ.slide, P = [[38, 16], [60, 18], [66, 70], [98, 92]], u = 1 - p;
+  const x = u ** 3 * P[0][0] + 3 * u * u * p * P[1][0] + 3 * u * p * p * P[2][0] + p ** 3 * P[3][0], y = u ** 3 * P[0][1] + 3 * u * u * p * P[1][1] + 3 * u * p * p * P[2][1] + p ** 3 * P[3][1];
+  return { x: q.x + x / 100 * E, y: q.y + y / 100 * E };
+};
+
+/* ---------- 每一格 ---------- */
+let lastT = performance.now();
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(.05, (now - lastT) / 1000); lastT = now; const t = now / 1000;
+  // 鞦韆
+  for (const s of EQ.swing.seats) { s.amp = Math.max(s.who ? .3 : .06, s.amp - dt * .03); const a = s.amp * Math.sin(t * 2.6 + s.ph); s.a = a;
+    s.el.style.transform = `translate(${s.px - E * .11}px,${s.py}px) rotate(${-a}rad)`; }
+  // 翹翹板：兩邊都有人就上上下下；只有一邊就那邊沉下去
+  const ss = EQ.seesaw, [L, R] = ss.who, prevT = ss.tilt;
+  const target = L && R ? Math.sin(t * 2.2) * .26 : L ? .26 : R ? -.26 : 0; ss.tilt += (target - ss.tilt) * Math.min(1, dt * 5);
+  if (L && R && Math.sign(Math.cos(t * 2.2)) !== Math.sign(Math.cos((t - dt) * 2.2))) K.tone(220, .12, 'sine', .14, 1.8);
+  const pc = { x: ss.cx, y: ss.y + E * .8 };
+  ss.plank.style.transform = `translate(${pc.x - E * .48}px,${pc.y - E * .035}px) rotate(${-ss.tilt}rad)`;
+  // 旋轉木馬：有人坐就轉、放音樂盒
+  const mg = EQ.merry, riders = items.filter(i => i.mode === 'merry');
+  if (riders.length) { mgAngle += dt * .9; mgT -= dt; if (mgT <= 0) { mgT = .32; const tune = [784, 659, 698, 784, 523, 587, 659, 523]; K.pluck(tune[mgNote++ % tune.length], 'music', .1); } }
+  for (const it of items) {
+    it.t += dt; let rot = 0, z = Math.round(it.y), bob = 0;
+    switch (it.mode) {
+      case 'fall': it.vy += 2000 * dt; it.y += it.vy * dt; if (it.y >= it.ty) { it.y = it.ty; it.mode = 'ground'; it.hop = .001; K.tone(220, .08, 'sine', .1, .7); } break;
+      case 'ground': if (Math.random() < dt * .25) { it.hop = .001; it.dir = K.pick([-1, 1]); it.x = Math.max(S, Math.min(W - S, it.x + it.dir * S * .4)); } break;
+      case 'climb': { it.p += dt * 2; const top = { x: EQ.slide.x + E * .28, y: EQ.slide.y + E * .17 }, k = Math.min(1, it.p);
+        it.x = it.from.x + (top.x - it.from.x) * k; it.y = it.from.y + (top.y - it.from.y) * k - Math.sin(k * Math.PI) * S;
+        if (k >= 1) { it.mode = 'slide'; it.p = 0; K.say('溜滑梯囉！'); K.tone(500, .9, 'sine', .1, 2.2, .1); } z = Math.round(EQ.slide.base) + 5; break; }
+      case 'slide': { it.p += dt * (0.5 + it.p * 1.2); const k = Math.min(1, it.p), q = slidePt(k), q2 = slidePt(Math.min(1, k + .02)); it.x = q.x; it.y = q.y + S * .1; rot = Math.atan2(q2.y - q.y, q2.x - q.x) * .7;
+        if (k >= 1) { it.mode = 'fall'; it.vy = -300; it.ty = Math.max(GND[0], Math.min(GND[1], EQ.slide.base + S * .3)); it.x += S * .3; K.cheer(); } z = Math.round(EQ.slide.base) + 5; break; }
+      case 'swing': { const s = EQ.swing.seats.find(s => s.who === it); it.x = s.px + Math.sin(s.a) * s.len; it.y = s.py + Math.cos(s.a) * s.len - s.len * .04; rot = -s.a; z = Math.round(EQ.swing.base) - 20; break; }
+      case 'seesaw': { const d = (it.side ? 1 : -1) * E * .4; it.x = pc.x + Math.cos(ss.tilt) * d; it.y = pc.y - d * Math.sin(ss.tilt) - E * .03; rot = -ss.tilt; it.dir = it.side ? -1 : 1; z = Math.round(ss.base) - 20; break; }
+      case 'merry': { const th = it.th + mgAngle; it.x = mg.cx + Math.cos(th) * mg.rx; it.y = mg.oy + Math.sin(th) * mg.ry; bob = Math.sin(t * 4 + it.th * 3) * S * .08; it.dir = -Math.sin(th) > 0 ? 1 : -1;
+        z = Math.round(mg.base) + (Math.sin(th) > 0 ? 5 : -45); break; }
+    }
+    if (it.hop > 0) { it.hop += dt * 2.6; if (it.hop >= 1) it.hop = 0; }
+    const hy = it.hop > 0 ? -Math.sin(it.hop * Math.PI) * S * .4 : 0, lift = it.mode === 'held' ? 1.2 : 1;
+    it.el.style.transform = `translate(${it.x - S / 2}px,${it.y - S + hy - bob}px) rotate(${rot}rad) scale(${lift * (it.dir > 0 ? -1 : 1)},${lift})`;
+    it.el.style.zIndex = it.mode === 'held' ? 99999 : z;
+  }
+  // 很久沒動：示範把動物拖到溜滑梯
+  const h = $('hand'), f = items.find(i => i.mode === 'ground');
+  if (!drag && f && now - idleAt > 7000) { const k = ((now - idleAt) / 2200) % 1, tx = EQ.slide.x + E * .3, ty = EQ.slide.y + E * .3;
+    h.style.display = 'block'; h.style.transform = `translate(${f.x + (tx - f.x) * Math.min(1, k * 1.3) - 20}px,${f.y - S * .5 + (ty - f.y) * Math.min(1, k * 1.3)}px)`; } else h.style.display = 'none';
+}
+
+layout(); addEventListener('resize', layout);
+for (let i = 0; i < 3; i++) { const c = document.createElement('div'); c.className = 'cloud emoji'; c.textContent = '☁️'; c.style.left = (10 + i * 32) + '%'; c.style.top = (6 + i * 7) + '%'; world.appendChild(c); }
+['🐕', '🐈', '🐖', '🦆', '🐑', '🐘'].forEach((e, i) => add(e, W * (.1 + i * .16), K.rand(GND[0], GND[1])));
+setTimeout(() => K.say('帶動物去公園玩吧！'), 500);
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

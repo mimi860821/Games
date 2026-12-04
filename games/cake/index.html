@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#ffe4ec">
+<link rel="manifest" href="../../manifest.webmanifest">
+<link rel="apple-touch-icon" href="../../icons/icon-180.png">
+<link rel="stylesheet" href="../../common/kid.css">
+<title>蛋糕店</title>
+<style>
+:root{--bg:#ffe4ec}
+canvas#c{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+.top{position:fixed;left:0;right:0;top:0;justify-content:space-between;pointer-events:none}
+.top>*{pointer-events:auto}
+#tray{position:fixed;left:50%;transform:translateX(-50%);bottom:max(10px,env(safe-area-inset-bottom));display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:clamp(5px,1.2vw,10px);background:rgba(255,255,255,.6);padding:8px 10px;border-radius:28px;max-width:calc(100vw - 16px);width:max-content;z-index:5}
+.t{width:clamp(50px,min(8.5vw,10vh),78px);height:clamp(50px,min(8.5vw,10vh),78px);border-radius:20px;border:4px solid transparent;background:#fff;box-shadow:0 4px 0 rgba(0,0,0,.13);font-size:clamp(28px,min(5vw,6vh),44px);display:flex;align-items:center;justify-content:center;cursor:pointer;touch-action:none;-webkit-tap-highlight-color:transparent;padding:0}
+.t.on{border-color:#ff8c1a}
+.t:active{transform:translateY(3px)}
+.t i{display:block;width:70%;height:46%;border-radius:10px 10px 8px 8px;box-shadow:inset 0 -6px 0 rgba(0,0,0,.12)}
+.sep{width:4px;align-self:stretch;border-radius:2px;background:rgba(0,0,0,.1)}
+#held{position:fixed;left:0;top:0;font-size:clamp(46px,9vmin,80px);pointer-events:none;z-index:30;display:none}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="top"><a class="round emoji" href="../../" aria-label="回到遊戲選單">🏠</a><button class="round emoji" id="new" aria-label="做新的蛋糕">🔄</button></div>
+<div id="tray">
+  <button class="t" data-layer="0" aria-label="巧克力蛋糕"><i style="background:#8b5a3c"></i></button>
+  <button class="t" data-layer="1" aria-label="香草蛋糕"><i style="background:#ffd98a"></i></button>
+  <button class="t" data-layer="2" aria-label="草莓蛋糕"><i style="background:#ff9fbb"></i></button>
+  <div class="sep"></div>
+  <button class="t" id="cream" aria-label="擠奶油"><svg viewBox="0 0 64 64" width="80%" height="80%"><path d="M14 10h36L36 46h-8z" fill="#f2f2f2" stroke="#c8c8c8" stroke-width="3" stroke-linejoin="round"/><path d="M28 46h8l-2 8h-4z" fill="#c8c8c8"/><circle cx="32" cy="58" r="5" fill="#fff" stroke="#ffb3c7" stroke-width="2"/></svg></button>
+  <div class="sep"></div>
+  <button class="t emoji" data-top="🍓">🍓</button><button class="t emoji" data-top="🍒">🍒</button><button class="t emoji" data-top="🫐">🫐</button><button class="t emoji" data-top="🍫">🍫</button><button class="t emoji" data-top="🍬">🍬</button><button class="t emoji" data-top="⭐">⭐</button>
+  <div class="sep"></div>
+  <button class="t emoji" id="candle" aria-label="插蠟燭">🕯️</button>
+</div>
+<div id="held" class="emoji"></div>
+<script src="../../common/kid.js"></script>
+<script>
+(() => {
+// 蛋糕店：疊蛋糕、擠奶油、放水果、插蠟燭，唱生日快樂歌，點火焰把蠟燭吹熄，點小動物分蛋糕
+const K = Kid, $ = id => document.getElementById(id), cv = $('c'), ctx = cv.getContext('2d');
+const FONT = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
+const LAYERS = [{ c: '#8b5a3c', top: '#5d3520', d: '#6e4429' }, { c: '#ffd98a', top: '#fff3d4', d: '#f0c46a' }, { c: '#ff9fbb', top: '#ff7aa2', d: '#f088a8' }];
+let W, H, DPR, CW, LH, PY, CX;
+let layers = [], creams = [], tops = [], candles = [], mode = null, phase = 'build', singing = 0, guests = [], idleAt = performance.now();
+function resize() {
+  DPR = Math.min(devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight; cv.width = W * DPR; cv.height = H * DPR; ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  const tray = $('tray').getBoundingClientRect().height + 20;
+  CW = Math.min(W * .42, (H - tray - 90) * .85); LH = CW * .24; PY = H - tray - CW * .12; CX = W / 2;
+  guests = [{ e: '🧸', x: CX - CW * .95, hop: 0 }, { e: '🐇', x: CX + CW * .95, hop: 0 }];
+}
+addEventListener('resize', resize); resize();
+const layerGeo = i => { const w = CW * (1 - .13 * i), bot = PY - i * LH; return { w, bot, top: bot - LH, ry: w * .13 }; };
+const topY = () => layers.length ? layerGeo(layers.length - 1).top : PY;
+
+/* ---------- 工具 ---------- */
+document.querySelectorAll('[data-layer]').forEach(b => b.onclick = () => {
+  K.audio(); idleAt = performance.now();
+  if (phase === 'blown') { phase = 'build'; candles = []; }
+  if (phase !== 'build') return;
+  if (layers.length >= 3) { b.classList.remove('wig'); K.tone(300, .15, 'sine', .08); return; }
+  layers.push({ k: +b.dataset.layer, drop: 1 }); K.tone(200, .25, 'sine', .2, .6, .15); K.vib(15);
+  if (layers.length === 1) K.say('做一個蛋糕吧！');
+});
+$('cream').onclick = () => { K.audio(); mode = mode === 'cream' ? null : 'cream'; $('cream').classList.toggle('on', mode === 'cream'); K.tone(600, .1, 'sine', .08, 1.4); };
+$('candle').onclick = () => {
+  K.audio(); idleAt = performance.now();
+  if (!layers.length) { K.tone(300, .15, 'sine', .08); return; }
+  if (phase === 'blown') { phase = 'build'; candles = []; }
+  if (candles.length >= 5) return;
+  const g = layerGeo(layers.length - 1), n = candles.length;
+  candles.push({ x: 0, lit: 0, out: 0 }); candles.forEach((c, i) => c.x = (i - (candles.length - 1) / 2) * g.w * .16);
+  K.tone(900, .08, 'square', .05); setTimeout(() => { candles.forEach(c => { if (!c.out) c.lit = 1; }); K.noise(.3, 3000, 1, .12); }, 300);
+  clearTimeout(singTimer); singTimer = setTimeout(sing, 1800);
+};
+let singTimer;
+// 生日快樂歌
+function sing() {
+  if (!candles.some(c => c.lit && !c.out)) return;
+  phase = 'sing'; K.say('生日快樂！');
+  const N = { G: 392, A: 440, B: 494, C: 523, D: 587, E: 659, F: 698, g: 784 };
+  const song = [['G', .75], ['G', .25], ['A', 1], ['G', 1], ['C', 1], ['B', 2], ['G', .75], ['G', .25], ['A', 1], ['G', 1], ['D', 1], ['C', 2], ['G', .75], ['G', .25], ['g', 1], ['E', 1], ['C', 1], ['B', 1], ['A', 2], ['F', .75], ['F', .25], ['E', 1], ['C', 1], ['D', 1], ['C', 2.5]];
+  let t = 1.2; const beat = .38; for (const [n, d] of song) { K.pluck(N[n], 'music', .22, t); t += d * beat; }
+  singing = performance.now() + t * 1000;
+  setTimeout(() => { if (phase === 'sing') { phase = 'blow'; K.say('吹蠟燭囉！'); } }, t * 1000);
+}
+$('new').onclick = () => { K.audio(); layers = []; creams = []; tops = []; candles = []; phase = 'build'; clearTimeout(singTimer); K.noise(.4, 1500, .7, .12); };
+
+/* ---------- 拖水果 ---------- */
+const held = $('held'); let drag = null;
+document.querySelectorAll('[data-top]').forEach(b => b.addEventListener('pointerdown', e => {
+  e.preventDefault(); K.audio(); idleAt = performance.now();
+  drag = { e: b.dataset.top, id: e.pointerId, x: e.clientX, y: e.clientY, moved: 0 }; held.textContent = drag.e; held.style.display = 'block'; place();
+}));
+function place() { const s = held.offsetWidth || 70; held.style.transform = `translate(${drag.x - s / 2}px,${drag.y - s * .9}px)`; }
+addEventListener('pointermove', e => { if (!drag || e.pointerId !== drag.id) return; drag.moved += Math.hypot(e.clientX - drag.x, e.clientY - drag.y); drag.x = e.clientX; drag.y = e.clientY; place(); });
+function dropTop(e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  const d = drag; drag = null; held.style.display = 'none';
+  if (!layers.length) { K.tone(300, .15, 'sine', .08); return; }
+  let x = d.x, y = d.y - (held.offsetWidth || 70) * .4;
+  // 只點一下：放在蛋糕上面隨便一個地方
+  if (d.moved < 15) { const g = layerGeo(layers.length - 1); x = CX + K.rand(-.32, .32) * g.w; y = g.top + K.rand(-.6, .6) * g.ry; }
+  const li = layerAt(x, y); if (li < 0) { K.tone(300, .15, 'sine', .08); return; }
+  tops.push({ e: d.e, dx: x - CX, y, li, drop: 1, s: CW * K.rand(.13, .16) });
+  K.tone(K.rand(700, 1000), .12, 'sine', .12, 1.5);
+}
+addEventListener('pointerup', dropTop); addEventListener('pointercancel', dropTop);
+// 這個點在第幾層蛋糕上（看側面或上面）
+function layerAt(x, y) {
+  for (let i = layers.length - 1; i >= 0; i--) { const g = layerGeo(i); if (Math.abs(x - CX) < g.w / 2 + 6 && y > g.top - g.ry * 1.2 && y < g.bot + 6) return i; }
+  return -1;
+}
+
+/* ---------- 畫面上的手指：擠奶油、吹蠟燭、點小動物 ---------- */
+let cream = null;
+cv.addEventListener('pointerdown', e => {
+  e.preventDefault(); K.audio(); idleAt = performance.now();
+  const x = e.clientX, y = e.clientY;
+  for (const g of guests) if (Math.abs(x - g.x) < CW * .25 && y > PY - CW * .5 && y < PY + 20) return feed(g);
+  if (blowAt(x, y)) { try { cv.setPointerCapture(e.pointerId); } catch (_) {} cream = { id: e.pointerId, blow: 1 }; return; }
+  if (mode === 'cream' || layerAt(x, y) >= 0 && phase === 'build') { try { cv.setPointerCapture(e.pointerId); } catch (_) {} cream = { id: e.pointerId, last: null }; squeeze(x, y); }
+});
+cv.addEventListener('pointermove', e => { if (!cream || e.pointerId !== cream.id) return; if (cream.blow) blowAt(e.clientX, e.clientY); else squeeze(e.clientX, e.clientY); });
+const upC = e => { if (cream && e.pointerId === cream.id) cream = null; }; cv.addEventListener('pointerup', upC); cv.addEventListener('pointercancel', upC);
+function squeeze(x, y) {
+  const li = layerAt(x, y); if (li < 0) return;
+  if (cream.last && Math.hypot(x - cream.last.x, y - cream.last.y) < CW * .045) return;
+  cream.last = { x, y }; if (creams.length > 220) creams.shift();
+  creams.push({ dx: x - CX, y, li, r: CW * K.rand(.035, .05), c: K.pick(['#ffffff', '#ffffff', '#ffd1e0', '#fff1b8']) });
+  K.noise(.08, 1200, 2, .08);
+}
+function blowAt(x, y) {
+  if (phase !== 'blow' && phase !== 'sing') return false;
+  const g = layerGeo(layers.length - 1); let hit = false;
+  for (const c of candles) { const fx = CX + c.x, fy = g.top - CW * .2; if (c.lit && !c.out && Math.hypot(x - fx, y - fy) < CW * .12) { c.out = 1; hit = true; K.noise(.3, 900, .5, .2, 0, 'lowpass'); for (let i = 0; i < 3; i++) K.fx('💨', fx, fy, { vx: K.rand(-40, 40), vy: -80, g: 0, life: 1, size: 26, spin: 0 }); } }
+  if (hit && candles.every(c => c.out)) { phase = 'blown'; setTimeout(() => { K.cheer(); K.party(); K.say('生日快樂！'); guests.forEach(g => g.hop = 1); }, 300); }
+  return hit || candles.some(c => c.lit && !c.out && Math.hypot(x - (CX + c.x), y - (layerGeo(layers.length - 1).top - CW * .2)) < CW * .3);
+}
+function feed(g) {
+  g.hop = 1;
+  if (!layers.length || phase === 'sing' || phase === 'blow') { K.tone(500, .15, 'sine', .1, 1.4); return; }
+  K.fx('🍰', CX, topY() - CW * .1, { vx: (g.x - CX) * 1.6, vy: -420, g: 900, life: .7, size: CW * .2, spin: 1 });
+  setTimeout(() => { K.burst(g.x, PY - CW * .35, ['💖', '💕'], 4, 28); K.noise(.2, 2500, 2, .12); }, 650);
+  K.say('嗯～好好吃！謝謝你！');
+}
+
+/* ---------- 畫 ---------- */
+function drawLayer(i, k, dropY) {
+  const g = layerGeo(i), L = LAYERS[k], x = CX - g.w / 2, bot = g.bot + dropY, top = g.top + dropY;
+  ctx.fillStyle = L.d; ctx.beginPath(); ctx.ellipse(CX, bot, g.w / 2, g.ry, 0, 0, Math.PI); ctx.fill();
+  ctx.fillStyle = L.c; ctx.fillRect(x, top, g.w, LH);
+  ctx.fillStyle = 'rgba(255,255,255,.18)'; ctx.fillRect(x + g.w * .08, top, g.w * .06, LH);
+  ctx.fillStyle = L.c; ctx.beginPath(); ctx.ellipse(CX, top, g.w / 2, g.ry, 0, 0, 6.283); ctx.fill();
+  // 頂上的糖霜，邊緣流下來
+  ctx.fillStyle = L.top; ctx.beginPath(); ctx.ellipse(CX, top, g.w / 2, g.ry, 0, 0, 6.283); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(x, top);
+  for (let j = 0; j <= 10; j++) { const xx = x + g.w * j / 10, dy = g.ry * Math.sin(Math.acos(Math.max(-1, Math.min(1, (xx - CX) / (g.w / 2))))) + (j % 2 ? LH * .28 : LH * .1); ctx.lineTo(xx, top + dy); }
+  ctx.lineTo(x + g.w, top); ctx.fill();
+}
+let lastT = performance.now();
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(.05, (now - lastT) / 1000); lastT = now; const t = now / 1000;
+  // 店裡的背景
+  ctx.fillStyle = '#ffe4ec'; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = '#ffd3e0'; for (let x = 0; x < W; x += 60) ctx.fillRect(x, 0, 30, PY - CW * .1);
+  ctx.fillStyle = '#f2b38b'; ctx.fillRect(0, PY - CW * .05, W, H); ctx.fillStyle = '#e39d72'; ctx.fillRect(0, PY - CW * .05, W, 10);
+  for (let i = 0; i < 6; i++) { ctx.fillStyle = ['#ff6b6b', '#ffd93d', '#6bcbff', '#b28dff', '#6bdb8f', '#ff9fd0'][i]; ctx.beginPath(); ctx.moveTo((i + .1) * W / 6, 70); ctx.lineTo((i + .9) * W / 6, 70); ctx.lineTo((i + .5) * W / 6, 70 + 40); ctx.fill(); }
+  // 客人
+  for (const g of guests) { g.hop = Math.max(0, g.hop - dt * 1.5); const hy = Math.abs(Math.sin(g.hop * Math.PI * 2)) * CW * .15;
+    ctx.font = `${CW * .42}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom'; ctx.fillText(g.e, g.x, PY + CW * .05 - hy); }
+  // 盤子
+  ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.ellipse(CX, PY + 4, CW * .66, CW * .16, 0, 0, 6.283); ctx.fill();
+  ctx.fillStyle = '#dfe8f2'; ctx.beginPath(); ctx.ellipse(CX, PY + 4, CW * .5, CW * .1, 0, 0, 6.283); ctx.fill();
+  if (!layers.length) { ctx.globalAlpha = .5 + .5 * Math.sin(t * 4); ctx.font = `${CW * .2}px ${FONT}`; ctx.textBaseline = 'middle'; ctx.fillText('👇', CX, PY - CW * .3); ctx.globalAlpha = 1; }
+  layers.forEach((l, i) => {
+    l.drop = Math.max(0, l.drop - dt * 3.5); const dy = -l.drop * l.drop * H * .5;
+    drawLayer(i, l.k, dy);
+    for (const c of creams) if (c.li === i) { ctx.fillStyle = c.c; ctx.beginPath(); ctx.arc(CX + c.dx, c.y + dy, c.r, 0, 6.283); ctx.fill(); ctx.beginPath(); ctx.arc(CX + c.dx, c.y + dy - c.r * .7, c.r * .6, 0, 6.283); ctx.fill(); ctx.strokeStyle = 'rgba(0,0,0,.07)'; ctx.lineWidth = 2; ctx.stroke(); }
+    for (const p of tops) if (p.li === i) { p.drop = Math.max(0, p.drop - dt * 4); ctx.font = `${p.s}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom'; ctx.fillText(p.e, CX + p.dx, p.y + dy - p.drop * 120 + p.s * .3); }
+  });
+  // 蠟燭
+  if (layers.length) {
+    const g = layerGeo(layers.length - 1);
+    for (const c of candles) {
+      const x = CX + c.x, y = g.top, h = CW * .16, w = CW * .035;
+      ctx.fillStyle = '#7fc8ff'; ctx.fillRect(x - w / 2, y - h, w, h); ctx.fillStyle = '#fff'; for (let k = 0; k < 3; k++) ctx.fillRect(x - w / 2, y - h + k * h / 3 + 4, w, h / 9);
+      ctx.strokeStyle = '#333'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x, y - h); ctx.lineTo(x, y - h - 6); ctx.stroke();
+      if (c.lit && !c.out) { const fl = 1 + Math.sin(t * 20 + c.x) * .12; ctx.fillStyle = '#ffb627'; ctx.beginPath(); ctx.ellipse(x, y - h - CW * .045, CW * .028 * fl, CW * .05 * fl, 0, 0, 6.283); ctx.fill(); ctx.fillStyle = '#fff3a0'; ctx.beginPath(); ctx.ellipse(x, y - h - CW * .035, CW * .013, CW * .025, 0, 0, 6.283); ctx.fill(); }
+    }
+  }
+  if (phase === 'blow' && Math.floor(t * 2) % 2 && layers.length) { const g = layerGeo(layers.length - 1), c = candles.find(c => !c.out); if (c) { ctx.font = `${CW * .14}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.fillText('👆', CX + c.x + CW * .05, g.top - CW * .17); } }
+}
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

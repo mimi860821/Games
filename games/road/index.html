@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#9ed36a">
+<link rel="manifest" href="../../manifest.webmanifest">
+<link rel="apple-touch-icon" href="../../icons/icon-180.png">
+<link rel="stylesheet" href="../../common/kid.css">
+<title>蓋馬路</title>
+<style>
+:root{--bg:#9ed36a}
+canvas#c{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+.top{position:fixed;left:0;right:0;top:0;justify-content:space-between;pointer-events:none}
+.top>*{pointer-events:auto}
+#erase svg{width:70%;height:70%}
+#tray{position:fixed;left:50%;transform:translateX(-50%);bottom:max(10px,env(safe-area-inset-bottom));display:flex;flex-wrap:wrap;justify-content:center;gap:clamp(6px,1.4vw,12px);background:rgba(255,255,255,.55);padding:8px 12px;border-radius:28px;max-width:calc(100vw - 20px);width:max-content;z-index:5}
+#tray button{width:clamp(58px,min(10vw,11vh),88px);height:clamp(48px,min(8vw,9vh),70px);border-radius:20px;border:4px solid transparent;background:#fff;box-shadow:0 4px 0 rgba(0,0,0,.14);padding:2px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+#tray button.on{border-color:#ff8c1a}
+#tray button:active{transform:translateY(3px)}
+#tray canvas{width:100%;height:100%;display:block;pointer-events:none}
+#hand{position:fixed;left:0;top:0;font-size:clamp(44px,8vmin,70px);pointer-events:none;z-index:8;display:none}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="top"><a class="round emoji" href="../../" aria-label="回到遊戲選單">🏠</a><button class="round" id="erase" aria-label="全部擦掉"><svg viewBox="0 0 64 64"><g transform="rotate(-35 32 32)"><rect x="8" y="20" width="48" height="24" rx="6" fill="#ff8fb3"/><rect x="8" y="20" width="18" height="24" rx="6" fill="#5aa9ff"/><rect x="20" y="20" width="6" height="24" fill="#5aa9ff"/></g><path d="M14 54h36" stroke="#c9d3e0" stroke-width="4" stroke-linecap="round"/></svg></button></div>
+<div id="tray"></div>
+<div id="hand" class="emoji">👆</div>
+<script src="../../common/kid.js"></script>
+<script src="../../common/vehicles.js"></script>
+<script>
+(() => {
+// 蓋馬路：手指畫一條路，選好的車子就沿著路開（開到底會掉頭，頭尾接起來就繞圈圈）
+const K = Kid, $ = id => document.getElementById(id), cv = $('c'), ctx = cv.getContext('2d');
+const VS = window.VEHICLES, PICK = ['car', 'bus', 'fire', 'police', 'ambulance', 'garbage', 'mixer', 'icecream'].map(id => VS.find(v => v.id === id)).filter(Boolean);
+let W, H, DPR, RW, bg = null, roads = [], cars = [], drawing = null, sel = PICK[0], idleAt = performance.now();
+function resize() {
+  const oW = W, oH = H; DPR = Math.min(devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight; cv.width = W * DPR; cv.height = H * DPR; ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  RW = Math.max(46, Math.min(W, H) * .09); makeBg();
+  if (oW) for (const r of roads) { r.pts.forEach(p => { p.x *= W / oW; p.y *= H / oH; }); measure(r); }
+}
+// 背景：草地、花、小樹（畫一次存起來）
+function makeBg() {
+  bg = document.createElement('canvas'); bg.width = W * DPR; bg.height = H * DPR; const b = bg.getContext('2d'); b.setTransform(DPR, 0, 0, DPR, 0, 0);
+  b.fillStyle = '#9ed36a'; b.fillRect(0, 0, W, H);
+  let seed = 7; const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
+  for (let i = 0; i < 160; i++) { b.fillStyle = rnd() < .5 ? '#8fc75c' : '#addc7c'; b.beginPath(); b.ellipse(rnd() * W, rnd() * H, 10 + rnd() * 30, 6 + rnd() * 14, 0, 0, 6.283); b.fill(); }
+  b.font = `${Math.min(W, H) * .07}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`; b.textAlign = 'center'; b.textBaseline = 'middle'; b.globalAlpha = .9;
+  for (let i = 0; i < 9; i++) b.fillText(['🌳', '🌷', '🌼', '🏠', '🌲', '🏫', '🌻', '🏪', '🌳'][i], (i % 3 + .3 + rnd() * .4) * W / 3, (Math.floor(i / 3) + .25 + rnd() * .5) * H / 3);
+}
+addEventListener('resize', resize); resize();
+
+/* ---------- 車子選單 ---------- */
+PICK.forEach(v => {
+  const b = document.createElement('button'), c = document.createElement('canvas'); b.appendChild(c); b.setAttribute('aria-label', v.name); $('tray').appendChild(b);
+  c.width = 150; c.height = 110; const x = c.getContext('2d'); x.translate(75, 92); x.scale(.95, .95); v.draw(x, 0, 0);
+  b.onclick = () => {
+    K.audio(); sel = v; [...$('tray').children].forEach(o => o.classList.toggle('on', o === b)); v.horn(); idleAt = performance.now();
+    // 已經有路的話，把這台車放到一條路上
+    const rs = roads.filter(r => cars.filter(c => c.r === r).length < 3);
+    if (rs.length) addCar(K.pick(rs), v);
+  };
+  if (v === sel) b.classList.add('on');
+});
+
+/* ---------- 路 ---------- */
+function measure(r) { r.cum = [0]; for (let i = 1; i < r.pts.length; i++) r.cum.push(r.cum[i - 1] + Math.hypot(r.pts[i].x - r.pts[i - 1].x, r.pts[i].y - r.pts[i - 1].y)); r.len = r.cum[r.cum.length - 1]; }
+function smooth(p) { // Chaikin 讓手畫的線變圓滑
+  if (p.length < 3) return p; const o = [p[0]];
+  for (let i = 0; i < p.length - 1; i++) { const a = p[i], b = p[i + 1]; o.push({ x: a.x * .75 + b.x * .25, y: a.y * .75 + b.y * .25 }, { x: a.x * .25 + b.x * .75, y: a.y * .25 + b.y * .75 }); }
+  o.push(p[p.length - 1]); return o;
+}
+function at(r, s) { // 路上距離 s 的位置和方向
+  if (r.loop) s = ((s % r.len) + r.len) % r.len; else s = Math.max(0, Math.min(r.len, s));
+  let lo = 0, hi = r.cum.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (r.cum[m] <= s) lo = m; else hi = m; }
+  const a = r.pts[lo], b = r.pts[hi], k = (s - r.cum[lo]) / Math.max(1e-6, r.cum[hi] - r.cum[lo]);
+  return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, a: Math.atan2(b.y - a.y, b.x - a.x) };
+}
+function addCar(r, v) { cars.push({ r, v, s: r.loop ? K.rand(0, r.len) : 0, dir: 1, sp: K.rand(110, 150) * RW / 60, rot: 0, bump: 0, wait: 0 }); }
+
+/* ---------- 手指 ---------- */
+const carAt = (x, y) => cars.find(c => { const p = at(c.r, c.s); return Math.hypot(p.x - x, p.y - y) < RW * .9; });
+cv.addEventListener('pointerdown', e => {
+  e.preventDefault(); K.audio(); idleAt = performance.now(); $('hand').style.display = 'none';
+  const x = e.clientX, y = e.clientY, c = carAt(x, y);
+  if (c) { c.v.horn(); c.bump = 1; K.vib(15); return; }
+  if (drawing) return;
+  try { cv.setPointerCapture(e.pointerId); } catch (_) {}
+  drawing = { id: e.pointerId, pts: [{ x, y }] };
+});
+cv.addEventListener('pointermove', e => {
+  if (!drawing || e.pointerId !== drawing.id) return;
+  const p = { x: e.clientX, y: e.clientY }, q = drawing.pts[drawing.pts.length - 1];
+  if (Math.hypot(p.x - q.x, p.y - q.y) < 10) return;
+  drawing.pts.push(p); idleAt = performance.now();
+  if (Math.random() < .2) K.noise(.06, 400, 1, .05, 0, 'lowpass');
+});
+function endRoad(e) {
+  if (!drawing || e.pointerId !== drawing.id) return;
+  let pts = drawing.pts; drawing = null;
+  const r = { pts: smooth(smooth(pts)) }; measure(r);
+  if (r.len < RW * 1.5) return;
+  const a = r.pts[0], b = r.pts[r.pts.length - 1];
+  if (r.len > RW * 6 && Math.hypot(a.x - b.x, a.y - b.y) < RW * 1.3) { r.pts.push({ ...a }); measure(r); r.loop = true; }
+  roads.push(r); if (roads.length > 8) { const old = roads.shift(); cars = cars.filter(c => c.r !== old); }
+  addCar(r, sel); sel.horn(); K.say(r.loop ? '繞圈圈囉！' : '出發囉！');
+  K.pluck(523, 'bell', .2); K.pluck(784, 'bell', .2, .12);
+}
+cv.addEventListener('pointerup', endRoad); cv.addEventListener('pointercancel', endRoad);
+$('erase').onclick = () => { K.audio(); if (!roads.length) return; roads = []; cars = []; K.noise(.5, 2500, .7, .15, 0, 'bandpass', 600); idleAt = performance.now(); };
+
+/* ---------- 畫 ---------- */
+function strokePath(pts, w, col, dash) {
+  if (pts.length < 2) return;
+  ctx.strokeStyle = col; ctx.lineWidth = w; ctx.setLineDash(dash || []);
+  ctx.beginPath(); ctx.moveTo(pts[0].x, pts[0].y); for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y); ctx.stroke(); ctx.setLineDash([]);
+}
+function drawRoad(pts) { ctx.lineCap = ctx.lineJoin = 'round'; strokePath(pts, RW + 10, '#5b616b'); strokePath(pts, RW, '#80868f'); ctx.lineCap = 'butt'; strokePath(pts, Math.max(3, RW * .07), '#fff', [RW * .35, RW * .35]); }
+let lastT = performance.now();
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(.05, (now - lastT) / 1000); lastT = now; const t = now / 1000;
+  ctx.drawImage(bg, 0, 0, W, H);
+  // 先畫所有路的邊，再畫路面，交叉的地方才不會有一條邊線切過去
+  ctx.lineCap = ctx.lineJoin = 'round';
+  for (const r of roads) strokePath(r.pts, RW + 10, '#5b616b');
+  for (const r of roads) strokePath(r.pts, RW, '#80868f');
+  ctx.lineCap = 'butt'; for (const r of roads) strokePath(r.pts, Math.max(3, RW * .07), '#fff', [RW * .35, RW * .35]);
+  if (drawing) drawRoad(drawing.pts);
+  for (const c of cars) {
+    if (c.wait > 0) c.wait -= dt;
+    else { c.s += c.dir * c.sp * dt; c.rot += c.dir * c.sp * dt / (RW * .2);
+      if (!c.r.loop && (c.s >= c.r.len || c.s <= 0)) { c.s = Math.max(0, Math.min(c.r.len, c.s)); c.dir *= -1; c.wait = .5; if (Math.random() < .5) c.v.horn(); } }
+    c.bump = Math.max(0, c.bump - dt * 3);
+    const p = at(c.r, c.s), a = c.dir > 0 ? p.a : p.a + Math.PI, k = RW / 70;
+    ctx.save(); ctx.translate(p.x, p.y);
+    // 車頭朝前進方向；往左開時左右翻過來，輪子才會在下面
+    if (Math.cos(a) >= 0) ctx.rotate(a); else { ctx.rotate(a + Math.PI); ctx.scale(-1, 1); }
+    ctx.scale(k * (1 + c.bump * .15), k * (1 - c.bump * .1)); ctx.translate(0, 34 - Math.abs(Math.sin(t * 14)) * 1.5);
+    c.v.draw(ctx, c.rot, t); ctx.restore();
+  }
+  // 很久沒動：示範畫一條路
+  const h = $('hand');
+  if (!drawing && now - idleAt > (roads.length ? 15000 : 3000)) { const k = ((now - idleAt) / 2500) % 1; h.style.display = 'block'; h.style.transform = `translate(${W * (.2 + .6 * k)}px,${H * .45 + Math.sin(k * 6.283) * H * .12}px)`; } else h.style.display = 'none';
+}
+setTimeout(() => K.say('畫一條馬路，車子就會開喔'), 500);
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

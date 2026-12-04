@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#bfe6ff">
+<link rel="manifest" href="../../manifest.webmanifest">
+<link rel="apple-touch-icon" href="../../icons/icon-180.png">
+<link rel="stylesheet" href="../../common/kid.css">
+<title>穿衣服</title>
+<style>
+:root{--bg:#bfe6ff}
+body{transition:background .8s}
+body.sun{background:linear-gradient(#8fd3ff,#e8f7ff 70%,#9be07a 70%)}
+body.rain{background:linear-gradient(#7d8ea3,#b9c4d0 70%,#7fae6a 70%)}
+body.snow{background:linear-gradient(#a9c7e8,#eef5ff 70%,#fafdff 70%)}
+#fx{position:fixed;inset:0;pointer-events:none;z-index:50}
+#kid{position:fixed;left:0;top:0;touch-action:none}
+#kid svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+#kid .wear,#kid .head{position:absolute;line-height:1;transform:translate(-50%,-50%);touch-action:none}
+#kid .head{pointer-events:none}
+#kid.shiver{animation:shiver .12s linear 10}
+#kid.hop{animation:hop .5s ease 2}
+@keyframes shiver{0%,100%{translate:0}50%{translate:6px 0}}
+@keyframes hop{0%,100%{translate:0 0}50%{translate:0 -6%}}
+#tray{position:fixed;display:grid;gap:6px;overflow:auto;z-index:20;padding:8px;background:rgba(255,255,255,.55);border-radius:22px;touch-action:pan-y}
+#tray .t{display:flex;align-items:center;justify-content:center;background:#fff;border-radius:16px;box-shadow:0 3px 0 rgba(0,0,0,.12);line-height:1;touch-action:none;user-select:none}
+#tray .t.on{background:#fff3b0;box-shadow:0 0 0 4px #ffcc00}
+.ghost{position:fixed;left:0;top:0;line-height:1;pointer-events:none;z-index:200;transform:translate(-50%,-50%)}
+.top{position:fixed;left:0;right:0;top:0;z-index:100;pointer-events:none;display:flex;gap:10px;padding:10px;align-items:flex-start}
+.top .round{pointer-events:auto}
+.top .sp{flex:1}
+.round.sel{box-shadow:0 0 0 5px #ffcc00}
+#say{position:fixed;z-index:60;font-size:clamp(40px,8vmin,70px);pointer-events:none;opacity:0;transition:opacity .3s}
+</style>
+</head>
+<body class="sun">
+<canvas id="fx"></canvas>
+<div id="kid"><svg id="body" viewBox="0 0 100 160"></svg><div class="head emoji" id="head">🐻</div></div>
+<div id="tray" data-scroll></div>
+<div id="say" class="emoji"></div>
+<div class="top">
+  <a class="round emoji" href="../../" aria-label="回到遊戲選單">🏠</a>
+  <button class="round emoji" id="who" aria-label="換一隻動物">🔄</button>
+  <span class="sp"></span>
+  <button class="round emoji sel" data-w="sun" aria-label="晴天">☀️</button>
+  <button class="round emoji" data-w="rain" aria-label="下雨">🌧️</button>
+  <button class="round emoji" data-w="snow" aria-label="下雪">❄️</button>
+</div>
+<script src="../../common/kid.js"></script>
+<script>
+(() => {
+// 穿衣服：把衣服拖到（或點一下）動物身上就會穿上；點穿好的衣服就脫掉。換天氣看看要穿什麼
+const K = Kid, $ = id => document.getElementById(id), kid = $('kid'), tray = $('tray');
+// 位置都用 0~100（寬）× 0~160（高）的身體座標
+const SLOT = { hat: [50, -10, 42], eyes: [50, 23, 30], neck: [50, 53, 30], body: [50, 77, 54], legs: [50, 118, 44], feet: [50, 146, 24], hand: [88, 66, 44] };
+const ITEMS = [
+  ['🎩', 'hat'], ['👒', 'hat'], ['🧢', 'hat'], ['👑', 'hat', { s: 34, y: -8 }],
+  ['👓', 'eyes'], ['🕶️', 'eyes'],
+  ['🧣', 'neck', { s: 36, y: 62 }], ['🎀', 'neck', { s: 24 }],
+  ['👕', 'body'], ['👗', 'body', { s: 66, y: 90 }], ['🧥', 'body', { s: 58 }],
+  ['👖', 'legs'], ['🩳', 'legs', { s: 40, y: 108 }],
+  ['👟', 'feet'], ['👢', 'feet', { s: 28, y: 140 }],
+  ['☂️', 'hand', { s: 62, y: 52 }], ['🎈', 'hand', { s: 46, y: 30 }],
+];
+const WHO = [['🐻', '#b07a4a', '#8a5a32'], ['🐰', '#f4f1ee', '#d8cfc6'], ['🐱', '#f7b84d', '#d9922a'], ['🐶', '#e3b37f', '#c08a55'], ['🐼', '#ffffff', '#333'], ['🐷', '#ffb3c1', '#ef8ea2']];
+let who = 0, weather = 'sun', worn = {}, C, X0, Y0, ITEM, port, drag = null, sayT = 0;
+
+function drawBody() {
+  const [, c, d] = WHO[who];
+  $('body').innerHTML = `<g stroke="${d}" stroke-width="2">
+    <rect x="12" y="56" width="16" height="44" rx="8" fill="${who === 4 ? '#333' : c}" transform="rotate(14 20 58)"/>
+    <rect x="72" y="56" width="16" height="44" rx="8" fill="${who === 4 ? '#333' : c}" transform="rotate(-14 80 58)"/>
+    <rect x="33" y="96" width="15" height="48" rx="7" fill="${who === 4 ? '#333' : c}"/><rect x="52" y="96" width="15" height="48" rx="7" fill="${who === 4 ? '#333' : c}"/>
+    <rect x="26" y="50" width="48" height="56" rx="20" fill="${c}"/>
+    <ellipse cx="50" cy="80" rx="13" ry="16" fill="#fff" opacity=".35" stroke="none"/></g>`;
+  $('head').textContent = WHO[who][0];
+}
+function layout() {
+  const W = innerWidth, H = innerHeight; port = W < H;
+  const n = ITEMS.length;
+  if (port) {
+    const cols = 6, rows = Math.ceil(n / cols); ITEM = Math.min((W - 40) / cols - 6, H * .3 / rows - 6);
+    Object.assign(tray.style, { left: '8px', right: '8px', bottom: '8px', top: 'auto', width: 'auto', gridTemplateColumns: `repeat(${cols},1fr)`, maxHeight: H * .36 + 'px' });
+    C = Math.min((H * .6 - 80) / 1.75, W * .62); X0 = W / 2 - C / 2; Y0 = 76 + C * .15 + (H * .62 - 76 - C * 1.75) / 2;
+  } else {
+    const cols = 3, rows = Math.ceil(n / cols); ITEM = Math.min((H - 110) / rows - 8, W * .3 / cols - 8);
+    Object.assign(tray.style, { right: '8px', top: '76px', bottom: '8px', left: 'auto', width: 'auto', gridTemplateColumns: `repeat(${cols},${ITEM}px)`, maxHeight: 'none', alignContent: 'center' });
+    const trayW = cols * (ITEM + 6) + 30;
+    C = Math.min((H - 90) / 1.75, (W - trayW) * .5); X0 = (W - trayW) / 2 - C / 2; Y0 = 70 + C * .15 + (H - 70 - C * 1.75) / 2;
+  }
+  tray.querySelectorAll('.t').forEach(t => { t.style.height = ITEM + 'px'; t.style.width = port ? 'auto' : ITEM + 'px'; t.style.fontSize = ITEM * .66 + 'px'; });
+  Object.assign(kid.style, { width: C + 'px', height: C * 1.6 + 'px', transform: `translate(${X0}px,${Y0}px)` });
+  place($('head'), 50, 25, 54);
+  for (const k in worn) render(k);
+  const fx = $('fx'); fx.width = W; fx.height = H;
+}
+function place(el, x, y, s) { Object.assign(el.style, { left: x / 100 * C + 'px', top: y / 100 * C + 'px', fontSize: s / 100 * C + 'px' }); }
+const z = { legs: 3, feet: 4, body: 5, neck: 7, eyes: 9, hat: 10, hand: 2 };
+function render(slot) {
+  kid.querySelectorAll(`[data-slot="${slot}"]`).forEach(e => e.remove());
+  const i = worn[slot]; if (i == null) return;
+  const [e, , o = {}] = ITEMS[i], [x, y, s] = SLOT[slot];
+  const xs = slot === 'feet' ? [40, 60] : [x];
+  xs.forEach((xx, k) => {
+    const el = document.createElement('div'); el.className = 'wear emoji'; el.dataset.slot = slot; el.textContent = e; el.style.zIndex = z[slot];
+    place(el, o.x ?? xx, o.y ?? y, o.s ?? s); if (slot === 'feet' && k === 0) el.style.transform = 'translate(-50%,-50%) scaleX(-1)';
+    el.addEventListener('pointerdown', ev => startDrag(ev, i, slot)); kid.appendChild(el);
+  });
+  tray.querySelectorAll('.t').forEach((t, j) => t.classList.toggle('on', Object.values(worn).includes(j)));
+}
+function wear(i) {
+  const slot = ITEMS[i][1]; worn[slot] = i; render(slot);
+  K.burst(X0 + C * SLOT[slot][0] / 100, Y0 + C * SLOT[slot][1] / 100, ['✨', '⭐'], 8); K.tone(880, .12, 'sine', .12, 1.5);
+  react(true);
+}
+function takeOff(slot) { delete worn[slot]; render(slot); K.tone(500, .12, 'sine', .1, .7); }
+
+/* ---------- 拖拉 ---------- */
+function startDrag(ev, i, slot) {
+  ev.preventDefault(); ev.stopPropagation(); K.audio(); if (drag) return;
+  const g = document.createElement('div'); g.className = 'ghost emoji'; g.textContent = ITEMS[i][0]; g.style.fontSize = ITEM * .9 + 'px'; g.style.display = 'none'; document.body.appendChild(g);
+  drag = { i, slot, id: ev.pointerId, x0: ev.clientX, y0: ev.clientY, g, moved: false };
+}
+addEventListener('pointermove', e => {
+  if (!drag || e.pointerId !== drag.id) return;
+  if (!drag.moved && Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) > 10) { drag.moved = true; drag.g.style.display = 'block'; if (drag.slot) takeOff(drag.slot); }
+  drag.g.style.left = e.clientX + 'px'; drag.g.style.top = e.clientY + 'px';
+});
+function up(e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  const d = drag; drag = null; d.g.remove();
+  if (!d.moved) return d.slot ? takeOff(d.slot) : wear(d.i);
+  const onKid = e.clientX > X0 - C * .2 && e.clientX < X0 + C * 1.2 && e.clientY > Y0 - C * .2 && e.clientY < Y0 + C * 1.7;
+  if (onKid) wear(d.i);
+}
+addEventListener('pointerup', up); addEventListener('pointercancel', up);
+
+/* ---------- 天氣與反應 ---------- */
+const has = (...es) => es.some(e => Object.values(worn).some(i => ITEMS[i][0] === e));
+function anim(c) { kid.classList.remove('shiver', 'hop'); void kid.offsetWidth; kid.classList.add(c); }
+function bubble(e) { const s = $('say'); s.textContent = e; s.style.left = X0 + C * .8 + 'px'; s.style.top = Y0 - 10 + 'px'; s.style.opacity = 1; clearTimeout(sayT); sayT = setTimeout(() => s.style.opacity = 0, 1800); }
+function react(byWear) {
+  if (weather === 'rain') {
+    if (has('☂️')) { anim('hop'); bubble('😊'); if (byWear) K.say('有雨傘，不會淋濕！'); }
+    else { anim('shiver'); bubble('💦'); if (!byWear) K.say('下雨了！要拿雨傘'); }
+  } else if (weather === 'snow') {
+    if (has('🧣', '🧥')) { anim('hop'); bubble('☺️'); if (byWear) K.say('好溫暖！'); }
+    else { anim('shiver'); bubble('🥶'); if (!byWear) K.say('下雪了，好冷喔！'); }
+  } else { anim('hop'); if (byWear && Object.keys(worn).length >= 3) { bubble('😍'); K.say('好漂亮！'); } else if (!byWear) K.say('出太陽了！'); }
+}
+document.querySelectorAll('[data-w]').forEach(b => b.onclick = () => {
+  K.audio(); weather = b.dataset.w; document.body.className = weather;
+  document.querySelectorAll('[data-w]').forEach(x => x.classList.toggle('sel', x === b)); drops = []; react(false);
+});
+$('who').onclick = () => { K.audio(); who = (who + 1) % WHO.length; drawBody(); anim('hop'); K.tone(700, .15, 'sine', .12, 1.5); };
+$('kid').addEventListener('pointerdown', e => { if (e.target.classList.contains('wear')) return; K.audio(); anim('hop'); K.tone(K.rand(500, 800), .12, 'sine', .1, 1.3); });
+
+// 雨滴和雪花
+let drops = [];
+const fx = $('fx'), g = fx.getContext('2d'); let last = performance.now();
+function frame(now) {
+  requestAnimationFrame(frame); const dt = Math.min(.05, (now - last) / 1000); last = now;
+  g.clearRect(0, 0, fx.width, fx.height); if (weather === 'sun') return;
+  const rain = weather === 'rain';
+  while (drops.length < (rain ? 90 : 70)) drops.push({ x: Math.random() * fx.width, y: -Math.random() * fx.height, v: rain ? K.rand(600, 900) : K.rand(50, 110), r: K.rand(2, 5), p: Math.random() * 6 });
+  const umb = has('☂️') && rain ? { x: X0 + C * .88, y: Y0 + C * .4, r: C * .34 } : null;
+  g.strokeStyle = 'rgba(40,90,160,.55)'; g.lineWidth = 2; g.fillStyle = '#fff';
+  for (const d of drops) {
+    d.y += d.v * dt; d.p += dt * 2; const x = d.x + (rain ? 0 : Math.sin(d.p) * 14);
+    if (umb && Math.abs(x - umb.x) < umb.r && d.y > umb.y - 10 && d.y < umb.y + 10) d.y = fx.height + 1; // 打在雨傘上
+    if (d.y > fx.height) { d.y = -10; d.x = Math.random() * fx.width; }
+    if (rain) { g.beginPath(); g.moveTo(x, d.y); g.lineTo(x - 2, d.y + 14); g.stroke(); } else { g.beginPath(); g.arc(x, d.y, d.r, 0, 7); g.fill(); }
+  }
+}
+
+ITEMS.forEach(([e], i) => { const t = document.createElement('div'); t.className = 't emoji'; t.textContent = e; t.addEventListener('pointerdown', ev => startDrag(ev, i)); tray.appendChild(t); });
+drawBody(); layout(); addEventListener('resize', layout); requestAnimationFrame(frame);
+setTimeout(() => K.say('幫小動物穿衣服吧！'), 500);
+})();
+</script>
+</body>
+</html>
