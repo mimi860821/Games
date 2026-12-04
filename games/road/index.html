@@ -51,6 +51,7 @@ function resize() {
   const port = W < H; PS = Math.min(W, H) * (port ? .15 : .13);
   PLACES.forEach(p => { const [fx, fy] = port ? p.pp : p.lp; p.x = fx * W; p.y = fy * H; });
   if (oW) for (const r of roads) { r.pts.forEach(p => { p.x *= W / oW; p.y *= H / oH; }); measure(r); }
+  relink();
 }
 // 背景：草地、花、小樹（畫一次存起來）
 function makeBg() {
@@ -89,7 +90,18 @@ function at(r, s) { // 路上距離 s 的位置和方向
   const a = r.pts[lo], b = r.pts[hi], k = (s - r.cum[lo]) / Math.max(1e-6, r.cum[hi] - r.cum[lo]);
   return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, a: Math.atan2(b.y - a.y, b.x - a.x) };
 }
-function addCar(r, v) { cars.push({ r, v, s: r.loop ? K.rand(0, r.len) : 0, dir: 1, sp: K.rand(110, 150) * RW / 60, rot: 0, bump: 0, wait: 0 }); }
+// 路網：路的頭尾接到別條路（或同一個地點）就記下來，車子可以轉過去
+function nearOn(q, p) { let best = { d: 1e9, s: 0 }; q.pts.forEach((a, i) => { const d = Math.hypot(a.x - p.x, a.y - p.y); if (d < best.d) best = { d, s: q.cum[i], p: a }; }); return best; }
+function relink() {
+  for (const r of roads) { r.links = [[], []]; r.junc = []; }
+  for (const r of roads) { if (r.loop) continue;
+    [0, 1].forEach(e => { const p = r.pts[e ? r.pts.length - 1 : 0];
+      for (const q of roads) { if (q === r) continue; const { d, s } = nearOn(q, p); if (d > RW * .8) continue;
+        r.links[e].push({ q, s });
+        if (q.loop || (s > RW && s < q.len - RW)) q.junc.push({ s, r, rs: e ? r.len : 0, dir: e ? -1 : 1 }); } }); }
+}
+function hop(c, q, s, dir) { c.r = q; c.s = s; c.dir = dir ?? (q.loop ? K.pick([-1, 1]) : s < RW ? 1 : s > q.len - RW ? -1 : K.pick([-1, 1])); c.cool = .8; }
+function addCar(r, v) { cars.push({ r, v, s: r.loop ? K.rand(0, r.len) : 0, dir: 1, sp: K.rand(110, 150) * RW / 60, rot: 0, bump: 0, wait: 0, cool: 0 }); }
 
 /* ---------- 手指 ---------- */
 const carAt = (x, y) => cars.find(c => { const p = at(c.r, c.s); return Math.hypot(p.x - x, p.y - y) < RW * .9; });
@@ -115,18 +127,21 @@ function endRoad(e) {
   // 起點、終點在地點附近，就接到地點中間
   const pa = placeAt(pts[0].x, pts[0].y, 1), pb = placeAt(pts[pts.length - 1].x, pts[pts.length - 1].y, 1);
   if (pa) pts.unshift({ x: pa.x, y: pa.y + PS * .25 }); if (pb) pts.push({ x: pb.x, y: pb.y + PS * .25 });
+  // 頭尾靠近別條路，就接到那條路的中線上
+  const snap = p => { let b = null; for (const q of roads) { const n = nearOn(q, p); if (n.d < RW * .9 && (!b || n.d < b.d)) b = n; } return b && b.d > 2 ? { x: b.p.x, y: b.p.y } : null; };
+  if (!pa) { const q = snap(pts[0]); if (q) pts.unshift(q); } if (!pb) { const q = snap(pts[pts.length - 1]); if (q) pts.push(q); }
   const r = { pts: smooth(smooth(pts)), ends: [pa, pb] }; measure(r);
   if (r.len < RW * 1.5) return;
   const a = r.pts[0], b = r.pts[r.pts.length - 1];
   if (r.len > RW * 6 && Math.hypot(a.x - b.x, a.y - b.y) < RW * 1.3) { r.pts.push({ ...a }); measure(r); r.loop = true; }
-  roads.push(r); if (roads.length > 8) { const old = roads.shift(); cars = cars.filter(c => c.r !== old); }
+  roads.push(r); if (roads.length > 8) { const old = roads.shift(); cars = cars.filter(c => c.r !== old); } relink();
   addCar(r, sel); sel.horn();
   if (!r.loop && pa && pb && pa !== pb) { K.say('連起來了！'); K.cheer(); [pa, pb].forEach(p => { p.bump = 1; K.burst(p.x, p.y - PS * .4, ['⭐', '✨', '🎉'], 7); }); sayAt = performance.now() + 3000; }
   else K.say(r.loop ? '繞圈圈囉！' : '出發囉！');
   K.pluck(523, 'bell', .2); K.pluck(784, 'bell', .2, .12);
 }
 cv.addEventListener('pointerup', endRoad); cv.addEventListener('pointercancel', endRoad);
-$('erase').onclick = () => { K.audio(); if (!roads.length) return; roads = []; cars = []; K.noise(.5, 2500, .7, .15, 0, 'bandpass', 600); idleAt = performance.now(); };
+$('erase').onclick = () => { K.audio(); if (!roads.length) return; roads = []; cars = []; relink(); K.noise(.5, 2500, .7, .15, 0, 'bandpass', 600); idleAt = performance.now(); };
 
 /* ---------- 畫 ---------- */
 function strokePath(pts, w, col, dash) {
@@ -147,9 +162,13 @@ function frame(now) {
   ctx.lineCap = 'butt'; for (const r of roads) strokePath(r.pts, Math.max(3, RW * .07), '#fff', [RW * .35, RW * .35]);
   if (drawing) drawRoad(drawing.pts);
   for (const c of cars) {
-    if (c.wait > 0) c.wait -= dt;
-    else { c.s += c.dir * c.sp * dt; c.rot += c.dir * c.sp * dt / (RW * .2);
-      if (!c.r.loop && (c.s >= c.r.len || c.s <= 0)) { c.s = Math.max(0, Math.min(c.r.len, c.s)); const p = c.r.ends && c.r.ends[c.s <= 0 ? 0 : 1]; c.dir *= -1; c.wait = p ? 1.2 : .5; if (p) hello(p, '到' + p.n + '了！'); else if (Math.random() < .5) c.v.horn(); } }
+    c.cool -= dt;
+    if (c.wait > 0) { c.wait -= dt; if (c.wait <= 0 && c.next) { const n = c.next; c.next = null; hop(c, n.q, n.s); } }
+    else { const ps = c.s; c.s += c.dir * c.sp * dt;
+      // 經過岔路口（別條路接進來的地方），有時候轉彎
+      if (c.cool <= 0 && c.r.junc) { const L = c.r.len, m = v => c.r.loop ? ((v % L) + L) % L : v, a = m(ps), b = m(c.s);
+        if (Math.abs(b - a) < L / 2) for (const j of c.r.junc) if ((a - j.s) * (b - j.s) <= 0) { c.cool = .8; if (Math.random() < .5) { hop(c, j.r, j.rs, j.dir); break; } } } c.rot += c.dir * c.sp * dt / (RW * .2);
+      if (!c.r.loop && (c.s >= c.r.len || c.s <= 0)) { c.s = Math.max(0, Math.min(c.r.len, c.s)); const e = c.s <= 0 ? 0 : 1, p = c.r.ends && c.r.ends[e], ln = (c.r.links || [[], []])[e]; c.next = ln.length ? K.pick(ln) : null; if (!c.next) c.dir *= -1; c.wait = p ? 1.2 : c.next ? .05 : .5; if (p) hello(p, '到' + p.n + '了！'); else if (Math.random() < .5) c.v.horn(); } }
     c.bump = Math.max(0, c.bump - dt * 3);
     const p = at(c.r, c.s), a = c.dir > 0 ? p.a : p.a + Math.PI, k = RW / 70;
     ctx.save(); ctx.translate(p.x, p.y);
@@ -172,6 +191,7 @@ function frame(now) {
 }
 setTimeout(() => K.say('畫一條馬路，車子就會開喔'), 500);
 requestAnimationFrame(frame);
+window.__road = { cars: () => cars.map(c => roads.indexOf(c.r)), links: () => roads.map(r => [r.links.map(l => l.map(x => roads.indexOf(x.q))), r.junc.length]) };
 })();
 </script>
 </body>
