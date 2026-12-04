@@ -1,5 +1,5 @@
 // 離線快取：先拿網路上的最新版，沒網路時用快取。新增遊戲時把路徑加進 FILES。
-const CACHE = 'games-v32';
+const CACHE = 'games-v33';
 const FILES = [
   './',
   './index.html',
@@ -419,6 +419,14 @@ const FILES = [
   './common/voice/x-tidy-house-12.mp3',
   './common/voice/x-tidy-house-13.mp3',
   './common/voice/x-tidy-house-14.mp3',
+  './common/voice/x-town-01.mp3',
+  './common/voice/x-town-02.mp3',
+  './common/voice/x-town-03.mp3',
+  './common/voice/x-town-04.mp3',
+  './common/voice/x-town-05.mp3',
+  './common/voice/x-town-06.mp3',
+  './common/voice/x-town-07.mp3',
+  './common/voice/x-town-08.mp3',
   './common/voice/x-traffic-01.mp3',
   './common/voice/x-traffic-02.mp3',
   './common/voice/x-traffic-03.mp3',
