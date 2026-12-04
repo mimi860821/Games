@@ -102,6 +102,8 @@
 #table .plate{position:absolute;left:25%;right:25%;top:-12%;height:16%;border-radius:50%;background:#fff;box-shadow:inset 0 -4px 0 #dfe6ee}
 .it{position:absolute;left:0;top:0;line-height:1;transform-origin:50% 100%;touch-action:none;-webkit-tap-highlight-color:transparent;will-change:transform}
 .it svg{width:1em;height:1em;display:block}
+.puddle{position:absolute;left:0;top:0;border-radius:50%;background:radial-gradient(#9fdcff,#5bb8ee);opacity:.85;transition:opacity 2s;box-shadow:inset 0 -3px 0 rgba(0,0,0,.1)}
+.rainbow{position:absolute;left:0;top:0;line-height:1;pointer-events:none;transition:opacity 1.5s;opacity:0}
 .night .it{filter:brightness(.85)}
 .it.fly::before,.it.fly::after{content:"";position:absolute;left:32%;top:8%;width:42%;height:46%;border-radius:50% 50% 45% 45%/65% 65% 35% 35%;background:var(--wing,#fff);transform-origin:50% 95%;animation:flap .22s ease-in-out infinite alternate;box-shadow:inset 0 -4px 0 rgba(0,0,0,.15)}
 .it.fly::before{z-index:-1;filter:brightness(.8);animation-delay:-.11s}
@@ -155,7 +157,7 @@ const DEF = {
   '🐦': { t: 'bird', say: '小鳥，啾啾', likes: '🍓🫐🌽' }, '🦉': { t: 'bird', say: '貓頭鷹，咕咕', likes: '🍖' },
   '🐟': { t: 'fish' }, '🐠': { t: 'fish' },
   '🚗': { t: 'car' }, '🚌': { t: 'car' }, '🚒': { t: 'car' }, '🚜': { t: 'car' },
-  '🌰': { t: 'seed' }, 'CAN': { t: 'can' }, '🧶': { t: 'thing' },
+  '🌰': { t: 'seed' }, '☁️': { t: 'cloud', sz: 2.2 }, 'CAN': { t: 'can' }, '🧶': { t: 'thing' },
 };
 const CAN_SVG = '<svg viewBox="0 0 100 100"><path d="M8 30 L34 52 L40 46 L16 22Z" fill="#3c8de0"/><circle cx="11" cy="25" r="9" fill="#62aef5"/><rect x="34" y="40" width="50" height="50" rx="10" fill="#4ea8ff"/><rect x="34" y="40" width="50" height="10" rx="5" fill="#7cc0ff"/><path d="M50 40 C50 14 86 14 86 44" stroke="#3c8de0" stroke-width="8" fill="none"/></svg>';
 const WING = { '🐦': '#4aa3e8', '🦉': '#9c6b43' };
@@ -170,7 +172,7 @@ const has = (s, e) => [...s].includes(e) || s.includes(e);
 let W, H, AW, WW, G0, R0, B, S, KB, port, camX = 0, camV = 0, camGo = null, night = false, area = 2;
 let P, TREE, FIRE, HOUSE, BARN, HAY, SACK, FRIDGE, STOVE, POT, CUP, TABLE, PLOTS = [], FP = [];
 const items = [], inside = [];
-const pot = { list: [], t: 0 };
+const pot = { list: [], t: 0 }, puddles = [];
 let doorOpen = false, idleAt = performance.now(), hintAt = 0, lastSay = 0;
 const sx = x => x - camX; // 世界座標 → 螢幕座標
 
@@ -219,7 +221,7 @@ function layout() {
   box($('kwin'), X(KIT, sp.kwin[0]), Math.max(80 + S * 1.6, KB - S * 1.8), S * 2, S * 1.6, 1); $('kwin').style.display = port ? 'none' : '';
   TABLE = { x: X(KIT, sp.table[0]), y: Y(sp.table[1]), w: S * 3, h: S * 1.4 }; box($('table'), TABLE.x, TABLE.y, TABLE.w, TABLE.h, Math.round(TABLE.y)); foot(TABLE);
   if (oAW) { for (const it of items) { it.x *= AW / oAW; it.y *= H / oH; if (it.by) it.by *= H / oH; } camX *= AW / oAW; }
-  for (const it of items) it.el.style.fontSize = S + 'px';
+  for (const it of items) it.el.style.fontSize = S * (it.d.sz || 1) + 'px';
   setCam(camX);
 }
 addEventListener('resize', layout);
@@ -261,7 +263,7 @@ const plotAt = (x, y, up = 0) => PLOTS.find(p => Math.abs(x - p.x) < p.w * .55 &
 
 /* ---------- 物件 ---------- */
 function add(e, x, y, mode = 'ground') {
-  const el = document.createElement('div'); el.className = 'it emoji'; el.style.fontSize = S + 'px'; scene.appendChild(el);
+  const el = document.createElement('div'); el.className = 'it emoji'; el.style.fontSize = S * (def(e).sz || 1) + 'px'; scene.appendChild(el);
   const it = { e, d: def(e), el, x, y, vx: 0, vy: 0, mode, dir: 1, t: Math.random() * 9, hop: 0, sq: 0 };
   setE(it, e); items.push(it);
   el.addEventListener('pointerdown', ev => grab(ev, it));
@@ -276,6 +278,7 @@ function pop(e, x, y, a = areaOf(x)) { const sp = freeSpot(a, x, y, S * 2.5), f 
 function settle(it, quiet) {
   const { x, y } = it, t = it.d.t, outdoor = areaOf(x) < OUT;
   if (outdoor && inPond(x, y)) { it.mode = 'swim'; it.by = y; it.vx = (t === 'fish' || it.d.swim ? K.rand(25, 45) : 0) * K.pick([-1, 1]); if (!quiet) splash(x, y); return; }
+  if (t === 'cloud') { it.mode = 'cloud'; it.x = Math.max(S * 1.5, Math.min(AW * OUT - S * 1.5, x)); it.by = Math.max(S * 2.3 + 80, Math.min(G0 * .7, y)); it.vx = it.vx || 18; return; }
   if (t === 'fish') { it.mode = 'flop'; it.timer = 1.4; return; }
   if (t === 'car' && outdoor && y > R0 - S * .2) { it.mode = 'drive'; it.y = R0 + (H - R0) * .78; it.vx = K.rand(70, 110) * (it.vx < 0 || it.dir < 0 ? -1 : 1); return; }
   it.mode = 'ground'; it.vx = 0; it.idle = K.rand(1, 4);
@@ -324,6 +327,7 @@ addEventListener('pointerup', release); addEventListener('pointercancel', releas
 
 function drop(it) {
   const { x, y } = it, t = it.d.t, a = areaOf(x);
+  if (t === 'cloud') return settle(it);
   if (t === 'food' || t === 'thing') {
     const an = items.find(o => o !== it && (o.d.t === 'animal' || o.d.t === 'hen' || o.d.t === 'bird') && o.mode !== 'house' && Math.hypot(o.x - x, o.y - y) < S * .8);
     if (an && t === 'food') return feed(an, it);
@@ -348,6 +352,7 @@ function tapItem(it) {
   else if (t === 'bird') { speak(it.d.say, 900); if (it.mode === 'ground' && areaOf(it.x) < OUT) { it.mode = 'fly'; it.by = G0 * K.rand(.35, .7); it.vx = K.rand(60, 100) * K.pick([-1, 1]); } }
   else if (t === 'fish') { splash(it.x, it.y); K.noise(.25, 1500, 1, .15); }
   else if (t === 'car') { K.tone(440, .18, 'square', .06); K.tone(554, .18, 'square', .05); K.tone(440, .2, 'square', .06, 0, .24); K.tone(554, .2, 'square', .05, 0, .24); if (it.mode !== 'drive' && it.y > R0 - S * .2) settle(it); }
+  else if (t === 'cloud') { if (!(it.rain > 0)) { it.rain = 7; speak('下雨囉！', 800); } }
   else if (t === 'can') { for (let i = 0; i < 5; i++) K.fx('💧', sx(it.x) - S * .4, it.y - S * .6, { vx: K.rand(-120, -40), vy: K.rand(-200, -80), g: 900, life: .7, size: 20 }); K.noise(.3, 1500, 1, .1); }
   else K.tone(K.rand(600, 900), .1, 'sine', .1, 1.4);
 }
@@ -371,6 +376,26 @@ function goHome(it) {
 function setDoor(o) { if (doorOpen === o) return; doorOpen = o; setTimeout(peek, o ? 0 : 300); $('house').querySelector('.door').classList.toggle('open', o); K.tone(o ? 330 : 220, .12, 'triangle', .1); if (!o) K.noise(.08, 600, 1, .2, .3); }
 function peek() { const p = $('house').querySelector('.peek'); p.textContent = inside.length && !doorOpen ? inside[inside.length - 1].e : ''; }
 function splash(x, y) { for (let i = 0; i < 6; i++) K.fx('💧', sx(x), y - 10, { vx: K.rand(-160, 160), vy: K.rand(-380, -200), g: 900, life: .7, size: 22 }); K.noise(.25, 1300, 1, .15); }
+// 下雨：雲下面掉雨滴，會幫菜園澆水、地上積水窪；雨停出現彩虹
+function rainUnder(c, dt) {
+  const w = S * 1.6, vis = Math.abs(c.x - camX - AW / 2) < AW / 2 + w;
+  if (vis) for (let i = 0; i < 2; i++) if (Math.random() < dt * 30) K.fx('💧', sx(c.x) + K.rand(-w, w), c.y - S * .4, { vx: 0, vy: K.rand(250, 400), g: 1400, life: K.rand(.5, .9), size: 18 });
+  if (vis && Math.random() < dt * 3) K.noise(.4, 3000, 1, .04);
+  for (const p of PLOTS) if (Math.abs(p.x - c.x) < p.w * .5 + w) water(p, dt * .8);
+  c.pud = (c.pud || 0) + dt;
+  if (c.pud > 1.4 && puddles.length < 6) { c.pud = 0; const sp = freeSpot(areaOf(c.x), c.x, null, w); if (Math.abs(sp.x - c.x) < w * 1.3) puddle(sp.x, sp.y); }
+}
+function puddle(x, y) {
+  const el = document.createElement('div'); el.className = 'prop puddle'; scene.appendChild(el); const w = S * K.rand(1.3, 1.9), h = w * .3;
+  box(el, x, y + h * .4, w, h, 1); const pd = { el, x, y }; puddles.push(pd); prop(el, () => splash(x, y));
+  setTimeout(() => { el.style.opacity = 0; setTimeout(() => { el.remove(); puddles.splice(puddles.indexOf(pd), 1); }, 2000); }, 25000);
+}
+function rainbow(c) {
+  const el = document.createElement('div'); el.className = 'rainbow emoji'; el.textContent = '🌈'; scene.appendChild(el);
+  const s = S * 3.2; Object.assign(el.style, { fontSize: s + 'px', transform: `translate(${Math.max(camX, Math.min(camX + AW - s, c.x - s / 2))}px,${Math.max(80, c.y - s * .3)}px)`, zIndex: 0 });
+  requestAnimationFrame(() => el.style.opacity = 1); speak('彩虹！', 0); [523, 659, 784, 1047].forEach((f, i) => K.pluck(f, 'bell', .18, i * .12));
+  setTimeout(() => { el.style.opacity = 0; setTimeout(() => el.remove(), 1600); }, 6000);
+}
 function bump(id) { const el = $(id); el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); }
 
 /* ---------- 農場：種子 → 澆水 → 長大 → 採收 ---------- */
@@ -465,7 +490,7 @@ function frame(now) {
   if (pot.list.length) { pot.t += dt; if (Math.random() < dt * 5) K.fx('💨', sx(POT.x) + K.rand(-20, 20), POT.y - POT.h, { vy: -80, g: 0, life: .9, size: 22, spin: 1 }); if (pot.t > 2.4) potDone(); }
   const outW = AW * OUT;
   for (const it of [...items]) {
-    it.t += dt; const s = S; let flap = 1, rot = 0, bob = 0;
+    it.t += dt; const s = S * (it.d.sz || 1); let flap = 1, rot = 0, bob = 0;
     switch (it.mode) {
       case 'fall': it.vy += 2200 * dt; it.y += it.vy * dt; it.x += (it.vx || 0) * dt; it.x = Math.max(s / 2, Math.min(WW - s / 2, it.x));
         if (it.vy > 0 && it.y >= it.ty) { it.y = it.ty; it.vy = 0; it.vx = 0; it.sq = 1; K.tone(220, .08, 'sine', .1, .7); settle(it); } break;
@@ -486,6 +511,9 @@ function frame(now) {
           const sp = freeSpot(2, FIRE.x, FIRE.y, S * 2.5); it.vx = (sp.x - it.x) / .75; it.vy = -800; fall(it); it.ty = sp.y; } break;
       case 'plate': it.biteT -= dt; if (it.biteT <= 0) { it.biteT = .55; it.bite++; it.sq = 1; K.noise(.1, 2500, 2, .16); K.burst(sx(it.x), it.y - s * .4, ['✨'], 2, 18);
           if (it.bite >= 3) { K.burst(sx(it.x), it.y - s, ['💖', '😋'], 5, 30); speak('好好吃喔！', 1500); remove(it); continue; } } break;
+      case 'cloud': { it.x += it.vx * dt; if (it.x < S * 1.5 || it.x > outW - S * 1.5) { it.vx *= -1; it.x = Math.max(S * 1.5, Math.min(outW - S * 1.5, it.x)); }
+        it.y = it.by + Math.sin(it.t) * 4; it.dir = 1;
+        if (it.rain > 0) { it.rain -= dt; rainUnder(it, dt); if (it.rain <= 0) rainbow(it); } break; }
       case 'house': { const n = inside.length, k = inside.indexOf(it);
         it.x = HOUSE.x + HOUSE.w * .26 + (k - (n - 1) / 2) * Math.min(S * .45, HOUSE.w * .3 / Math.max(1, n - 1)); it.y = HOUSE.y - 2;
         it.el.style.display = doorOpen ? '' : 'none'; break; }
@@ -527,7 +555,7 @@ const spawn = (a, e) => { const sp = freeSpot(a); return add(e, sp.x, sp.y); };
 PLOTS[0].stage = 4; PLOTS[0].crop = '🥕'; PLOTS[1].stage = 2; PLOTS[1].crop = '🍓'; PLOTS.forEach(showPlot);
 ['🐕', '🐈', '🐖', '🐔', '🍎', '🥚', '🌽'].forEach(e => spawn(2, e));
 add('🦆', P.cx + P.rx * .3, P.cy); add('🐟', P.cx - P.rx * .3, P.cy); add('🐠', P.cx, P.cy + P.ry * .3);
-[['🐦', 2.2, .4, 70], ['🦉', 1.5, .6, -55], ['🐦', .5, .5, 60]].forEach(([e, x, y, v]) => { const b = add(e, AW * x, G0 * y); b.mode = 'fly'; b.by = G0 * y; b.vx = v; });
+[['☁️', 1.25, .35, 16], ['🐦', 2.2, .4, 70], ['🦉', 1.5, .6, -55], ['🐦', .5, .5, 60]].forEach(([e, x, y, v]) => { const b = add(e, AW * x, G0 * y); if (e === '☁️') { b.vx = v; settle(b); return; } b.mode = 'fly'; b.by = G0 * y; b.vx = v; });
 [['🚗', 2.2, 90], ['🚌', 2.6, -80], ['🚒', 1.4, 90], ['🚜', .5, 60]].forEach(([e, x, v]) => { const c = add(e, AW * x, H); c.vx = v; });
 ['🥛', '🍫', '🍞', '🧀'].forEach(e => spawn(KIT, e));
 requestAnimationFrame(frame);
