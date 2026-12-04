@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#3b2b5a">
+<link rel="manifest" href="../../manifest.webmanifest">
+<link rel="apple-touch-icon" href="../../icons/icon-180.png">
+<link rel="stylesheet" href="../../common/kid.css">
+<title>吹蠟燭</title>
+<style>
+:root{--bg:#3b2b5a}
+body{background:radial-gradient(circle at 50% 40%,#6a4f93,#2c2045 75%)}
+#c{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+.top{position:fixed;left:0;right:0;top:0;z-index:10;pointer-events:none;display:flex;gap:10px;padding:10px;align-items:flex-start;flex-wrap:wrap}
+.top .round{pointer-events:auto}
+.nums{position:fixed;left:0;right:0;bottom:max(14px,env(safe-area-inset-bottom));display:flex;justify-content:center;gap:12px;z-index:10}
+.num{font:900 clamp(22px,4.5vmin,34px)/1 system-ui,sans-serif;color:#7a4ab8}
+.num.sel{background:#ffd93d;color:#5a2d00}
+#mic.on{background:#b8f5c0}
+#mic.off{opacity:.45}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="top">
+  <a class="round emoji" href="../../" aria-label="回到遊戲選單">🏠</a>
+  <button class="round emoji" id="mic" aria-label="用麥克風吹">🎤</button>
+</div>
+<div class="nums"><button class="round num" data-n="1">1</button><button class="round num sel" data-n="2">2</button><button class="round num" data-n="3">3</button><button class="round num" data-n="4">4</button><button class="round num" data-n="5">5</button></div>
+<script src="../../common/kid.js"></script>
+<script>
+(() => {
+// 吹蠟燭：對著平板吹氣（麥克風），或用手指點、滑過火焰，把蠟燭吹熄
+const K = Kid, $ = id => document.getElementById(id), cv = $('c'), g = cv.getContext('2d');
+const COL = ['#ff6b6b', '#4ea8ff', '#5ad16a', '#ffb627', '#c77dff'];
+let muteUntil = 0, W, H, D, cake, candles = [], N = 2, smoke = [], wind = 0, level = 0, mic = null, asked = false, done = false, swipe = null, singing = 0, blowT = 0;
+
+function layout() {
+  const r = devicePixelRatio || 1; W = innerWidth; H = innerHeight; cv.width = W * r; cv.height = H * r; g.setTransform(r, 0, 0, r, 0, 0);
+  D = Math.min(W * .7, H * .62, 620); cake = { x: W / 2, y: H * .46 + D * .12, w: D, h: D * .42 };
+  candles.forEach((c, i) => Object.assign(c, cpos(i)));
+}
+function cpos(i) { const n = candles.length || N, gap = cake.w * .7 / Math.max(1, n); return { x: cake.x + (i - (n - 1) / 2) * gap, y: cake.y - cake.h * .52 + (i % 2 ? cake.h * .05 : 0) }; }
+function light(n) {
+  N = n; done = false; candles = []; for (let i = 0; i < n; i++) candles.push({ lit: true, col: COL[i % COL.length], fl: Math.random() * 6, out: 0 });
+  candles.forEach((c, i) => Object.assign(c, cpos(i)));
+  document.querySelectorAll('.num').forEach(b => b.classList.toggle('sel', +b.dataset.n === n));
+  K.tone(500, .3, 'sine', .08, 1.6); setTimeout(() => K.say('吹蠟燭囉！'), 300); muteUntil = performance.now() + 2600;
+}
+function sing() {
+  const F = { G: 392, A: 440, B: 494, C: 523, D: 587, E: 659, F: 698, g: 784 };
+  const song = [['G', .75], ['G', .25], ['A', 1], ['G', 1], ['C', 1], ['B', 2], ['G', .75], ['G', .25], ['A', 1], ['G', 1], ['D', 1], ['C', 2], ['G', .75], ['G', .25], ['g', 1], ['E', 1], ['C', 1], ['B', 1], ['A', 2], ['F', .75], ['F', .25], ['E', 1], ['C', 1], ['D', 1], ['C', 2.5]];
+  let t = .3; for (const [n, d] of song) { K.pluck(F[n], 'music', .22, t); t += d * .38; }
+  singing = muteUntil = performance.now() + t * 1000;
+}
+function out(c) {
+  if (!c.lit) return; c.lit = false; c.out = 1; K.noise(.35, 1200, .6, .12);
+  for (let k = 0; k < 6; k++) smoke.push({ x: c.x, y: c.y - D * .1, vx: K.rand(-10, 10), vy: K.rand(-50, -30), a: 1, r: K.rand(4, 8) });
+  if (candles.every(c => !c.lit) && !done) {
+    done = true; muteUntil = performance.now() + 2e4; setTimeout(() => { K.party(); K.cheer(); K.say('生日快樂！'); sing(); }, 500);
+    setTimeout(() => { if (done) light(N); }, 13500);
+  }
+}
+
+/* ---------- 麥克風 ---------- */
+async function startMic() {
+  if (mic || asked) return; asked = true;
+  try {
+    const s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    K.audio(); const ac = K.ctx, src = ac.createMediaStreamSource(s), an = ac.createAnalyser(); an.fftSize = 1024; src.connect(an);
+    mic = { an, buf: new Float32Array(an.fftSize), floor: .01 }; $('mic').className = 'round emoji on';
+  } catch (e) { $('mic').className = 'round emoji off'; }
+}
+function micLevel() {
+  if (!mic) return 0; mic.an.getFloatTimeDomainData(mic.buf);
+  // 對著麥克風吹氣，音量（RMS）會比說話大很多；也記住環境噪音，吵的地方門檻跟著提高
+  let s = 0; for (const v of mic.buf) s += v * v; const rms = Math.sqrt(s / mic.buf.length);
+  mic.floor += (Math.min(rms, mic.floor * 2) - mic.floor) * .01;
+  if (performance.now() < muteUntil) return 0; // 自己在講話、唱歌時不算
+  return rms / Math.max(.12, mic.floor * 5) * .3;
+}
+$('mic').onclick = () => { asked = false; startMic(); };
+
+/* ---------- 手指：點或滑過火焰 ---------- */
+function touchAt(x, y) {
+  for (const c of candles) if (c.lit && Math.abs(x - c.x) < D * .07 && y > c.y - D * .22 && y < c.y + D * .02) out(c);
+  wind = Math.max(wind, .5) * Math.sign(x - cake.x || 1);
+}
+cv.addEventListener('pointerdown', e => { K.audio(); startMic(); swipe = e.pointerId; touchAt(e.clientX, e.clientY); });
+addEventListener('pointermove', e => { if (swipe === e.pointerId) touchAt(e.clientX, e.clientY); });
+addEventListener('pointerup', e => { if (swipe === e.pointerId) swipe = null; });
+addEventListener('pointercancel', () => swipe = null);
+document.querySelectorAll('.num').forEach(b => b.onclick = () => { K.audio(); startMic(); light(+b.dataset.n); });
+
+/* ---------- 畫面 ---------- */
+let last = performance.now();
+function frame(now) {
+  requestAnimationFrame(frame); const dt = Math.min(.05, (now - last) / 1000), t = now / 1000; last = now;
+  const lv = micLevel(); level += (lv - level) * Math.min(1, dt * 12);
+  // 吹氣夠大聲、持續一下下，就吹熄一根（越大聲越快）
+  if (level > .28) { blowT += dt * (level - .2) * 8; wind = Math.max(wind, Math.min(1, (level - .15) * 2.5)); } else blowT = Math.max(0, blowT - dt);
+  if (blowT > .5) { blowT = .2; const lit = candles.filter(c => c.lit); if (lit.length) out(K.pick(lit)); }
+  wind *= Math.pow(.15, dt);
+  g.clearRect(0, 0, W, H);
+  // 桌子
+  g.fillStyle = '#8a5a3c'; g.fillRect(0, cake.y + cake.h * .55, W, H); g.fillStyle = 'rgba(0,0,0,.15)'; g.fillRect(0, cake.y + cake.h * .55, W, 8);
+  // 盤子
+  g.fillStyle = '#f2f2f7'; g.beginPath(); g.ellipse(cake.x, cake.y + cake.h * .52, cake.w * .62, cake.h * .13, 0, 0, 7); g.fill();
+  // 蛋糕兩層
+  const tier = (w, y, h, c1, c2) => {
+    g.fillStyle = c1; g.beginPath(); g.ellipse(cake.x, y + h, w / 2, w * .1, 0, 0, Math.PI); g.lineTo(cake.x - w / 2, y); g.ellipse(cake.x, y, w / 2, w * .1, 0, Math.PI, 0, true); g.fill();
+    g.fillStyle = c2; g.beginPath(); g.ellipse(cake.x, y, w / 2, w * .1, 0, 0, 7); g.fill();
+    // 奶油滴下來
+    g.beginPath(); for (let i = 0; i <= 12; i++) { const a = Math.PI * i / 12, x = cake.x - Math.cos(a) * w / 2, yy = y + Math.sin(a) * w * .1 + (i % 2 ? h * .12 : h * .05), r = w * .045; g.moveTo(x + r, yy); g.arc(x, yy, r, 0, 7); g.rect(x - r, y + Math.sin(a) * w * .1 - h * .05, r * 2, yy - y - Math.sin(a) * w * .1 + h * .05); } g.fill();
+  };
+  tier(cake.w, cake.y, cake.h * .45, '#f5a3c0', '#fff4f8');
+  tier(cake.w * .72, cake.y - cake.h * .42, cake.h * .4, '#ffd6e4', '#fff');
+  // 糖粒
+  const sp = ['#ff6b6b', '#4ea8ff', '#ffd93d', '#5ad16a'];
+  for (let i = 0; i < 18; i++) { g.fillStyle = sp[i % 4]; const a = i * 2.4, rr = (i % 3 + 1) / 3.4; g.fillRect(cake.x + Math.cos(a) * cake.w * .33 * rr - 3, cake.y - cake.h * .42 + Math.sin(a) * cake.w * .06 * rr, 6, 3); }
+  // 蠟燭
+  for (const c of candles) {
+    const cw = D * .045, ch = D * .17, top = c.y - ch;
+    g.fillStyle = c.col; g.beginPath(); g.roundRect(c.x - cw / 2, top, cw, ch, cw * .3); g.fill();
+    g.save(); g.beginPath(); g.rect(c.x - cw / 2, top, cw, ch); g.clip(); g.strokeStyle = 'rgba(255,255,255,.7)'; g.lineWidth = cw * .35;
+    for (let k = -1; k < 6; k++) { g.beginPath(); g.moveTo(c.x - cw, top + k * cw * 1.4); g.lineTo(c.x + cw, top + k * cw * 1.4 + cw * 1.2); g.stroke(); } g.restore();
+    g.strokeStyle = '#333'; g.lineWidth = 2; g.beginPath(); g.moveTo(c.x, top); g.lineTo(c.x, top - D * .02); g.stroke();
+    if (c.lit) {
+      c.fl += dt * 9; const fl = 1 + Math.sin(c.fl) * .06 + Math.sin(c.fl * 2.3) * .04, lean = wind * .9 + Math.sin(c.fl * 1.7) * .05;
+      const fx = c.x, fy = top - D * .02, fh = D * .09 * fl * (1 - Math.abs(wind) * .35), fw = D * .028;
+      const gl = g.createRadialGradient(fx, fy - fh * .4, 2, fx, fy - fh * .4, D * .12); gl.addColorStop(0, 'rgba(255,220,120,.45)'); gl.addColorStop(1, 'rgba(255,220,120,0)');
+      g.fillStyle = gl; g.beginPath(); g.arc(fx, fy - fh * .4, D * .12, 0, 7); g.fill();
+      g.save(); g.translate(fx, fy); g.rotate(lean);
+      g.fillStyle = '#ff9f1c'; g.beginPath(); g.moveTo(0, -fh); g.quadraticCurveTo(fw * 1.2, -fh * .3, 0, 0); g.quadraticCurveTo(-fw * 1.2, -fh * .3, 0, -fh); g.fill();
+      g.fillStyle = '#ffe66d'; g.beginPath(); g.moveTo(0, -fh * .7); g.quadraticCurveTo(fw * .6, -fh * .2, 0, 0); g.quadraticCurveTo(-fw * .6, -fh * .2, 0, -fh * .7); g.fill();
+      g.restore();
+    }
+  }
+  // 煙
+  for (const s of smoke) { s.x += s.vx * dt + Math.sin(t * 3 + s.r) * .5; s.y += s.vy * dt; s.r += dt * 10; s.a -= dt * .5; if (s.a > 0) { g.fillStyle = `rgba(220,220,230,${s.a * .5})`; g.beginPath(); g.arc(s.x, s.y, s.r, 0, 7); g.fill(); } }
+  smoke = smoke.filter(s => s.a > 0);
+  // 麥克風音量條
+  if (mic) { const b = $('mic').getBoundingClientRect(); g.fillStyle = 'rgba(255,255,255,.25)'; g.fillRect(b.left, b.bottom + 6, b.width, 8); g.fillStyle = level > .28 ? '#5ad16a' : '#fff'; g.fillRect(b.left, b.bottom + 6, b.width * Math.min(1, level * 2), 8); }
+}
+layout(); addEventListener('resize', layout); light(2); requestAnimationFrame(frame);
+window.__blow = { candles: () => candles, out, level: () => level, mic: () => mic && mic.floor };
+})();
+</script>
+</body>
+</html>

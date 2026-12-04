@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#cdeeb0">
+<link rel="manifest" href="../../manifest.webmanifest">
+<link rel="apple-touch-icon" href="../../icons/icon-180.png">
+<link rel="stylesheet" href="../../common/kid.css">
+<title>找媽媽</title>
+<style>
+:root{--bg:#cdeeb0}
+body{background:linear-gradient(#bfe8ff 0,#e6f7ff 38%,#bde59a 38%,#9fd57c 100%)}
+.a{position:fixed;left:0;top:0;line-height:1;touch-action:none;user-select:none;transition:transform .45s cubic-bezier(.3,1.4,.5,1)}
+.a.drag{transition:none;z-index:50}
+.a span{display:block;transform-origin:50% 100%}
+.a.hop span{animation:hop .45s ease 2}
+.a.no span{animation:no .12s linear 6}
+.a.mom{filter:drop-shadow(0 6px 0 rgba(0,0,0,.08))}
+.spot{position:fixed;border-radius:50%;background:rgba(255,255,255,.45);pointer-events:none}
+@keyframes hop{0%,100%{translate:0 0}50%{translate:0 -25%}}
+@keyframes no{0%,100%{rotate:0deg}50%{rotate:10deg}}
+.top{position:fixed;left:0;right:0;top:0;z-index:100;pointer-events:none}
+.top .round{pointer-events:auto}
+#hand{position:fixed;left:0;top:0;font-size:clamp(44px,8vmin,70px);pointer-events:none;z-index:101;display:none;transition:transform 1.2s ease-in-out}
+</style>
+</head>
+<body>
+<div class="top"><a class="round emoji" href="../../" aria-label="回到遊戲選單">🏠</a></div>
+<div id="hand" class="emoji">👆</div>
+<script src="../../common/kid.js"></script>
+<script>
+(() => {
+// 找媽媽：把小寶寶拖到牠的媽媽旁邊，配對成功會聽到叫聲
+const K = Kid, $ = id => document.getElementById(id);
+const ALL = [
+  { id: 'dog', m: '🐕', b: '🐶', v: '小狗，汪汪' }, { id: 'cat', m: '🐈', b: '🐱', v: '小貓，喵喵' },
+  { id: 'cow', m: '🐄', b: '🐮', v: '乳牛，哞～' }, { id: 'pig', m: '🐖', b: '🐷', v: '小豬，齁齁' },
+  { id: 'sheep', m: '🐑', b: '🐑', v: '綿羊，咩～' }, { id: 'duck', m: '🦆', b: '🐥', v: '鴨子，呱呱' },
+  { id: 'horse', m: '🐎', b: '🐴', v: '馬，嘶～' }, { id: 'elephant', m: '🐘', b: '🐘', v: '大象，叭～' },
+  { id: 'goat', m: '🐐', b: '🐐', v: '山羊，咩咩' }, { id: 'owl', m: '🦉', b: '🦉', v: '貓頭鷹，咕咕' },
+];
+const snd = {}; let cur = null;
+function cry(id) { if (cur) { cur.pause(); cur.currentTime = 0; } const a = snd[id] || (snd[id] = new Audio(`../animals/sounds/${id}.mp3`)); cur = a; a.currentTime = 0; const p = a.play(); if (p && p.catch) p.catch(() => {}); }
+let round = 0, pairs = [], els = [], drag = null, idleAt = performance.now(), W, H, M, B, busy = false;
+const pos = (el, x, y, s = 1) => { el._x = x; el._y = y; el.style.transform = `translate(${x}px,${y}px) scale(${s})`; };
+
+function layout() {
+  W = innerWidth; H = innerHeight; const n = pairs.length, port = W < H;
+  M = Math.min(W / n * .55, H * (port ? .17 : .26)); B = M * .52;
+  pairs.forEach((p, i) => {
+    const cx = W * (i + .5) / n;
+    p.mx = cx - M * .35 - M / 2; p.my = H * (port ? .42 : .5) - M;
+    p.sx = cx + M * .35 - B / 2; p.sy = p.my + M - B; // 寶寶靠在媽媽身邊的位置
+    Object.assign(p.mom.style, { fontSize: M + 'px' }); pos(p.mom, p.mx, p.my);
+    Object.assign(p.spot.style, { left: cx - M * .9 + 'px', top: p.my + M * .82 + 'px', width: M * 1.8 + 'px', height: M * .36 + 'px' });
+    p.baby.style.fontSize = B + 'px';
+  });
+  const order = pairs.map(p => p).sort((a, b) => a.slot - b.slot);
+  order.forEach((p, i) => { p.hx = W * (i + .5) / n - B / 2; p.hy = H * (port ? .78 : .84) - B; if (p.done) pos(p.baby, p.sx, p.sy); else if (p.baby !== drag?.el) pos(p.baby, p.hx, p.hy); });
+}
+function newRound() {
+  els.forEach(e => e.remove()); els = []; busy = false;
+  const n = round < 2 ? 3 : 4; round++;
+  const pick = K.shuffle(ALL.slice()).slice(0, n), slots = K.shuffle([...Array(n).keys()]);
+  pairs = pick.map((a, i) => {
+    const mk = (e, cls) => { const d = document.createElement('div'); d.className = 'a emoji ' + cls; d.innerHTML = `<span>${e}</span>`; document.body.appendChild(d); els.push(d); return d; };
+    const spot = document.createElement('div'); spot.className = 'spot'; document.body.appendChild(spot); els.push(spot);
+    const p = { ...a, slot: slots[i], done: false, spot, mom: mk(a.m, 'mom'), baby: mk(a.b, 'baby') };
+    p.mom.addEventListener('pointerdown', e => { e.preventDefault(); K.audio(); idleAt = performance.now(); hop(p.mom); cry(p.id); });
+    p.baby.addEventListener('pointerdown', e => grab(e, p));
+    return p;
+  });
+  layout();
+  pairs.forEach((p, i) => { const tx = p.baby._x, ty = p.baby._y; p.baby.style.transition = 'none'; pos(p.baby, tx, H + 50); p.baby.offsetWidth; p.baby.style.transition = ''; setTimeout(() => pos(p.baby, tx, ty), 200 + i * 150); });
+}
+function hop(el) { el.classList.remove('hop', 'no'); void el.offsetWidth; el.classList.add('hop'); }
+function grab(e, p) {
+  e.preventDefault(); K.audio(); idleAt = performance.now(); $('hand').style.display = 'none';
+  if (drag || p.done || busy) { if (p.done) { hop(p.baby); K.tone(1200, .1, 'sine', .1, 1.3); } return; }
+  drag = { el: p.baby, p, id: e.pointerId, dx: e.clientX - p.baby._x, dy: e.clientY - p.baby._y };
+  p.baby.classList.add('drag'); K.tone(1100, .08, 'sine', .08, 1.3);
+}
+addEventListener('pointermove', e => { if (!drag || e.pointerId !== drag.id) return; pos(drag.el, e.clientX - drag.dx, e.clientY - drag.dy, 1.15); });
+function up(e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  const { p, el } = drag; drag = null; el.classList.remove('drag');
+  const bx = el._x + B / 2, by = el._y + B / 2;
+  const near = pairs.filter(q => !q.done).map(q => ({ q, d: Math.hypot(bx - (q.mx + M / 2), by - (q.my + M / 2)) })).sort((a, b) => a.d - b.d)[0];
+  if (!near || near.d > M * 1.1) { pos(el, p.hx, p.hy); return; }
+  if (near.q === p) match(p); else wrong(p, near.q);
+}
+addEventListener('pointerup', up); addEventListener('pointercancel', up);
+function match(p) {
+  p.done = true; pos(p.baby, p.sx, p.sy); hop(p.mom); setTimeout(() => hop(p.baby), 300);
+  K.burst(p.mx + M, p.my + M * .3, ['💖', '💕', '❤️'], 9);
+  K.bingo(); setTimeout(() => K.say(p.v), 500); setTimeout(() => cry(p.id), 1900);
+  if (pairs.every(q => q.done)) { busy = true; setTimeout(() => { K.party(); K.cheer(); K.say('都找到媽媽了！'); pairs.forEach(q => { hop(q.mom); hop(q.baby); }); }, 3800); setTimeout(newRound, 7200); }
+}
+function wrong(p, q) {
+  K.tone(300, .25, 'sine', .12, .7); q.mom.classList.remove('hop', 'no'); void q.mom.offsetWidth; q.mom.classList.add('no');
+  setTimeout(() => pos(p.baby, p.hx, p.hy), 250); setTimeout(() => K.say('不是這個媽媽喔'), 200);
+}
+// 很久沒動：手指示範把一隻寶寶拖到牠的媽媽
+setInterval(() => {
+  const h = $('hand'); if (drag || busy || performance.now() - idleAt < 8000) return;
+  const p = pairs.find(q => !q.done); if (!p) return;
+  h.style.transition = 'none'; h.style.display = 'block'; h.style.transform = `translate(${p.hx + B * .3}px,${p.hy + B * .5}px)`; h.offsetWidth;
+  h.style.transition = ''; h.style.transform = `translate(${p.mx + M * .4}px,${p.my + M * .5}px)`;
+  setTimeout(() => h.style.display = 'none', 1600);
+}, 2600);
+addEventListener('resize', layout);
+newRound(); setTimeout(() => K.say('幫寶寶找媽媽！'), 600);
+})();
+</script>
+</body>
+</html>
