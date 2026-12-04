@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#e8f4ff">
+<link rel="manifest" href="../../manifest.webmanifest">
+<link rel="apple-touch-icon" href="../../icons/icon-180.png">
+<link rel="stylesheet" href="../../common/kid.css">
+<title>寫字母</title>
+<style>
+:root{--bg:#e8f4ff}
+#strip{display:flex;gap:4px;flex-wrap:wrap;justify-content:center;max-width:min(92vw,900px)}
+#strip b{width:clamp(20px,3.2vw,30px);height:clamp(24px,3.6vw,34px);border-radius:8px;background:rgba(255,255,255,.7);font:800 clamp(13px,2vw,18px)/1 "Arial Rounded MT Bold",Arial,sans-serif;display:flex;align-items:center;justify-content:center;color:#9aa6b8;cursor:pointer}
+#strip b.done{background:#7ed957;color:#fff}
+#strip b.now{background:#ff8c1a;color:#fff;transform:scale(1.15)}
+.row{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;gap:clamp(8px,2vw,24px);padding:6px 10px max(12px,env(safe-area-inset-bottom))}
+.arrow{flex:none;width:clamp(64px,10vmin,96px);height:clamp(64px,10vmin,96px);border-radius:50%;border:0;background:#fff;box-shadow:0 5px 0 rgba(0,0,0,.14);display:flex;align-items:center;justify-content:center;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.arrow:active,#erase:active{transform:translateY(4px);box-shadow:0 1px 0 rgba(0,0,0,.14)}
+.arrow svg{width:55%;height:55%}
+#paper{position:relative;flex:none;border-radius:28px;background:#fff;box-shadow:0 8px 0 rgba(0,0,0,.08)}
+#paper canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;border-radius:28px}
+#erase{position:absolute;right:-14px;bottom:-14px;width:clamp(64px,10vmin,90px);height:clamp(64px,10vmin,90px);border-radius:24px;border:0;background:#fff;box-shadow:0 5px 0 rgba(0,0,0,.16);display:flex;align-items:center;justify-content:center;cursor:pointer;z-index:3;-webkit-tap-highlight-color:transparent}
+#erase svg{width:70%;height:70%}
+#word{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) scale(0);font-size:clamp(70px,22vmin,200px);pointer-events:none;transition:transform .45s cubic-bezier(.3,1.6,.5,1);z-index:2}
+#word.show{transform:translate(-50%,-50%) scale(1)}
+#wname{position:absolute;left:0;right:0;bottom:6%;text-align:center;font:800 clamp(24px,6vmin,48px) "Arial Rounded MT Bold",Arial,sans-serif;color:#ff6b3d;opacity:0;transition:opacity .3s;pointer-events:none;z-index:2}
+#wname.show{opacity:1}
+@media (orientation:portrait){.row{flex-wrap:wrap;align-content:center;gap:16px 40px}#paper{order:-1;flex-basis:auto}.row::before{content:"";order:0;flex-basis:100%;height:0}}
+</style>
+</head>
+<body>
+<div class="top"><a class="round emoji" href="../../" aria-label="回到遊戲選單">🏠</a><div class="mid"><div id="strip"></div></div><div style="width:56px"></div></div>
+<div class="row">
+  <button class="arrow" id="prev" aria-label="上一個字母"><svg viewBox="0 0 24 24"><path d="M15 4 7 12l8 8" fill="none" stroke="#3b82f6" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+  <div id="paper"><canvas id="c"></canvas><div id="word" class="emoji"></div><div id="wname"></div>
+    <button id="erase" aria-label="擦掉重寫"><svg viewBox="0 0 64 64"><g transform="rotate(-35 32 32)"><rect x="8" y="20" width="48" height="24" rx="6" fill="#ff8fb3"/><rect x="8" y="20" width="18" height="24" rx="6" fill="#5aa9ff"/><rect x="20" y="20" width="6" height="24" fill="#5aa9ff"/></g><path d="M14 54h36" stroke="#c9d3e0" stroke-width="4" stroke-linecap="round"/></svg></button>
+  </div>
+  <button class="arrow" id="next" aria-label="下一個字母"><svg viewBox="0 0 24 24"><path d="M9 4l8 8-8 8" fill="none" stroke="#3b82f6" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+</div>
+<script src="../../common/kid.js"></script>
+<script>
+(() => {
+// 寫字母：照著淡淡的字母描，每寫完一筆就比對（有沒有蓋住字母的筆畫、有沒有亂畫到外面），對了就慶祝並換下一個
+const K = Kid, $ = id => document.getElementById(id), cv = $('c'), ctx = cv.getContext('2d');
+const WORDS = { A: ['🍎', 'Apple'], B: ['🚌', 'Bus'], C: ['🚗', 'Car'], D: ['🐕', 'Dog'], E: ['🥚', 'Egg'], F: ['🐟', 'Fish'], G: ['🍇', 'Grapes'], H: ['🏠', 'House'],
+  I: ['🍦', 'Ice cream'], J: ['🧃', 'Juice'], K: ['🪁', 'Kite'], L: ['🦁', 'Lion'], M: ['🌙', 'Moon'], N: ['👃', 'Nose'], O: ['🍊', 'Orange'], P: ['🐖', 'Pig'],
+  Q: ['👸', 'Queen'], R: ['🐇', 'Rabbit'], S: ['☀️', 'Sun'], T: ['🚂', 'Train'], U: ['☂️', 'Umbrella'], V: ['🚐', 'Van'], W: ['🍉', 'Watermelon'], X: ['🦊', 'Fox'],
+  Y: ['🪀', 'Yo-yo'], Z: ['🦓', 'Zebra'] };
+const ABC = Object.keys(WORDS);
+const FONT = '900 {S}px "Arial Rounded MT Bold","Helvetica Neue",Arial,"Roboto",sans-serif';
+const COLORS = ['#ff5a5f', '#ff9f1c', '#2ec4b6', '#3a86ff', '#8338ec', '#ff006e'];
+let idx = Math.min(25, Math.max(0, K.store.get('abc-idx', 0))), done = new Set(K.store.get('abc-done', []));
+let L = 300, DPR = 1, strokes = [], cur = null, won = false, gen = 0, color = COLORS[0];
+
+/* ---------- 字母列 ---------- */
+const strip = $('strip');
+ABC.forEach((c, i) => { const b = document.createElement('b'); b.textContent = c; b.onclick = () => { K.audio(); go(i); }; strip.appendChild(b); });
+function paintStrip() { [...strip.children].forEach((b, i) => { b.className = (done.has(ABC[i]) ? 'done ' : '') + (i === idx ? 'now' : ''); }); }
+
+/* ---------- 版面 ---------- */
+function layout() {
+  const row = document.querySelector('.row').getBoundingClientRect(), a = $('prev').offsetWidth;
+  // 直放：箭頭放在紙的下面；橫放：箭頭在兩旁
+  L = Math.floor(Math.max(200, innerWidth < innerHeight ? Math.min(innerWidth - 40, row.height - a - 60) : Math.min(row.height - 30, innerWidth - a * 2 - 60)));
+  const p = $('paper'); p.style.width = p.style.height = L + 'px';
+  DPR = Math.min(devicePixelRatio || 1, 2); cv.width = cv.height = L * DPR; ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  prepare(); draw();
+}
+addEventListener('resize', () => { const s = L; layout(); const k = L / s; strokes.forEach(st => st.forEach(p => { p.x *= k; p.y *= k; })); draw(); });
+
+/* ---------- 字母的樣子（用來畫底稿和比對） ---------- */
+const M = 160; // 比對用的小畫布大小
+const mk = () => { const c = document.createElement('canvas'); c.width = c.height = M; return c; };
+const glyphC = mk(), tolC = mk(), inkC = mk();
+let G = null; // { size, x, y } 字母在紙上的位置
+function placeGlyph(c, scale) {
+  // 量出字母實際的範圍，讓它在紙上置中
+  const g = c.getContext('2d'); let size = scale * .78; g.font = FONT.replace('{S}', size);
+  const m = g.measureText(ABC[idx]); const w = m.actualBoundingBoxLeft + m.actualBoundingBoxRight, h = m.actualBoundingBoxAscent + m.actualBoundingBoxDescent;
+  const k = Math.min(1, scale * .72 / Math.max(w, h)); size *= k; g.font = FONT.replace('{S}', size);
+  const m2 = g.measureText(ABC[idx]);
+  const x = scale / 2 - (m2.actualBoundingBoxRight - m2.actualBoundingBoxLeft) / 2, y = scale / 2 + (m2.actualBoundingBoxAscent - m2.actualBoundingBoxDescent) / 2;
+  return { size, x, y };
+}
+let glyphPts = [];
+function prepare() {
+  G = placeGlyph(cv, L);
+  const g = placeGlyph(glyphC, M), gc = glyphC.getContext('2d'), tc = tolC.getContext('2d');
+  gc.clearRect(0, 0, M, M); gc.font = FONT.replace('{S}', g.size); gc.fillStyle = '#000'; gc.fillText(ABC[idx], g.x, g.y);
+  tc.clearRect(0, 0, M, M); tc.font = gc.font; tc.fillStyle = tc.strokeStyle = '#000'; tc.lineJoin = 'round'; tc.lineWidth = M * .13; tc.fillText(ABC[idx], g.x, g.y); tc.strokeText(ABC[idx], g.x, g.y);
+  const d = gc.getImageData(0, 0, M, M).data; glyphPts = [];
+  for (let y = 0; y < M; y += 2) for (let x = 0; x < M; x += 2) if (d[(y * M + x) * 4 + 3] > 128) glyphPts.push(y * M + x);
+}
+// 比對：字母的筆畫蓋住多少（coverage），寫的線有多少落在字母附近（precision）
+function judge() {
+  const ic = inkC.getContext('2d'), k = M / L;
+  ic.clearRect(0, 0, M, M); ic.lineCap = ic.lineJoin = 'round'; ic.strokeStyle = '#000'; ic.lineWidth = M * .17;
+  for (const st of strokes) { ic.beginPath(); st.forEach((p, i) => i ? ic.lineTo(p.x * k, p.y * k) : ic.moveTo(p.x * k, p.y * k)); if (st.length === 1) ic.lineTo(st[0].x * k + .1, st[0].y * k); ic.stroke(); }
+  const ink = ic.getImageData(0, 0, M, M).data, tol = tolC.getContext('2d').getImageData(0, 0, M, M).data;
+  let cov = 0; for (const i of glyphPts) if (ink[i * 4 + 3] > 100) cov++;
+  let n = 0, inside = 0;
+  for (const st of strokes) for (const p of st) { const x = Math.round(p.x * k), y = Math.round(p.y * k); if (x < 0 || y < 0 || x >= M || y >= M) { n++; continue; } n++; if (tol[(y * M + x) * 4 + 3] > 100) inside++; }
+  return { cov: glyphPts.length ? cov / glyphPts.length : 0, prec: n ? inside / n : 0 };
+}
+
+/* ---------- 畫 ---------- */
+function draw(t = 0) {
+  ctx.clearRect(0, 0, L, L);
+  // 練習簿的格線
+  ctx.strokeStyle = '#e3ecf7'; ctx.lineWidth = 2; ctx.setLineDash([10, 10]);
+  for (const f of [.2, .5, .8]) { ctx.beginPath(); ctx.moveTo(L * .06, L * f); ctx.lineTo(L * .94, L * f); ctx.stroke(); }
+  ctx.setLineDash([]);
+  ctx.font = FONT.replace('{S}', G.size);
+  if (won) {
+    const g = ctx.createLinearGradient(0, 0, L, L); COLORS.forEach((c, i) => g.addColorStop(((i / COLORS.length) + t / 1500) % 1, c));
+    ctx.fillStyle = g; ctx.fillText(ABC[idx], G.x, G.y);
+  } else {
+    ctx.fillStyle = '#eef1f6'; ctx.fillText(ABC[idx], G.x, G.y);
+    ctx.setLineDash([L * .02, L * .025]); ctx.lineWidth = Math.max(2, L * .008); ctx.strokeStyle = '#b9c4d4'; ctx.strokeText(ABC[idx], G.x, G.y); ctx.setLineDash([]);
+  }
+  ctx.lineCap = ctx.lineJoin = 'round'; ctx.lineWidth = L * .055;
+  for (const st of strokes) { ctx.strokeStyle = st.c; ctx.globalAlpha = won ? .35 : 1; ctx.beginPath(); st.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)); if (st.length === 1) ctx.lineTo(st[0].x + .1, st[0].y); ctx.stroke(); }
+  ctx.globalAlpha = 1;
+}
+let anim = 0;
+function rainbow(now) { if (!won) return; draw(now); anim = requestAnimationFrame(rainbow); }
+
+/* ---------- 手指寫字 ---------- */
+const pos = e => { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) * L / r.width, y: (e.clientY - r.top) * L / r.height }; };
+cv.addEventListener('pointerdown', e => {
+  e.preventDefault(); K.audio(); if (won || cur) return;
+  try { cv.setPointerCapture(e.pointerId); } catch (_) {}
+  cur = [pos(e)]; cur.c = color; cur.id = e.pointerId; strokes.push(cur); draw();
+});
+cv.addEventListener('pointermove', e => {
+  if (!cur || e.pointerId !== cur.id) return;
+  const p = pos(e), q = cur[cur.length - 1]; if (Math.hypot(p.x - q.x, p.y - q.y) < 3) return;
+  cur.push(p); draw();
+  if (Math.random() < .25) K.noise(.05, 3000, 1.5, .03);
+});
+function endStroke(e) {
+  if (!cur || e.pointerId !== cur.id) return;
+  cur = null; color = COLORS[(COLORS.indexOf(color) + 1) % COLORS.length];
+  const r = judge();
+  if (r.cov >= .72 && r.prec >= .72) win();
+  else K.tone(520 + strokes.length * 40, .1, 'sine', .06, 1.2);
+}
+cv.addEventListener('pointerup', endStroke); cv.addEventListener('pointercancel', endStroke);
+
+/* ---------- 對了 ---------- */
+const enVoice = () => ((window.speechSynthesis && speechSynthesis.getVoices()) || []).find(v => /^en[-_]US/i.test(v.lang)) || ((window.speechSynthesis && speechSynthesis.getVoices()) || []).find(v => /^en/i.test(v.lang));
+function sayEn(t) {
+  if (!window.speechSynthesis) return;
+  try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); const v = enVoice(); u.lang = v ? v.lang : 'en-US'; if (v) u.voice = v; u.rate = .8; u.pitch = 1.15; speechSynthesis.speak(u); } catch (e) {}
+}
+function win() {
+  won = true; const my = gen, c = ABC[idx]; done.add(c); K.store.set('abc-done', [...done]); paintStrip();
+  K.cheer(); K.vib([20, 40, 20]);
+  const r = cv.getBoundingClientRect(); K.burst(r.left + r.width / 2, r.top + r.height / 2, ['⭐', '✨', '🌟'], 10, 44);
+  if (done.size === 26 && idx === 25) K.party();
+  cancelAnimationFrame(anim); anim = requestAnimationFrame(rainbow);
+  setTimeout(() => { if (gen !== my) return; $('word').textContent = WORDS[c][0]; $('word').classList.add('show'); $('wname').textContent = `${c} · ${WORDS[c][1]}`; $('wname').classList.add('show'); sayEn(`${c}! ${WORDS[c][1]}!`); }, 700);
+  setTimeout(() => { if (gen === my) go((idx + 1) % 26); }, 3600);
+}
+function go(i) {
+  gen++; idx = (i + 26) % 26; K.store.set('abc-idx', idx);
+  won = false; cancelAnimationFrame(anim); strokes = []; cur = null;
+  $('word').classList.remove('show'); $('wname').classList.remove('show'); $('wname').textContent = '';
+  prepare(); draw(); paintStrip(); K.tone(660, .12, 'sine', .1, 1.3);
+  const my = gen; setTimeout(() => { if (gen === my) sayEn(ABC[idx]); }, 250);
+}
+$('prev').onclick = () => { K.audio(); go(idx - 1); };
+$('next').onclick = () => { K.audio(); go(idx + 1); };
+$('erase').onclick = () => { K.audio(); if (won) return; strokes = []; cur = null; draw(); K.noise(.3, 2500, .7, .15, 0, 'bandpass', 900); };
+addEventListener('keydown', e => { if (e.key === 'ArrowLeft') go(idx - 1); else if (e.key === 'ArrowRight') go(idx + 1); });
+// 測試用：取得目前字母在紙上的位置
+window.__abc = { get G() { return { ...G, L, letter: ABC[idx] }; }, judge, get strokes() { return strokes; } };
+
+(document.fonts && document.fonts.ready || Promise.resolve()).then(() => { layout(); paintStrip(); });
+layout(); paintStrip();
+setTimeout(() => sayEn(ABC[idx]), 600);
+})();
+</script>
+</body>
+</html>
