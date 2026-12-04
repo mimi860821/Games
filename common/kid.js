@@ -3,6 +3,15 @@
 (() => {
   ['contextmenu', 'gesturestart', 'selectstart', 'dragstart'].forEach(e => addEventListener(e, v => v.preventDefault()));
   // 有 data-scroll 的區塊可以滑動，其他地方擋掉，避免整頁被拖動
+  // iPad 快速連點兩下會放大畫面（小朋友常常連點），擋掉；萬一已經放大了，自動縮回原本大小
+  let lastEnd = 0;
+  document.addEventListener('touchend', e => { const n = Date.now(); if (n - lastEnd < 350 && e.cancelable && !(e.target.closest && e.target.closest('a,button,[data-scroll]'))) e.preventDefault(); lastEnd = n; }, { passive: false });
+  addEventListener('dblclick', e => e.preventDefault(), { passive: false });
+  if (window.visualViewport) visualViewport.addEventListener('resize', () => {
+    if (visualViewport.scale <= 1.01) return;
+    const m = document.querySelector('meta[name=viewport]'); if (!m) return;
+    const c = m.content; m.content = c.replace(/,?\s*maximum-scale=[\d.]+/, '') + ',maximum-scale=1.0001'; setTimeout(() => { m.content = c; }, 60);
+  });
   document.addEventListener('touchmove', e => { if (!(e.target.closest && e.target.closest('[data-scroll]'))) e.preventDefault(); }, { passive: false });
 
   let AC = null, M = null, NB = null;
