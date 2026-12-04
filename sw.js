@@ -1,5 +1,5 @@
-// 離線快取：先拿網路上的最新版，沒網路時用快取。新增遊戲時把路徑加進 FILES。
-const CACHE = 'games-v37';
+// 離線快取：先用平板裡存好的版本（打開很快、沒網路也能玩），同時在背景更新。新增遊戲時把路徑加進 FILES，並把 CACHE 版本加一。
+const CACHE = 'games-v38';
 const FILES = [
   './',
   './index.html',
@@ -485,19 +485,41 @@ const FILES = [
   './games/animals/sounds/bird.mp3',
   './games/coloring/fonts/noto-emoji-lines.woff2',
 ];
-self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
-});
+let done = 0;
+// 一個一個存，某個檔案失敗不會害整批都沒存到；cache:'reload' 確保拿到最新版而不是瀏覽器舊的暫存
+async function precache() {
+  const c = await caches.open(CACHE); done = 0;
+  const old = (await caches.keys()).filter(k => k !== CACHE);
+  let i = 0;
+  const worker = async () => { while (i < FILES.length) { const f = FILES[i++];
+    for (let tries = 0; tries < 3; tries++) {
+      try { const r = await fetch(new Request(f, { cache: 'reload' })); if (r.ok) { await c.put(f, r); break; } } catch (e) {}
+      // 新版抓不到就先沿用舊版的檔案
+      if (tries === 2) for (const k of old) { const m = await (await caches.open(k)).match(f); if (m) { await c.put(f, m); break; } }
+    }
+    done++; } };
+  await Promise.all([worker(), worker(), worker(), worker()]);
+}
+self.addEventListener('install', e => { e.waitUntil(precache().then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys()
     .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
+// 選單頁問：存好幾個了？
+self.addEventListener('message', async e => {
+  if (e.data !== 'status') return;
+  const c = await caches.open(CACHE); const keys = await c.keys();
+  e.source.postMessage({ type: 'status', have: Math.max(done, keys.length), total: FILES.length });
+});
 self.addEventListener('fetch', e => {
-  if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
-  e.respondWith(
-    fetch(e.request)
-      .then(r => { if (r.ok) { const copy = r.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); } return r; })
-      .catch(() => caches.match(e.request, { ignoreSearch: true }))
-  );
+  const u = new URL(e.request.url);
+  if (e.request.method !== 'GET' || u.origin !== location.origin) return;
+  e.respondWith((async () => {
+    const c = await caches.open(CACHE);
+    const hit = await c.match(e.request, { ignoreSearch: true });
+    const net = fetch(e.request).then(r => { if (r.ok) c.put(e.request, r.clone()); return r; });
+    if (hit) { e.waitUntil(net.catch(() => {})); return hit; }
+    try { return await net; } catch (err) { return (await caches.match(e.request, { ignoreSearch: true })) || Response.error(); }
+  })());
 });
