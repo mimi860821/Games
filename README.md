@@ -62,6 +62,8 @@
 - Android（Chrome）：選單 →「安裝應用程式」
 - iPad（Safari）：分享 →「加入主畫面」
 
+第一次在有網路時打開選單，右下角會顯示「⬇️ 下載離線版 xx%」，出現「✅ 離線也能玩」就代表全部存好了。之後打開都先用平板裡存好的版本（很快、沒網路也行），有網路時在背景更新，新版本下次打開生效。
+
 ## 授權
 
 `games/coloring/fonts/noto-emoji-lines.woff2` 是 Google [Noto Emoji](https://fonts.google.com/noto/specimen/Noto+Emoji) 字型的子集，採 SIL Open Font License 1.1，授權全文見同資料夾 `OFL.txt`。
