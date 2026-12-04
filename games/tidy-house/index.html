@@ -6,228 +6,349 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="theme-color" content="#fbeedd">
+<meta name="theme-color" content="#ffe9c7">
 <link rel="manifest" href="../../manifest.webmanifest">
 <link rel="apple-touch-icon" href="../../icons/icon-180.png">
+<link rel="stylesheet" href="../../common/kid.css">
 <title>整理屋子</title>
-<script src="../../common/voice.js"></script>
 <style>
-*{box-sizing:border-box}
-html,body{margin:0;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;background:#fbeedd;color:#4a3b2a;
-  font-family:-apple-system,BlinkMacSystemFont,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif}
-body{position:fixed;inset:0}
-.emoji{font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif;line-height:1}
-#wall{position:absolute;left:0;right:0;top:0;height:40%;background:#fbeedd;background-image:radial-gradient(circle at 20px 20px,rgba(255,180,120,.25) 0 6px,transparent 7px);background-size:60px 60px}
-#floor{position:absolute;left:0;right:0;bottom:0;top:40%;background:#e7c39a;background-image:repeating-linear-gradient(90deg,transparent 0 118px,rgba(0,0,0,.06) 118px 122px)}
-#window{position:absolute;top:8%;left:50%;width:min(22vw,200px);height:min(16vw,140px);transform:translateX(-50%);background:linear-gradient(#9ad8ff,#d9f2ff);border:10px solid #fff;border-radius:12px;box-shadow:0 4px 0 rgba(0,0,0,.08)}
-#window::after{content:"";position:absolute;left:50%;top:0;bottom:0;width:8px;margin-left:-4px;background:#fff}
-.round{position:absolute;width:56px;height:56px;border-radius:50%;border:0;background:rgba(255,255,255,.8);box-shadow:0 3px 0 rgba(0,0,0,.1);font-size:30px;display:flex;align-items:center;justify-content:center;text-decoration:none;cursor:pointer;-webkit-tap-highlight-color:transparent;z-index:20}
-#home{top:max(12px,env(safe-area-inset-top));left:max(12px,env(safe-area-inset-left))}
-#levels{position:absolute;top:max(12px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));display:flex;gap:8px;z-index:20}
-.lv{width:52px;height:52px;border-radius:16px;border:3px solid transparent;background:rgba(255,255,255,.85);box-shadow:0 3px 0 rgba(0,0,0,.1);font-size:22px;font-weight:800;color:#4a3b2a;cursor:pointer;-webkit-tap-highlight-color:transparent}
-.lv.on{border-color:#ff8c1a}
-#places{position:absolute;left:0;right:0;bottom:max(14px,env(safe-area-inset-bottom));display:flex;justify-content:center;gap:clamp(8px,2vw,20px);padding:0 12px;z-index:5}
-.place{position:relative;width:var(--pw);height:var(--ph);border-radius:26px;background:rgba(255,255,255,.75);box-shadow:0 6px 0 rgba(0,0,0,.12);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;transition:box-shadow .2s}
-.place .icon{font-size:calc(var(--ph)*.42)}
-.place .label{font-size:clamp(16px,calc(var(--ph)*.15),26px);font-weight:800}
-.place .inside{position:absolute;top:6px;left:6px;right:6px;display:flex;flex-wrap:wrap;justify-content:center;gap:2px;font-size:calc(var(--ph)*.16);opacity:.95}
-.place.glow{box-shadow:0 0 0 6px #ffd34d,0 6px 0 rgba(0,0,0,.12)}
-.place.hint{animation:hint .5s 3}
-@keyframes hint{0%,100%{box-shadow:0 0 0 0 #ff8c1a,0 6px 0 rgba(0,0,0,.12)}50%{box-shadow:0 0 0 12px #ff8c1a,0 6px 0 rgba(0,0,0,.12)}}
-.place.bump{animation:bump .35s}
-@keyframes bump{0%,100%{transform:scale(1)}40%{transform:scale(1.08,.92)}70%{transform:scale(.97,1.04)}}
-.item{position:absolute;font-size:var(--is);z-index:8;cursor:grab;will-change:left,top,transform;touch-action:none}
-.item.drag{transform:scale(1.25) rotate(-6deg);z-index:15;filter:drop-shadow(0 12px 8px rgba(0,0,0,.25))}
-.item.wiggle{animation:wig 1.6s ease-in-out infinite}
-@keyframes wig{0%,100%{rotate:0deg}50%{rotate:6deg}}
-.fx{position:absolute;pointer-events:none;z-index:18}
+:root{--bg:#ffe9c7}
+#world{position:fixed;inset:0;overflow:hidden;touch-action:none;background:#ffe9c7}
+#scene{position:absolute;left:0;top:0;height:100%;will-change:transform}
+.bg{position:absolute;top:0}
+#lwall{background:repeating-linear-gradient(90deg,#ffe9c7 0 40px,#ffe1b8 40px 80px)}
+#kwall{background:linear-gradient(90deg,rgba(0,0,0,.05) 2px,transparent 2px) 0 0/50px 50px,linear-gradient(rgba(0,0,0,.05) 2px,transparent 2px) 0 0/50px 50px,#e6f4ff}
+.wall::after{content:"";position:absolute;left:0;right:0;bottom:0;height:14px;background:#c58f5c}
+#floor{background:repeating-linear-gradient(90deg,#d9a46c 0 110px,#cd975e 110px 112px)}
+.prop{position:absolute;left:0;top:0;line-height:1;-webkit-tap-highlight-color:transparent}
+.prop.bump{animation:bump .4s}
+@keyframes bump{40%{scale:1.06 .94}70%{scale:.97 1.04}}
+.peek{position:absolute;left:0;right:0;display:flex;justify-content:center;align-items:flex-end;pointer-events:none;line-height:1}
+#win{border:8px solid #fff;border-radius:14px;background:linear-gradient(#8fd3ff,#d6f1ff);box-shadow:0 4px 0 rgba(0,0,0,.1)}
+#win::after{content:"";position:absolute;left:50%;top:0;bottom:0;width:8px;margin-left:-4px;background:#fff}
+#shelf{background:#a8693b;border-radius:10px;box-shadow:inset 0 0 0 8px #8a5530}
+#shelf .row{position:absolute;left:8%;right:8%;height:6%;background:#8a5530}
+#shelf .books{position:absolute;left:10%;right:10%;display:flex;align-items:flex-end;gap:2%;pointer-events:none;line-height:1}
+#shelf .books span{display:block;transform:rotate(-90deg) translateX(30%)}
+#sofa .back{position:absolute;left:4%;right:4%;top:0;height:60%;background:#6c8fd6;border-radius:30px 30px 10px 10px}
+#sofa .seat{position:absolute;left:0;right:0;top:45%;height:40%;background:#7ea0e6;border-radius:20px;box-shadow:inset 0 -8px 0 rgba(0,0,0,.12)}
+#sofa .arm{position:absolute;top:30%;width:14%;height:60%;background:#5a7cc2;border-radius:20px}
+.tbl .top{position:absolute;left:0;right:0;top:0;height:20%;background:#a8693b;border-radius:10px;box-shadow:inset 0 -5px 0 rgba(0,0,0,.15)}
+.tbl .leg{position:absolute;top:18%;bottom:0;width:9%;background:#8a5530}
+#box{background:#ff9f43;border-radius:8px 8px 14px 14px;box-shadow:inset 0 -8px 0 rgba(0,0,0,.12)}
+#box .lid{position:absolute;left:-3%;right:-3%;top:0;height:18%;background:#c4621a;border-radius:8px;box-shadow:inset 0 5px 0 rgba(0,0,0,.25)}
+#box::after{content:"";position:absolute;left:38%;right:38%;top:40%;height:14%;border-radius:10px;background:#ffd08a}
+#basket{background:repeating-linear-gradient(45deg,#d7b27a 0 8px,#c49a5e 8px 16px);border-radius:10px 10px 30% 30%/10px 10px 20% 20%;box-shadow:inset 0 -6px 0 rgba(0,0,0,.12)}
+#bed{background:#e8574f;border-radius:50% 50% 40% 40%/60% 60% 40% 40%;box-shadow:inset 0 -8px 0 rgba(0,0,0,.15)}
+#bed::after{content:"";position:absolute;left:12%;right:12%;top:22%;bottom:18%;border-radius:50%;background:#ffd6d3}
+#trash{background:#7d8690;border-radius:6px 6px 16px 16px;box-shadow:inset 0 -6px 0 rgba(0,0,0,.15)}
+#trash::before{content:"";position:absolute;left:25%;right:25%;top:25%;bottom:15%;background:repeating-linear-gradient(90deg,transparent 0 6px,rgba(0,0,0,.15) 6px 10px)}
+#trash .lid{position:absolute;left:-8%;right:-8%;top:-10%;height:12%;background:#5f6770;border-radius:8px;transform-origin:0 100%;transition:transform .25s}
+#trash.open .lid{transform:rotate(-60deg)}
+#sinkc{background:#f1f1f4;border-radius:10px;box-shadow:inset 0 -8px 0 rgba(0,0,0,.08)}
+#sinkc .door{position:absolute;top:28%;bottom:8%;width:40%;border:4px solid #d4d4dc;border-radius:8px}
+#sinkc .bowl{position:absolute;left:12%;width:44%;top:-4%;height:22%;background:#b9c3cf;border-radius:0 0 40% 40%;box-shadow:inset 0 6px 0 rgba(0,0,0,.15)}
+#sinkc .ctr{position:absolute;left:0;right:0;top:0;height:8%;background:#9aa3ad;border-radius:8px}
+#tap{pointer-events:auto}
+#tap .pipe{position:absolute;width:16%;height:70%;left:20%;bottom:0;background:#a9b2bc;border-radius:6px}
+#tap .arm{position:absolute;left:20%;right:10%;top:0;height:22%;background:#a9b2bc;border-radius:8px}
+#tap .stream{position:absolute;right:10%;top:20%;width:14%;height:0;background:linear-gradient(#7fd6ff,#bfe9ff);border-radius:0 0 6px 6px;transition:height .2s;opacity:.9}
+#tap.on .stream{height:var(--sh)}
+#sinkin{display:flex;gap:2px;justify-content:center;align-items:flex-end;pointer-events:none;line-height:1}
+#cab{background:#fff;border-radius:10px;box-shadow:0 4px 0 rgba(0,0,0,.1),inset 0 0 0 6px #c9d6e3}
+#cab .glass{position:absolute;left:6%;right:6%;top:8%;bottom:8%;background:rgba(170,215,255,.35);border-radius:6px}
+#cab .r{position:absolute;left:8%;right:8%;height:42%;display:flex;align-items:flex-end;justify-content:center;gap:2%;pointer-events:none;line-height:1;border-bottom:4px solid #c9d6e3}
+.stain{position:absolute;left:0;top:0;border-radius:45% 55% 50% 50%;background:radial-gradient(#9a6a3a,#7a4f28 70%,transparent 72%);pointer-events:none;transition:opacity .2s}
+.it{position:absolute;left:0;top:0;line-height:1;transform-origin:50% 100%;touch-action:none;-webkit-tap-highlight-color:transparent;will-change:transform}
+.it svg{width:1em;height:1em;display:block}
+.it.dirty::after{content:"";position:absolute;left:25%;top:35%;width:45%;height:30%;border-radius:50%;background:radial-gradient(rgba(122,79,40,.9),rgba(122,79,40,0) 70%)}
+.it.dirty svg{filter:sepia(1) saturate(2) brightness(.7)}
+.top{position:fixed;left:0;right:0;top:0;z-index:100000;pointer-events:none;display:flex;align-items:flex-start;justify-content:space-between;padding:10px}
+.top>*{pointer-events:auto}
+#nav{display:flex;gap:6px;background:rgba(255,255,255,.6);padding:6px;border-radius:30px}
+#nav button{width:clamp(44px,9vmin,60px);height:clamp(44px,9vmin,60px);border-radius:50%;border:0;background:transparent;font-size:clamp(24px,5vmin,34px);line-height:1;padding:0}
+#nav button.on{background:#fff;box-shadow:0 0 0 4px #ffcc00}
+#sp{width:60px}
+#hand{position:fixed;font-size:clamp(44px,8vmin,70px);pointer-events:none;z-index:100001;display:none;left:0;top:0}
+#hand.go{display:block;animation:hint 2.2s ease-in-out infinite}
+@keyframes hint{0%{transform:translate(var(--x0),var(--y0));opacity:0}15%{opacity:1;transform:translate(var(--x0),var(--y0))}75%{transform:translate(var(--x1),var(--y1));opacity:1}100%{transform:translate(var(--x1),var(--y1));opacity:0}}
 </style>
 </head>
 <body>
-<div id="wall"></div><div id="floor"></div><div id="window"></div>
-<a class="round emoji" id="home" href="../../" aria-label="回到遊戲選單">🏠</a>
-<div id="levels"></div>
-<div id="places"></div>
+<div id="world"><div id="scene">
+  <div id="lwall" class="bg wall"></div><div id="kwall" class="bg wall"></div><div id="floor" class="bg"></div>
+  <div id="win" class="prop"></div>
+  <div id="shelf" class="prop"><div class="row" style="top:31%"></div><div class="row" style="top:62%"></div><div class="books" style="top:8%;height:23%"></div><div class="books" style="top:39%;height:23%"></div></div>
+  <div id="sofa" class="prop"><div class="back"></div><div class="seat"></div><div class="arm" style="left:0"></div><div class="arm" style="right:0"></div></div>
+  <div id="ltable" class="prop tbl"><div class="leg" style="left:8%"></div><div class="leg" style="right:8%"></div><div class="top"></div></div>
+  <div id="box" class="prop"><div class="peek"></div><div class="lid"></div></div>
+  <div id="basket" class="prop"><div class="peek"></div></div>
+  <div id="bed" class="prop"></div>
+  <div id="trash" class="prop"><div class="lid"></div></div>
+  <div id="cab" class="prop"><div class="glass"></div><div class="r" style="top:6%"></div><div class="r" style="top:50%"></div></div>
+  <div id="sinkc" class="prop"><div class="ctr"></div><div class="bowl"></div><div class="door" style="left:6%"></div><div class="door" style="right:6%"></div><div id="sinkin" class="prop"></div></div>
+  <div id="tap" class="prop"><div class="pipe"></div><div class="arm"></div><div class="stream"></div></div>
+  <div id="ktable" class="prop tbl"><div class="leg" style="left:8%"></div><div class="leg" style="right:8%"></div><div class="top"></div></div>
+</div></div>
+<div class="top"><a class="round emoji" href="../../" aria-label="回到遊戲選單">🏠</a><div id="nav"></div><div id="sp"></div></div>
+<div id="hand" class="emoji">👆</div>
+<script src="../../common/kid.js"></script>
 <script>
 (() => {
-const $ = id => document.getElementById(id);
-['contextmenu', 'gesturestart', 'selectstart', 'dragstart'].forEach(e => addEventListener(e, v => v.preventDefault()));
-document.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+// 整理屋子：客廳和廚房（左右滑動）。玩具收進箱子、書放書櫃、垃圾丟垃圾桶、衣服放洗衣籃、狗狗回狗窩；
+// 碗放進水槽打開水龍頭洗乾淨，再收進碗盤櫃；從水槽拿抹布擦餐桌，抹布髒了拿回水槽洗
+const K = Kid, $ = id => document.getElementById(id), world = $('world'), scene = $('scene');
+const AREAS = [{ icon: '🛋️', name: '客廳' }, { icon: '🚰', name: '廚房' }];
+const RAG = '<svg viewBox="0 0 100 100"><path d="M14 30 Q30 18 50 26 Q70 16 88 28 L84 78 Q66 88 48 80 Q30 90 16 80 Z" fill="#7fc8ff"/><path d="M20 44 Q50 36 82 44 M20 60 Q50 52 82 60" stroke="#5aa9e6" stroke-width="5" fill="none"/></svg>';
+const KIND = { toy: '🧸🪀🚗🧩⚽🦆🎲', book: '📕📗📘📙', trash: '🥤🧃📰🍌🥡', cloth: '🧦👕👖', dish: '🥣🍽️', dog: '🐕' };
+const kindOf = e => e === 'RAG' ? 'rag' : Object.keys(KIND).find(k => [...KIND[k]].includes(e) || KIND[k].includes(e));
+let W, H, AW, WW, KB, S, port, camX = 0, camV = 0, camGo = null, area = 0, round = 0, doneAt = 0;
+let SHELF, SOFA, LT, BOX, BASK, BED, TRASH, CAB, SINK, TAP, KT, WIN;
+const items = [], stains = [], store = { box: [], basket: [], shelf: [], cab: [] }, sink = { list: [], on: false, t: 0 };
+let idleAt = performance.now(), hintAt = 0, lastSay = 0;
+const sx = x => x - camX;
+function speak(t, gap = 1200) { const n = performance.now(); if (n - lastSay < gap) return; lastSay = n; K.say(t); }
 
-/* ---------- 聲音與語音 ---------- */
-let AC, M, NB;
-function initAudio() { if (!AC) { const C = window.AudioContext || window.webkitAudioContext; if (!C) return; AC = new C(); M = AC.createGain(); M.gain.value = 1.2; M.connect(AC.destination); } if (AC.state === 'suspended') AC.resume(); }
-function tone(f, d, ty = 'sine', v = .15, sl = 0, dl = 0) {
-  if (!AC) return; const t = AC.currentTime + dl, o = AC.createOscillator(), g = AC.createGain();
-  o.type = ty; o.frequency.setValueAtTime(f, t); if (sl) o.frequency.exponentialRampToValueAtTime(Math.max(20, f * sl), t + d);
-  g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(v, t + .01); g.gain.exponentialRampToValueAtTime(.0001, t + d);
-  o.connect(g); g.connect(M); o.start(t); o.stop(t + d + .05);
+/* ---------- 版面 ---------- */
+function box(el, x, y, w, h, z) { Object.assign(el.style, { width: w + 'px', height: h + 'px', transform: `translate(${x - w / 2}px,${y - h}px)`, zIndex: z }); }
+const bx = (el, x0, w, top, h) => Object.assign(el.style, { left: x0 + 'px', width: w + 'px', top: top + 'px', height: h + 'px' });
+const F = f => KB + (H - KB) * f; // 地板高度（0 = 牆角，1 = 畫面底）
+function layout() {
+  const oAW = AW, oH = H;
+  W = innerWidth; H = innerHeight; port = W < H * .9; AW = W; WW = AW * 2; KB = H * (port ? .45 : .5); S = Math.round(Math.max(44, Math.min(W, H) * .1));
+  scene.style.width = WW + 'px'; bx($('lwall'), 0, AW, 0, KB); bx($('kwall'), AW, AW, 0, KB); bx($('floor'), 0, WW, KB, H - KB);
+  const X = (a, f) => a * AW + AW * f, P = port;
+  const put = (id, x, y, w, h, z) => { const o = { x, y, w, h }; box($(id), x, y, w, h, z ?? Math.round(y)); return o; };
+  // 客廳
+  SHELF = put('shelf', X(0, P ? .14 : .1), KB + 6, S * 2.2, Math.min(S * 3.4, KB - 90));
+  WIN = put('win', X(0, P ? .62 : .4), KB - S * 2.6, S * 2.6, S * 2, 1);
+  SOFA = put('sofa', X(0, P ? .62 : .4), KB + S * .5, S * (P ? 3.2 : 4.2), S * 1.7);
+  LT = put('ltable', X(0, P ? .55 : .45), F(P ? .62 : .58), S * 2.8, S * 1.1);
+  BOX = put('box', X(0, P ? .82 : .75), F(.22), S * 2, S * 1.4);
+  BASK = put('basket', X(0, P ? .85 : .92), F(P ? .5 : .62), S * 1.5, S * 1.3);
+  BED = put('bed', X(0, P ? .22 : .2), F(.78), S * 2.4, S * .9, 5);
+  TRASH = put('trash', X(0, P ? .82 : .7), F(P ? .85 : .9), S * 1.1, S * 1.5);
+  $('box').querySelector('.peek').style.cssText += `;bottom:85%;font-size:${S * .6}px`;
+  $('basket').querySelector('.peek').style.cssText += `;bottom:70%;font-size:${S * .55}px`;
+  $('shelf').querySelectorAll('.books').forEach(b => b.style.fontSize = S * .55 + 'px');
+  // 廚房
+  SINK = put('sinkc', X(1, P ? .3 : .25), KB + 6, S * 3.4, S * 2.1);
+  TAP = put('tap', SINK.x - SINK.w * .16, SINK.y - SINK.h + 4, S * .9, S * 1.2, Math.round(SINK.y) + 2); $('tap').style.setProperty('--sh', S * 1.1 + 'px');
+  box($('sinkin'), SINK.w * .34, SINK.h * .2, SINK.w * .5, S * .7, 1); $('sinkin').style.fontSize = S * .55 + 'px'; $('sinkin').style.transform += ' translateY(-' + SINK.h * .06 + 'px)';
+  CAB = put('cab', X(1, P ? .75 : .7), Math.max(80 + S * 2.2, KB - S * 1.4), S * 3.2, S * 2.2, 2);
+  $('cab').querySelectorAll('.r').forEach(r => r.style.fontSize = S * .6 + 'px');
+  KT = put('ktable', X(1, P ? .55 : .6), F(P ? .66 : .62), S * 3.4, S * 1.2);
+  if (oAW) { for (const it of items) { it.x *= AW / oAW; it.y = it.y * H / oH; } for (const s of stains) placeStain(s); camX *= AW / oAW; }
+  for (const it of items) it.el.style.fontSize = S + 'px';
+  setCam(camX);
 }
-function noise(d, f, q, v, dl = 0) {
-  if (!AC) return; if (!NB) { NB = AC.createBuffer(1, AC.sampleRate, AC.sampleRate); const a = NB.getChannelData(0); for (let i = 0; i < a.length; i++) a[i] = Math.random() * 2 - 1; }
-  const t = AC.currentTime + dl, s = AC.createBufferSource(); s.buffer = NB; const fl = AC.createBiquadFilter(); fl.type = 'bandpass'; fl.frequency.value = f; fl.Q.value = q;
-  const g = AC.createGain(); g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.0001, t + d); s.connect(fl); fl.connect(g); g.connect(M); s.start(t); s.stop(t + d + .05);
-}
-const vib = p => { try { navigator.vibrate && navigator.vibrate(p); } catch (e) {} };
-let voice = null;
-function pickVoice() { const vs = (window.speechSynthesis && speechSynthesis.getVoices()) || []; voice = vs.find(v => /zh[-_]TW/i.test(v.lang)) || vs.find(v => /^zh/i.test(v.lang)) || null; }
-if (window.speechSynthesis) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
-function say(t) { if (window.KidVoice) KidVoice.say(t, () => tts(t)); else tts(t); }
-function tts(t) { if (!window.speechSynthesis) return; try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = voice ? voice.lang : 'zh-TW'; if (voice) u.voice = voice; u.rate = .9; u.pitch = 1.15; speechSynthesis.speak(u); } catch (e) {} }
+AREAS.forEach((a, i) => { const b = document.createElement('button'); b.className = 'emoji'; b.textContent = a.icon; b.setAttribute('aria-label', a.name); b.onclick = () => { K.audio(); camGo = i * AW; camV = 0; speak(a.name, 600); idleAt = performance.now(); }; $('nav').appendChild(b); });
+addEventListener('resize', layout);
 
-/* ---------- 地方與東西 ---------- */
-// sound: 放進去時的聲音；ok: 放對時說的話
-const PLACES = [
-  { id: 'toy', icon: '📦', name: '玩具箱', ok: '玩具收進玩具箱', items: ['🧸', '🚗', '⚽', '🧩', '🪀', '🦆', '🎲'],
-    sound: () => { noise(.12, 500, 1, .4); tone(392, .3, 'triangle', .2, 0, .03); } },
-  { id: 'trash', icon: '🗑️', name: '垃圾桶', ok: '垃圾丟進垃圾桶', items: ['🥤', '🧃', '📰', '🥡', '🍂'],
-    sound: () => { noise(.25, 300, .8, .5); tone(140, .2, 'sine', .3, .6); } },
-  { id: 'sink', icon: '🚰', name: '水槽', ok: '碗盤放進水槽', items: ['🥣', '🍽️', '🥄', '🥛', '🍴'],
-    sound: () => { noise(.5, 2500, .6, .2); tone(900, .12, 'sine', .15, .6, .05); tone(700, .12, 'sine', .15, .6, .2); } },
-  { id: 'dog', icon: '🛖', name: '狗窩', ok: '狗狗回狗窩睡覺囉', items: ['🐕', '🦴'],
-    sound: () => { tone(520, .15, 'square', .1, .6); tone(520, .15, 'square', .1, .6, .2); } },
-  { id: 'laundry', icon: '🧺', name: '洗衣籃', ok: '衣服放進洗衣籃', items: ['👕', '🧦', '👖', '👗'],
-    sound: () => noise(.3, 900, .7, .3) },
-  { id: 'books', icon: '📚', name: '書架', ok: '書放回書架', items: ['📕', '📗', '📘', '📙'],
-    sound: () => { noise(.06, 1500, 2, .4); tone(300, .1, 'sine', .2, .8); } },
-];
-const PICKUP = { '🐕': () => { tone(600, .1, 'square', .1, .6); tone(600, .1, 'square', .1, .6, .15); }, '🦆': () => tone(700, .15, 'sawtooth', .08, .7) };
-// 關卡：幾個地方（狗窩與玩具箱一定在，比較好認）
-const LEVELS = [2, 3, 4, 6];
-let level = 0, round = 0;
-try { level = Math.min(LEVELS.length - 1, +localStorage.getItem('house-level') || 0); } catch (e) {}
-const levelsEl = $('levels');
-LEVELS.forEach((n, i) => {
-  const b = document.createElement('button'); b.className = 'lv'; b.textContent = n; b.setAttribute('aria-label', n + ' 個地方');
-  b.onclick = () => { initAudio(); level = i; tone(440 + i * 80, .15, 'triangle', .15); setup(); };
-  levelsEl.appendChild(b);
+/* ---------- 鏡頭 ---------- */
+function setCam(x) { camX = Math.max(0, Math.min(WW - AW, x)); scene.style.transform = `translate(${-camX}px,0)`; area = Math.round(camX / AW); [...$('nav').children].forEach((b, i) => b.classList.toggle('on', i === area)); }
+let pan = null, drag = null;
+function startPan(e, tap) { pan = { id: e.pointerId, x0: e.clientX, y0: e.clientY, cam0: camX, moved: false, tap, lx: e.clientX, lt: performance.now(), v: 0 }; camGo = null; camV = 0; }
+world.addEventListener('pointerdown', e => { e.preventDefault(); K.audio(); idleAt = performance.now(); $('hand').className = 'emoji'; if (!pan && !drag) startPan(e); });
+
+/* ---------- 東西 ---------- */
+const areaOf = x => x < AW ? 0 : 1;
+const floorY = () => K.rand(F(.25), H - 12);
+function add(e, x, y, opt = {}) {
+  const el = document.createElement('div'); el.className = 'it emoji'; el.style.fontSize = S + 'px'; scene.appendChild(el);
+  if (e === 'RAG') el.innerHTML = RAG; else el.textContent = e;
+  const it = { e, k: kindOf(e), el, x, y, vy: 0, vx: 0, mode: 'ground', dir: 1, t: Math.random() * 9, hop: 0, sq: 0, dirty: false, dirt: 0, ...opt };
+  el.classList.toggle('dirty', it.dirty); items.push(it); el.addEventListener('pointerdown', ev => grab(ev, it)); return it;
+}
+function remove(it) { it.el.remove(); const i = items.indexOf(it); if (i >= 0) items.splice(i, 1); }
+function setDirty(it, d) { it.dirty = d; it.el.classList.toggle('dirty', d); if (!d) it.dirt = 0; }
+function fall(it, x, y) { it.mode = 'fall'; it.tx = x; it.ty = y ?? floorY(); }
+function pop(it, x, y) { it.x = x; it.y = y; it.vx = K.rand(-150, 150); it.vy = -600; fall(it); it.ty = floorY(); }
+// 桌面：放在桌子上就停在桌上
+const SURF = () => [LT, KT, { x: SINK.x + SINK.w * .3, y: SINK.y - SINK.h, w: SINK.w * .35, h: 0 }];
+function surfaceAt(x, y) { for (const s of SURF()) { const top = s.y - s.h; if (Math.abs(x - s.x) < s.w * .48 && y > top - S * 1.1 && y < top + S * .5) return s; } return null; }
+
+function grab(ev, it) {
+  ev.preventDefault(); ev.stopPropagation(); K.audio(); idleAt = performance.now(); $('hand').className = 'emoji';
+  if (drag || pan || it.mode === 'sink' || it.mode === 'fall') return;
+  if (it.mode === 'bed') it.el.style.opacity = 1;
+  drag = { it, id: ev.pointerId, cx: ev.clientX, moved: 0, t0: performance.now(), prev: it.mode };
+  it.mode = 'held'; if (it.k === 'dog') { K.tone(600, .1, 'square', .08, .6); K.tone(600, .1, 'square', .08, .6, .15); } else K.tone(650, .08, 'sine', .07, 1.4);
+}
+addEventListener('pointermove', e => {
+  if (pan && e.pointerId === pan.id) { const dx = e.clientX - pan.x0; if (!pan.moved && Math.hypot(dx, e.clientY - pan.y0) > 12) pan.moved = true;
+    if (pan.moved) { const n = performance.now(), dt = Math.max(1, n - pan.lt); pan.v = pan.v * .6 + (-(e.clientX - pan.lx) / dt * 1000) * .4; pan.lx = e.clientX; pan.lt = n; setCam(pan.cam0 - dx); } return; }
+  if (!drag || e.pointerId !== drag.id) return;
+  const it = drag.it, nx = e.clientX + camX, ny = e.clientY + S * .45;
+  if (nx !== it.x) it.dir = nx > it.x ? 1 : -1; drag.moved += Math.hypot(nx - it.x, ny - it.y); drag.cx = e.clientX;
+  it.x = Math.max(S / 2, Math.min(WW - S / 2, nx)); it.y = Math.max(S, Math.min(H - 4, ny)); idleAt = performance.now();
 });
-
-const placesEl = $('places');
-let places = [], items = [], left = 0, PW = 150, PH = 150, IS = 80;
-function setup() {
-  levelsEl.querySelectorAll('.lv').forEach((b, i) => b.classList.toggle('on', i === level));
-  try { localStorage.setItem('house-level', level); } catch (e) {}
-  items.forEach(t => t.el.remove()); items = []; placesEl.innerHTML = ''; places = [];
-  const n = LEVELS[level];
-  const order = ['toy', 'dog', 'trash', 'sink', 'laundry', 'books'];
-  const chosen = [...order.slice(0, 2), ...[...order.slice(2)].sort(() => Math.random() - .5)].slice(0, n).sort(() => Math.random() - .5);
-  // 尺寸
-  const W = innerWidth, H = innerHeight;
-  PW = Math.min(200, (W - 24 - (n - 1) * 14) / n); PH = Math.min(PW * 1.05, H * .26, 190);
-  IS = Math.max(54, Math.min(100, Math.min(W, H) * .11));
-  document.body.style.setProperty('--pw', PW + 'px'); document.body.style.setProperty('--ph', PH + 'px'); document.body.style.setProperty('--is', IS + 'px');
-  for (const id of chosen) {
-    const P = PLACES.find(p => p.id === id);
-    const el = document.createElement('div'); el.className = 'place';
-    el.innerHTML = `<div class="inside emoji"></div><div class="icon emoji">${P.icon}</div><div class="label">${P.name}</div>`;
-    placesEl.appendChild(el);
-    places.push({ P, el, inside: el.querySelector('.inside') });
-  }
-  // 每個地方 1～3 樣東西，總數最多 9
-  const per = n <= 2 ? 2 : n <= 4 ? 2 : 1;
-  const list = [];
-  for (const pl of places) {
-    const pool = [...pl.P.items].sort(() => Math.random() - .5);
-    const k = pl.P.id === 'dog' ? 1 + (per > 1 && Math.random() < .5 ? 1 : 0) : per + (n >= 6 && Math.random() < .5 ? 1 : 0);
-    const ks = pl.P.id === 'dog' ? ['🐕', '🦴'].slice(0, k) : pool.slice(0, k);
-    for (const e of ks) list.push({ e, home: pl });
-  }
-  list.sort(() => Math.random() - .5);
-  left = list.length;
-  const top = H * .14, bottom = H - PH - 40 - IS, spots = [];
-  list.forEach((it, i) => {
-    let x, y, tries = 0;
-    do { x = 20 + Math.random() * (W - IS - 40); y = top + Math.random() * Math.max(10, bottom - top); tries++; }
-    while (tries < 80 && (spots.some(s => Math.hypot(s.x - x, s.y - y) < IS * 1.25) || (x < 90 && y < 90) || (x > W - 260 && y < 80)));
-    spots.push({ x, y });
-    const el = document.createElement('div'); el.className = 'item emoji' + (it.e === '🐕' ? ' wiggle' : ''); el.textContent = it.e;
-    el.style.left = x + 'px'; el.style.top = y + 'px'; el.style.transform = 'scale(0)'; el.style.transition = 'transform .35s cubic-bezier(.3,1.6,.5,1)';
-    document.body.appendChild(el);
-    setTimeout(() => { el.style.transform = ''; tone(500 + i * 40, .1, 'sine', .08, 1.5); }, 150 + i * 90);
-    setTimeout(() => { el.style.transition = ''; }, 600 + i * 90);
-    const t = { ...it, el, x, y, ox: x, oy: y, done: false };
-    el.addEventListener('pointerdown', ev => grab(ev, t));
-    items.push(t);
-  });
-  setTimeout(() => say(round === 0 ? '我們來整理屋子吧！' : '又亂了，再整理一次！'), 300);
-}
-
-/* ---------- 拖拉 ---------- */
-let drag = null;
-function grab(ev, t) {
-  ev.preventDefault(); initAudio();
-  if (t.done || drag) return;
-  try { t.el.setPointerCapture(ev.pointerId); } catch (_) {}
-  const r = t.el.getBoundingClientRect();
-  drag = { t, id: ev.pointerId, dx: ev.clientX - r.left, dy: ev.clientY - r.top };
-  t.el.classList.add('drag'); (PICKUP[t.e] || (() => tone(600, .08, 'sine', .12, 1.3)))(); vib(8);
-}
-function placeAt(cx, cy) {
-  let best = null, bd = 1e9;
-  for (const pl of places) {
-    const r = pl.el.getBoundingClientRect(), pad = IS * .5;
-    if (cx > r.left - pad && cx < r.right + pad && cy > r.top - pad * 1.6 && cy < r.bottom + pad) {
-      const d = Math.hypot(cx - (r.left + r.width / 2), cy - (r.top + r.height / 2)); if (d < bd) { bd = d; best = pl; }
-    }
-  }
-  return best;
-}
-addEventListener('pointermove', ev => {
-  if (!drag || ev.pointerId !== drag.id) return;
-  const t = drag.t; t.x = ev.clientX - drag.dx; t.y = ev.clientY - drag.dy;
-  t.el.style.left = t.x + 'px'; t.el.style.top = t.y + 'px';
-  const over = placeAt(t.x + IS / 2, t.y + IS / 2);
-  places.forEach(pl => pl.el.classList.toggle('glow', pl === over));
-});
-function release(ev) {
-  if (!drag || ev.pointerId !== drag.id) return;
-  const t = drag.t; drag = null; t.el.classList.remove('drag'); places.forEach(pl => pl.el.classList.remove('glow'));
-  const pl = placeAt(t.x + IS / 2, t.y + IS / 2);
-  if (!pl) { tone(260, .12, 'sine', .12, .8); return; } // 放在地上就留在那裡
-  if (pl === t.home) putAway(t, pl);
-  else wrong(t, pl);
+function release(e) {
+  if (pan && e.pointerId === pan.id) { const p = pan; pan = null; if (!p.moved) { if (p.tap) p.tap(); } else if (performance.now() - p.lt < 120) camV = Math.max(-3500, Math.min(3500, p.v)); return; }
+  if (!drag || e.pointerId !== drag.id) return;
+  const { it, moved, t0, prev } = drag; drag = null;
+  if (moved < 12 && performance.now() - t0 < 500) { it.mode = prev; if (prev === 'bed') return; it.hop = .001; it.sq = 1; if (it.k === 'dog') speak('小狗，汪汪', 900); else K.tone(K.rand(600, 900), .1, 'sine', .1, 1.4); return; }
+  drop(it);
 }
 addEventListener('pointerup', release); addEventListener('pointercancel', release);
+const near = (o, x, y, up = 1, pad = .55) => Math.abs(x - o.x) < o.w * pad && y > o.y - o.h - S * up && y < o.y + S * .5;
 
-function putAway(t, pl) {
-  t.done = true; left--;
-  const r = pl.el.getBoundingClientRect();
-  t.el.style.transition = 'left .3s ease-in,top .3s ease-in,transform .3s,opacity .3s';
-  t.el.style.left = (r.left + r.width / 2 - IS / 2) + 'px'; t.el.style.top = (r.top + r.height * .3 - IS / 2) + 'px'; t.el.style.transform = 'scale(.35)'; t.el.style.opacity = '0';
-  setTimeout(() => {
-    t.el.remove(); pl.inside.textContent += t.e === '🐕' ? '💤' : t.e;
-    pl.el.classList.remove('bump'); void pl.el.offsetWidth; pl.el.classList.add('bump');
-    pl.P.sound(); vib([10, 20, 10]);
-    stars(r.left + r.width / 2, r.top, 4);
-    if (left === 0) done(); else say(pl.P.ok);
-  }, 300);
+function drop(it) {
+  const { x, y, k } = it;
+  if (k === 'toy' && near(BOX, x, y)) return stow(it, 'box', '玩具收進玩具箱', () => { K.noise(.12, 500, 1, .4); K.tone(392, .3, 'triangle', .2, 0, .03); });
+  if (k === 'cloth' && near(BASK, x, y)) return stow(it, 'basket', '衣服放進洗衣籃', () => K.noise(.3, 900, .7, .3));
+  if (k === 'book' && near(SHELF, x, y, .3)) return stow(it, 'shelf', '書放回書架', () => { K.noise(.06, 1500, 2, .4); K.tone(300, .1, 'sine', .2, .8); });
+  if (k === 'trash' && near(TRASH, x, y, 1, .8)) { const t = $('trash'); t.classList.add('open'); setTimeout(() => t.classList.remove('open'), 600); K.noise(.25, 300, .8, .5); K.tone(140, .2, 'sine', .3, .6); remove(it); speak('垃圾丟進垃圾桶', 800); return check(); }
+  if (k === 'dog' && near(BED, x, y, 1, .7)) { it.mode = 'bed'; it.x = BED.x; it.y = BED.y - BED.h * .25; it.dir = 1; K.tone(520, .15, 'square', .1, .6); K.tone(520, .15, 'square', .1, .6, .2); speak('狗狗回狗窩睡覺囉', 800); return check(); }
+  if ((k === 'dish' || k === 'rag') && near(SINK, x, y, 1.2, .45)) return toSink(it);
+  if (k === 'dish' && near(CAB, x, y, 1, .6)) { if (it.dirty) { K.tone(300, .2, 'sine', .1, .7); speak('要先洗乾淨喔', 800); return pop(it, x, CAB.y); } return stow(it, 'cab', '碗盤收好了', () => { K.tone(1200, .08, 'sine', .1); K.tone(1500, .08, 'sine', .1, 1, .08); }); }
+  const sf = surfaceAt(x, y); if (sf) { it.mode = 'on'; it.y = sf.y - sf.h; it.z = Math.round(Math.max(sf.y, SINK.y)) + 3; K.tone(500, .06, 'sine', .08); return; }
+  if (y < F(.2)) return fall(it, x);
+  it.mode = 'ground'; K.tone(400, .08, 'sine', .08, .8);
 }
-function wrong(t, pl) {
-  tone(330, .18, 'sine', .12, .8); tone(260, .22, 'sine', .12, .8, .15);
-  say(`${t.home.P.name === '狗窩' ? '狗狗' : '這個'}要放${t.home.P.name}喔`);
-  t.el.style.transition = 'left .45s cubic-bezier(.3,1.4,.5,1),top .45s cubic-bezier(.3,1.4,.5,1)';
-  t.x = t.ox; t.y = t.oy; t.el.style.left = t.x + 'px'; t.el.style.top = t.y + 'px';
-  setTimeout(() => t.el.style.transition = '', 460);
-  const h = t.home.el; h.classList.remove('hint'); void h.offsetWidth; h.classList.add('hint');
+function stow(it, where, line, snd) {
+  store[where].push(it.e); remove(it); snd(); showStore(); bump(where === 'cab' ? 'cab' : where === 'shelf' ? 'shelf' : where === 'box' ? 'box' : 'basket');
+  K.burst(sx(where === 'box' ? BOX.x : where === 'basket' ? BASK.x : where === 'shelf' ? SHELF.x : CAB.x), (where === 'box' ? BOX : where === 'basket' ? BASK : where === 'shelf' ? SHELF : CAB).y - S * 1.5, ['✨'], 3, 22);
+  speak(line, 800); check();
 }
-function fx(e, x, y, vx, vy, size, life = 1.2, g = 600) {
-  const el = document.createElement('div'); el.className = 'fx emoji'; el.textContent = e; el.style.fontSize = size + 'px'; document.body.appendChild(el);
-  const t0 = performance.now();
-  (function step(now) { const t = (now - t0) / 1000; if (t > life) return el.remove();
-    el.style.transform = `translate(${x + vx * t - size / 2}px,${y + vy * t + g * t * t / 2 - size / 2}px) rotate(${t * 3}rad)`; el.style.opacity = Math.min(1, (life - t) * 2);
-    requestAnimationFrame(step); })(t0);
+function showStore() {
+  $('box').querySelector('.peek').textContent = store.box.slice(-3).join('');
+  $('basket').querySelector('.peek').textContent = store.basket.slice(-3).join('');
+  const bk = $('shelf').querySelectorAll('.books'); bk[0].innerHTML = store.shelf.slice(0, 4).map(e => `<span>${e}</span>`).join(''); bk[1].innerHTML = store.shelf.slice(4, 8).map(e => `<span>${e}</span>`).join('');
+  const r = $('cab').querySelectorAll('.r'); r[0].textContent = store.cab.filter(e => e === '🍽️').join(''); r[1].textContent = store.cab.filter(e => e !== '🍽️').join('');
 }
-function stars(x, y, n) { for (let i = 0; i < n; i++) { const a = -Math.PI / 2 + (Math.random() - .5) * 2, s = 250 + Math.random() * 200; fx('⭐', x, y, Math.cos(a) * s, Math.sin(a) * s, 34); } }
-function done() {
-  say('屋子好乾淨！你好棒！');
-  [523, 659, 784, 1047].forEach((f, i) => tone(f, .35, 'triangle', .18, 0, .2 + i * .13));
-  for (let i = 0; i < 30; i++) setTimeout(() => fx(['🎉', '⭐', '✨', '💖'][i % 4], Math.random() * innerWidth, innerHeight + 20, (Math.random() - .5) * 200, -850 - Math.random() * 400, 40 + Math.random() * 30, 2.2, 700), i * 45);
-  vib([20, 40, 20, 40, 60]);
-  setTimeout(() => { round++; if (level < 2) level++; setup(); }, 3800); // 前兩關會自動多一個地方
+function bump(id) { const el = $(id); el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); }
+
+/* ---------- 水槽與水龍頭 ---------- */
+function setTap(on) { sink.on = on; $('tap').classList.toggle('on', on); if (on) K.noise(.3, 2500, .6, .1); else K.tone(400, .08, 'sine', .08); }
+function toSink(it) {
+  it.mode = 'sink'; sink.list.push(it); it.washT = 0; K.noise(.3, 2500, .6, .2); K.tone(900, .12, 'sine', .15, .6, .05);
+  if (it.k === 'dish' && it.dirty || it.k === 'rag' && it.dirty) { if (!sink.on) setTimeout(() => setTap(true), 400); speak(it.k === 'rag' ? '抹布洗一洗' : '碗盤放進水槽', 800); }
 }
-addEventListener('resize', () => { if (!drag) setup(); });
-setup();
+function washStep(dt) {
+  sink.list.forEach((it, i) => { it.x = SINK.x - SINK.w * .16 + (i - (sink.list.length - 1) / 2) * S * .5; it.y = SINK.y - SINK.h * .92; });
+  if (!sink.on) return;
+  if (Math.random() < dt * 8 && Math.abs(SINK.x - camX - AW / 2) < AW) K.fx(K.pick(['🫧', '💧']), sx(SINK.x - SINK.w * .16) + K.rand(-S, S), SINK.y - SINK.h, { vx: K.rand(-40, 40), vy: K.rand(-120, -60), g: 0, life: .9, size: 20 });
+  for (const it of [...sink.list]) {
+    it.washT += dt; it.sq = Math.sin(it.washT * 20) * .3;
+    if (it.washT > 1.6) {
+      sink.list.splice(sink.list.indexOf(it), 1); const was = it.dirty; setDirty(it, false);
+      if (was) { K.pluck(1047, 'bell', .2); K.burst(sx(it.x), it.y - S, ['✨', '🌟'], 4, 24); speak(it.k === 'rag' ? '抹布洗乾淨了！' : '洗乾淨了！', 600); }
+      // 洗好的放到水槽旁邊的檯面上
+      it.mode = 'on'; it.x = SINK.x + SINK.w * (.2 + K.rand(0, .22)); it.y = SINK.y - SINK.h; it.z = Math.round(SINK.y) + 3; it.hop = .001;
+      if (!sink.list.length) setTimeout(() => { if (!sink.list.length) setTap(false); }, 600);
+    }
+  }
+}
+
+/* ---------- 抹布擦桌子 ---------- */
+function placeStain(s) { const top = KT.y - KT.h, w = S * s.r; Object.assign(s.el.style, { width: w + 'px', height: w * .45 + 'px', transform: `translate(${KT.x + s.dx * KT.w - w / 2}px,${top - w * .1}px)`, zIndex: Math.round(KT.y) + 1, opacity: s.v }); }
+function wipe(rag, dt) {
+  for (const s of stains) {
+    if (s.v <= 0) continue; const sxw = KT.x + s.dx * KT.w, top = KT.y - KT.h;
+    if (Math.abs(rag.x - sxw) < S * .8 && Math.abs(rag.y - top) < S * .9) {
+      if (rag.dirty) { if (!rag.warned) { rag.warned = 1; speak('抹布髒了，拿去洗一洗', 0); K.tone(300, .2, 'sine', .1, .7); } return; }
+      s.v -= dt * 1.4; rag.dirt += dt * .6; rag.sq = .5; if (Math.random() < dt * 10) K.noise(.08, 4000, 1, .05);
+      if (s.v <= 0) { s.v = 0; K.burst(sx(sxw), top - S * .3, ['✨', '🌟'], 4, 24); K.pluck(880, 'bell', .2); speak('擦乾淨了！', 600); setTimeout(check, 200); }
+      placeStain(s);
+      if (rag.dirt >= 1) { setDirty(rag, true); rag.warned = 0; }
+    }
+  }
+}
+
+/* ---------- 場景點一下 ---------- */
+function prop(id, f) {
+  $(id).addEventListener('pointerdown', e => {
+    e.preventDefault(); e.stopPropagation(); K.audio(); idleAt = performance.now(); $('hand').className = 'emoji';
+    if (drag || pan) return;
+    const wx = e.clientX + camX; let nb = null, nd = S * .6;
+    for (const it of items) { if (it.mode === 'sink') continue; const d = Math.hypot(it.x - wx, it.y - S / 2 - e.clientY); if (d < nd) { nd = d; nb = it; } }
+    if (nb) return grab(e, nb);
+    startPan(e, () => f(wx, e.clientY));
+  });
+}
+// 點箱子／洗衣籃：東西跳出來（可以再玩一次）
+function dump(where, o) { const l = store[where].splice(0); showStore(); bump(where); l.forEach((e, i) => setTimeout(() => { const it = add(e, o.x, o.y - o.h); pop(it, o.x, o.y - o.h); K.tone(K.rand(500, 900), .1, 'sine', .1, 1.4); }, i * 120)); if (!l.length) K.tone(300, .1, 'sine', .1); }
+prop('box', () => dump('box', BOX));
+prop('basket', () => dump('basket', BASK));
+prop('shelf', () => { bump('shelf'); K.noise(.06, 1500, 2, .3); });
+prop('trash', () => { const t = $('trash'); t.classList.add('open'); setTimeout(() => t.classList.remove('open'), 500); K.tone(200, .1, 'sine', .1); });
+prop('bed', () => { bump('bed'); K.tone(400, .1, 'sine', .08); });
+prop('sofa', () => { bump('sofa'); K.tone(220, .15, 'sine', .1, .8); });
+prop('ltable', () => K.tone(600, .1, 'sine', .08));
+prop('ktable', () => K.tone(600, .1, 'sine', .08));
+prop('win', () => K.tone(900, .1, 'sine', .06));
+prop('cab', () => { bump('cab'); K.tone(1200, .08, 'sine', .08); });
+prop('sinkc', () => setTap(!sink.on));
+prop('tap', () => setTap(!sink.on));
+
+/* ---------- 全部整理好 → 再弄亂一次 ---------- */
+function check() {
+  if (doneAt) return;
+  const loose = items.some(it => it.k === 'toy' || it.k === 'book' || it.k === 'trash' || it.k === 'cloth' || it.k === 'dish' || it.k === 'dog' && it.mode !== 'bed');
+  if (loose || stains.some(s => s.v > 0)) return;
+  doneAt = performance.now(); setTimeout(() => { K.party(); K.cheer(); speak('屋子好乾淨！你好棒！', 0); }, 500);
+  setTimeout(() => { doneAt = 0; mess(); }, 9000);
+}
+function mess() {
+  for (const it of [...items]) if (it.k !== 'rag') remove(it);
+  Object.keys(store).forEach(k => store[k] = []); showStore(); sink.list = []; setTap(false);
+  stains.forEach(s => s.el.remove()); stains.length = 0;
+  const pick = (k, n) => K.shuffle([...KIND[k].matchAll(/\p{Extended_Pictographic}️?/gu)].map(m => m[0])).slice(0, n);
+  const on = (e, o, dx) => { const it = add(e, o.x + dx * o.w, o.y - o.h); it.mode = 'on'; it.z = Math.round(o.y) + 3; return it; };
+  const flr = (e, a) => { const it = add(e, a * AW + K.rand(S, AW - S), floorY()); return it; };
+  const toys = pick('toy', 3); on(toys[0], LT, -.25); on(toys[1], LT, .2); flr(toys[2], 0);
+  pick('book', 2).forEach(e => flr(e, 0)); pick('trash', 2).forEach(e => flr(e, 0)); pick('cloth', 2).forEach(e => flr(e, 0));
+  flr('🐕', 0);
+  ['🥣', '🍽️', '🥣'].forEach((e, i) => { const it = on(e, KT, (i - 1) * .3); setDirty(it, true); });
+  [-.3, .05, .35].forEach(dx => { const el = document.createElement('div'); el.className = 'stain'; scene.appendChild(el); const s = { el, dx, r: K.rand(.8, 1.1), v: 1 }; stains.push(s); placeStain(s); });
+  let rag = items.find(i => i.k === 'rag'); if (!rag) rag = add('RAG', 0, 0); setDirty(rag, false); rag.mode = 'on'; rag.x = SINK.x + SINK.w * .35; rag.y = SINK.y - SINK.h; rag.z = Math.round(SINK.y) + 3;
+  setTimeout(() => speak(round++ === 0 ? '我們來整理屋子吧！' : '又亂了，再整理一次！', 0), 400);
+}
+
+/* ---------- 每一格 ---------- */
+let lastT = performance.now();
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(.05, (now - lastT) / 1000); lastT = now;
+  if (!pan) {
+    if (drag) { const e = Math.max(40, AW * .08), c = drag.cx; if (c < e || c > AW - e) { camGo = null; camV = 0; setCam(camX + (c < e ? -1 : 1) * 900 * dt); drag.it.x = Math.max(S / 2, Math.min(WW - S / 2, c + camX)); } }
+    else if (camGo != null) { setCam(camX + (camGo - camX) * Math.min(1, dt * 7)); if (Math.abs(camGo - camX) < 1) { setCam(camGo); camGo = null; } }
+    else if (camV) { setCam(camX + camV * dt); camV *= Math.pow(.03, dt); if (Math.abs(camV) < 20 || camX <= 0 || camX >= WW - AW) camV = 0; }
+  }
+  washStep(dt);
+  for (const it of items) {
+    it.t += dt; const s = S; let rot = 0;
+    if (it.mode === 'fall') { it.vy += 2200 * dt; it.y += it.vy * dt; it.x += it.vx * dt; it.x = Math.max(s / 2, Math.min(WW - s / 2, it.x)); if (it.vy > 0 && it.y >= it.ty) { it.y = it.ty; it.vy = it.vx = 0; it.sq = 1; it.mode = 'ground'; K.tone(220, .08, 'sine', .1, .7); } }
+    if (it.mode === 'held' && it.k === 'rag') { wipe(it, dt); rot = Math.sin(it.t * 14) * .15; }
+    if (it.mode === 'bed' && Math.random() < dt * .6 && Math.abs(it.x - camX - AW / 2) < AW) K.fx('💤', sx(it.x) + s * .3, it.y - s, { vy: -40, g: 0, life: 1.4, size: 22, spin: 0 });
+    if (it.k === 'dog' && it.mode === 'ground' && Math.random() < dt * .3) { it.hop = .001; it.dir = K.pick([-1, 1]); it.x = Math.max(s, Math.min(AW - s, it.x + it.dir * s * .5)); }
+    if (it.hop > 0) { it.hop += dt * 2.6; if (it.hop >= 1) it.hop = 0; }
+    if (it.mode !== 'sink') it.sq = Math.max(0, it.sq - dt * 4);
+    const hy = it.hop > 0 ? -Math.sin(it.hop * Math.PI) * s * .4 : 0, lift = it.mode === 'held' ? 1.2 : it.mode === 'sink' ? .7 : it.mode === 'bed' ? .9 : 1;
+    const ssx = (1 + it.sq * .15) * lift, ssy = (1 - it.sq * .15) * lift;
+    it.el.style.transform = `translate(${it.x - s / 2}px,${it.y - s + hy}px) rotate(${rot}rad) scale(${ssx * (it.dir > 0 && it.k === 'dog' ? -1 : 1)},${ssy})`;
+    it.el.style.zIndex = it.mode === 'held' ? 99999 : it.mode === 'sink' ? Math.round(SINK.y) + 1 : it.mode === 'on' ? (it.z || Math.round(it.y)) : Math.round(it.y);
+  }
+  hint(now);
+}
+// 很久沒動：示範一件可以做的事
+function hint(now) {
+  if (drag || pan || doneAt || now - idleAt < 8000 || now - hintAt < 9000) return;
+  const a = area, vis = it => areaOf(it.x) === a && it.mode !== 'sink' && it.mode !== 'bed';
+  const T = { toy: BOX, book: SHELF, trash: TRASH, cloth: BASK, dog: BED };
+  let f = null, to = null;
+  if (a === 0) { f = items.find(it => T[it.k] && vis(it) && (it.k !== 'dog' || it.mode !== 'bed')); if (f) to = T[f.k]; }
+  else { const d = items.find(it => it.k === 'dish' && vis(it)); const rag = items.find(it => it.k === 'rag' && vis(it));
+    if (d) { f = d; to = d.dirty ? SINK : CAB; } else if (rag && stains.some(s => s.v > 0)) { f = rag; to = rag.dirty ? SINK : KT; } }
+  if (!f || !to) return;
+  hintAt = now; const h = $('hand');
+  h.style.setProperty('--x0', sx(f.x) - 20 + 'px'); h.style.setProperty('--y0', f.y - S * .6 + 'px'); h.style.setProperty('--x1', sx(to.x) - 20 + 'px'); h.style.setProperty('--y1', to.y - to.h * .7 + 'px');
+  h.className = 'emoji'; void h.offsetWidth; h.className = 'emoji go';
+}
+
+layout(); mess(); requestAnimationFrame(frame);
+window.__tidy = { items, stains, store, sink, cam: () => camX };
 })();
 </script>
 </body>
