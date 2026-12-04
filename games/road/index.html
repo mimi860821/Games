@@ -36,11 +36,20 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
 (() => {
 // 蓋馬路：手指畫一條路，選好的車子就沿著路開（開到底會掉頭，頭尾接起來就繞圈圈）
 const K = Kid, $ = id => document.getElementById(id), cv = $('c'), ctx = cv.getContext('2d');
+// 地點：一直畫在馬路上面，馬路可以把兩個地點接起來
+const PLACES = [
+  { e: '🏠', n: '家', lp: [.11, .3], pp: [.2, .2] }, { e: '🏫', n: '學校', lp: [.89, .3], pp: [.8, .2] },
+  { e: '🏪', n: '商店', lp: [.5, .22], pp: [.5, .45] }, { e: '🏥', n: '醫院', lp: [.22, .66], pp: [.2, .68] },
+  { e: '🎡', n: '遊樂園', lp: [.78, .66], pp: [.8, .68] }].map(p => ({ ...p, bump: 0 }));
+const placeAt = (x, y, k = .75) => PLACES.find(p => Math.hypot(p.x - x, p.y - y) < PS * k);
+function hello(p, word) { p.bump = 1; K.pluck(660, 'bell', .18); K.pluck(990, 'bell', .14, .1); if (word && performance.now() > sayAt) { sayAt = performance.now() + 3500; K.say(word); } }
 const VS = window.VEHICLES, PICK = ['car', 'bus', 'fire', 'police', 'ambulance', 'garbage', 'mixer', 'icecream'].map(id => VS.find(v => v.id === id)).filter(Boolean);
-let W, H, DPR, RW, bg = null, roads = [], cars = [], drawing = null, sel = PICK[0], idleAt = performance.now();
+let PS, sayAt = 0, W, H, DPR, RW, bg = null, roads = [], cars = [], drawing = null, sel = PICK[0], idleAt = performance.now();
 function resize() {
   const oW = W, oH = H; DPR = Math.min(devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight; cv.width = W * DPR; cv.height = H * DPR; ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   RW = Math.max(46, Math.min(W, H) * .09); makeBg();
+  const port = W < H; PS = Math.min(W, H) * (port ? .15 : .13);
+  PLACES.forEach(p => { const [fx, fy] = port ? p.pp : p.lp; p.x = fx * W; p.y = fy * H; });
   if (oW) for (const r of roads) { r.pts.forEach(p => { p.x *= W / oW; p.y *= H / oH; }); measure(r); }
 }
 // 背景：草地、花、小樹（畫一次存起來）
@@ -50,7 +59,7 @@ function makeBg() {
   let seed = 7; const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
   for (let i = 0; i < 160; i++) { b.fillStyle = rnd() < .5 ? '#8fc75c' : '#addc7c'; b.beginPath(); b.ellipse(rnd() * W, rnd() * H, 10 + rnd() * 30, 6 + rnd() * 14, 0, 0, 6.283); b.fill(); }
   b.font = `${Math.min(W, H) * .07}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`; b.textAlign = 'center'; b.textBaseline = 'middle'; b.globalAlpha = .9;
-  for (let i = 0; i < 9; i++) b.fillText(['🌳', '🌷', '🌼', '🏠', '🌲', '🏫', '🌻', '🏪', '🌳'][i], (i % 3 + .3 + rnd() * .4) * W / 3, (Math.floor(i / 3) + .25 + rnd() * .5) * H / 3);
+  for (let i = 0; i < 9; i++) b.fillText(['🌳', '🌷', '🌼', '🌲', '🌲', '🌷', '🌻', '🌼', '🌳'][i], (i % 3 + .3 + rnd() * .4) * W / 3, (Math.floor(i / 3) + .25 + rnd() * .5) * H / 3);
 }
 addEventListener('resize', resize); resize();
 
@@ -102,12 +111,18 @@ cv.addEventListener('pointermove', e => {
 function endRoad(e) {
   if (!drawing || e.pointerId !== drawing.id) return;
   let pts = drawing.pts; drawing = null;
-  const r = { pts: smooth(smooth(pts)) }; measure(r);
+  if (pts.length < 3) { const p = placeAt(pts[0].x, pts[0].y); if (p) hello(p, p.n); return; }
+  // 起點、終點在地點附近，就接到地點中間
+  const pa = placeAt(pts[0].x, pts[0].y, 1), pb = placeAt(pts[pts.length - 1].x, pts[pts.length - 1].y, 1);
+  if (pa) pts.unshift({ x: pa.x, y: pa.y + PS * .25 }); if (pb) pts.push({ x: pb.x, y: pb.y + PS * .25 });
+  const r = { pts: smooth(smooth(pts)), ends: [pa, pb] }; measure(r);
   if (r.len < RW * 1.5) return;
   const a = r.pts[0], b = r.pts[r.pts.length - 1];
   if (r.len > RW * 6 && Math.hypot(a.x - b.x, a.y - b.y) < RW * 1.3) { r.pts.push({ ...a }); measure(r); r.loop = true; }
   roads.push(r); if (roads.length > 8) { const old = roads.shift(); cars = cars.filter(c => c.r !== old); }
-  addCar(r, sel); sel.horn(); K.say(r.loop ? '繞圈圈囉！' : '出發囉！');
+  addCar(r, sel); sel.horn();
+  if (!r.loop && pa && pb && pa !== pb) { K.say('連起來了！'); K.cheer(); [pa, pb].forEach(p => { p.bump = 1; K.burst(p.x, p.y - PS * .4, ['⭐', '✨', '🎉'], 7); }); sayAt = performance.now() + 3000; }
+  else K.say(r.loop ? '繞圈圈囉！' : '出發囉！');
   K.pluck(523, 'bell', .2); K.pluck(784, 'bell', .2, .12);
 }
 cv.addEventListener('pointerup', endRoad); cv.addEventListener('pointercancel', endRoad);
@@ -134,7 +149,7 @@ function frame(now) {
   for (const c of cars) {
     if (c.wait > 0) c.wait -= dt;
     else { c.s += c.dir * c.sp * dt; c.rot += c.dir * c.sp * dt / (RW * .2);
-      if (!c.r.loop && (c.s >= c.r.len || c.s <= 0)) { c.s = Math.max(0, Math.min(c.r.len, c.s)); c.dir *= -1; c.wait = .5; if (Math.random() < .5) c.v.horn(); } }
+      if (!c.r.loop && (c.s >= c.r.len || c.s <= 0)) { c.s = Math.max(0, Math.min(c.r.len, c.s)); const p = c.r.ends && c.r.ends[c.s <= 0 ? 0 : 1]; c.dir *= -1; c.wait = p ? 1.2 : .5; if (p) hello(p, '到' + p.n + '了！'); else if (Math.random() < .5) c.v.horn(); } }
     c.bump = Math.max(0, c.bump - dt * 3);
     const p = at(c.r, c.s), a = c.dir > 0 ? p.a : p.a + Math.PI, k = RW / 70;
     ctx.save(); ctx.translate(p.x, p.y);
@@ -143,9 +158,17 @@ function frame(now) {
     ctx.scale(k * (1 + c.bump * .15), k * (1 - c.bump * .1)); ctx.translate(0, 34 - Math.abs(Math.sin(t * 14)) * 1.5);
     c.v.draw(ctx, c.rot, t); ctx.restore();
   }
+  // 地點畫在最上面（車子開進去就像進到裡面）
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (const p of PLACES) {
+    p.bump = Math.max(0, p.bump - dt * 2.5); const s = 1 + Math.sin(p.bump * Math.PI) * .18;
+    ctx.fillStyle = '#e9dcc0'; ctx.beginPath(); ctx.ellipse(p.x, p.y + PS * .32, PS * .62, PS * .24, 0, 0, 6.283); ctx.fill();
+    ctx.fillStyle = 'rgba(0,0,0,.12)'; ctx.beginPath(); ctx.ellipse(p.x, p.y + PS * .36, PS * .45, PS * .12, 0, 0, 6.283); ctx.fill();
+    ctx.fillStyle = "#000"; ctx.save(); ctx.translate(p.x, p.y + PS * .4); ctx.scale(s, s); ctx.font = `${PS}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`; ctx.fillText(p.e, 0, -PS * .45); ctx.restore();
+  }
   // 很久沒動：示範畫一條路
   const h = $('hand');
-  if (!drawing && now - idleAt > (roads.length ? 15000 : 3000)) { const k = ((now - idleAt) / 2500) % 1; h.style.display = 'block'; h.style.transform = `translate(${W * (.2 + .6 * k)}px,${H * .45 + Math.sin(k * 6.283) * H * .12}px)`; } else h.style.display = 'none';
+  if (!drawing && now - idleAt > (roads.length ? 15000 : 3000)) { const k = ((now - idleAt) / 2500) % 1, A = PLACES[0], B = PLACES[1]; h.style.display = 'block'; h.style.transform = `translate(${A.x + (B.x - A.x) * k - 20}px,${A.y + (B.y - A.y) * k + Math.sin(k * 3.1416) * H * .2}px)`; } else h.style.display = 'none';
 }
 setTimeout(() => K.say('畫一條馬路，車子就會開喔'), 500);
 requestAnimationFrame(frame);
