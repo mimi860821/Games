@@ -153,7 +153,7 @@ function fillSand() {
 function startDig() {
   gen++; mode = 'dig'; dug = false; $('again').style.display = 'none';
   sizeDig(); which = K.pick(['🦖', '🦕']); flipF = Math.random() < .5;
-  drawFossil(false); fillSand(); sc.style.opacity = 1;
+  drawFossil(false); fillSand(); sc.getAnimations().forEach(a => a.cancel()); sc.style.opacity = 1; // 上一次淡出的動畫會一直蓋著，要取消
   msg('用刷子刷刷沙子，下面藏著什麼？🖌️');
 }
 // 不讀畫布像素（平板上很慢），直接記錄刷過的取樣點
