@@ -410,5 +410,13 @@ window.KID_VOICE_LIST = {
 "這個要放水槽喔": "x-tidy-house-11",
 "這個要放洗衣籃喔": "x-tidy-house-12",
 "這個要放書架喔": "x-tidy-house-13",
-"狗狗要放狗窩喔": "x-tidy-house-14"
+"狗狗要放狗窩喔": "x-tidy-house-14",
+"變成水果派了": "x-town-01",
+"煎蛋好了": "x-town-02",
+"爆米花": "x-town-03",
+"薯條好了": "x-town-04",
+"進屋子囉": "x-town-05",
+"大家出來玩囉": "x-town-06",
+"燙燙": "x-town-07",
+"小鳥飛起來了": "x-town-08"
 };
