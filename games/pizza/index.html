@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#ffe3c2">
+<link rel="manifest" href="../../manifest.webmanifest">
+<link rel="apple-touch-icon" href="../../icons/icon-180.png">
+<link rel="stylesheet" href="../../common/kid.css">
+<title>披薩店</title>
+<style>
+:root{--bg:#ffe3c2}
+body{background:repeating-linear-gradient(45deg,#ffe3c2 0 40px,#ffd9b0 40px 80px)}
+#c{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+#tray{position:fixed;display:flex;flex-wrap:wrap;justify-content:center;align-content:center;gap:8px;padding:10px;background:rgba(255,255,255,.6);border-radius:26px;z-index:5}
+#tray button{width:var(--b);height:var(--b);border-radius:20px;border:0;background:#fff;box-shadow:0 4px 0 rgba(0,0,0,.14);font-size:calc(var(--b) * .62);line-height:1;padding:0;touch-action:none;-webkit-tap-highlight-color:transparent}
+#tray button.big{background:#ffcf4d;animation:pulse 1s ease-in-out infinite alternate}
+@keyframes pulse{to{transform:scale(1.08)}}
+#tray:empty{display:none}
+.ghost{position:fixed;left:0;top:0;line-height:1;pointer-events:none;z-index:50;transform:translate(-50%,-50%)}
+.guest{position:fixed;left:0;top:0;line-height:1;z-index:4;transition:transform .5s cubic-bezier(.3,1.4,.5,1);pointer-events:auto}
+.guest span{display:block}
+.guest.eat span{animation:chew .15s linear 6}
+@keyframes chew{50%{transform:scale(1.08,.92)}}
+.top{position:fixed;left:0;right:0;top:0;z-index:10;display:flex;justify-content:space-between;padding:10px;pointer-events:none}
+.top>*{pointer-events:auto}
+#hand{position:fixed;left:0;top:0;font-size:clamp(44px,8vmin,70px);pointer-events:none;z-index:60;display:none}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="tray"></div>
+<div class="top"><a class="round emoji" href="../../" aria-label="回到遊戲選單">🏠</a><button class="round emoji" id="again" aria-label="再做一個">🔄</button></div>
+<div id="hand" class="emoji">👆</div>
+<script src="../../common/kid.js"></script>
+<script>
+(() => {
+// 披薩店：揉麵皮 → 塗番茄醬 → 撒起司 → 放配料 → 烤箱 → 切披薩請動物吃，或騎機車外送
+const K = Kid, $ = id => document.getElementById(id), cv = $('c'), g = cv.getContext('2d'), tray = $('tray');
+const TOPS = ['🍄', '🫑', '🍅', '🌽', '🍍', '🫒', '🥓', '🦐', '🧅', '🍖'];
+const GUESTS = ['🐻', '🐰', '🐶', '🐱'];
+const FONT = s => `${s}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`;
+let W, H, R, CX, CY, port, phase, dough, sauce, cheese, tops, cuts, baked, eaten, ovenT, outT, boxT, guests = [], gi = 0, pt = null, idleAt = 0, rolling = null;
+const GN = 20; let grid;
+
+function layout() {
+  const d = Math.min(devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight; cv.width = W * d; cv.height = H * d; g.setTransform(d, 0, 0, d, 0, 0);
+  port = W < H; const b = Math.round(Math.max(54, Math.min(84, Math.min(W, H) * .11)));
+  tray.style.setProperty('--b', b + 'px');
+  if (port) { Object.assign(tray.style, { left: '8px', right: '8px', bottom: '10px', top: 'auto', width: 'auto' }); R = Math.min(W * .4, H * .26); CX = W / 2; CY = H * .45; }
+  else { Object.assign(tray.style, { right: '10px', top: '50%', transform: 'translateY(-50%)', left: 'auto', bottom: 'auto', width: (b + 8) * 2 + 20 + 'px' }); R = Math.min(W * .27, H * .36); CX = (W - (b + 8) * 2 - 30) / 2; CY = H * .55; }
+  placeGuests();
+}
+addEventListener('resize', layout);
+
+/* ---------- 開始做一個新的披薩 ---------- */
+function reset() {
+  phase = 'dough'; dough = .38; sauce = []; cheese = []; tops = []; cuts = []; baked = false; eaten = 0; ovenT = 0; outT = 0; boxT = 0; grid = new Uint8Array(GN * GN);
+  guests.forEach(x => x.el.remove()); guests = []; gi = 0; setTray([]); idleAt = performance.now();
+  K.say('來做披薩吧！');
+}
+function setTray(list) {
+  tray.innerHTML = '';
+  for (const [e, f, big] of list) { const b = document.createElement('button'); b.className = 'emoji' + (big ? ' big' : ''); b.textContent = e; b.addEventListener('pointerdown', ev => f(ev, e)); tray.appendChild(b); }
+}
+function go(p) {
+  phase = p; idleAt = performance.now();
+  if (p === 'sauce') { K.say('塗上番茄醬'); setTray([['🥫', () => autoSauce()]]); }
+  if (p === 'cheese') { K.say('撒上起司'); setTray([['🧀', () => sprinkle(30, true)]]); }
+  if (p === 'top') { K.say('放上配料'); setTray(TOPS.map(e => [e, (ev) => grabTop(ev, e)])); }
+  if (p === 'oven') { setTray([]); ovenT = 0; K.say('送進烤箱'); }
+  if (p === 'cut') { setTray([['🛵', () => deliver(), true]]); K.say('切披薩'); addGuests(); }
+}
+const inPizza = (x, y, k = 1) => Math.hypot(x - CX, y - CY) < R * dough * k;
+
+/* ---------- 1. 揉麵皮：在麵團上滑動就會變大 ---------- */
+function rollAt(x, y, d) {
+  if (!inPizza(x, y, 1.4)) return; rolling = { x, y, t: performance.now() };
+  dough = Math.min(1, dough + d / R * .09); if (Math.random() < .2) K.noise(.08, 300, 1, .1);
+  if (dough >= 1) { K.cheer(); K.burst(CX, CY - R, ['✨', '⭐'], 6); K.say('麵皮好了！'); setTimeout(() => go('sauce'), 900); phase = 'wait'; }
+}
+/* ---------- 2. 番茄醬：手指塗 ---------- */
+function paint(x, y) {
+  const nx = (x - CX) / R, ny = (y - CY) / R; if (Math.hypot(nx, ny) > .9) return;
+  sauce.push([nx, ny]); if (Math.random() < .15) K.noise(.1, 600, 1, .08);
+  const r = .14; for (let i = 0; i < GN; i++) for (let j = 0; j < GN; j++) { const cx = (i + .5) / GN * 2 - 1, cy = (j + .5) / GN * 2 - 1; if (Math.hypot(cx - nx, cy - ny) < r + .05) grid[i * GN + j] = 1; }
+  let n = 0, t = 0; for (let i = 0; i < GN; i++) for (let j = 0; j < GN; j++) { const cx = (i + .5) / GN * 2 - 1, cy = (j + .5) / GN * 2 - 1; if (Math.hypot(cx, cy) < .8) { t++; n += grid[i * GN + j]; } }
+  if (n / t > .78 && phase === 'sauce') { phase = 'wait'; K.bingo(); setTimeout(() => go('cheese'), 700); }
+}
+let auto = null;
+function autoSauce() { if (auto) return; K.audio(); let a = 0; auto = setInterval(() => { a += .35; const r = .85 * a / 30; paint(CX + Math.cos(a) * r * R, CY + Math.sin(a) * r * R); if (a > 30 || phase !== 'sauce') { clearInterval(auto); auto = null; } }, 16); }
+/* ---------- 3. 起司 ---------- */
+function sprinkle(n, wide, x, y) {
+  K.audio(); for (let i = 0; i < n; i++) { let nx, ny; if (wide) { const a = Math.random() * 7, r = Math.sqrt(Math.random()) * .82; nx = Math.cos(a) * r; ny = Math.sin(a) * r; } else { nx = (x - CX) / R + K.rand(-.12, .12); ny = (y - CY) / R + K.rand(-.12, .12); if (Math.hypot(nx, ny) > .86) continue; }
+    cheese.push([nx, ny, Math.random() * 3.14, K.rand(.04, .07)]); }
+  K.noise(.15, 5000, .5, .06);
+  if (cheese.length > 140 && phase === 'cheese') { phase = 'wait'; K.bingo(); setTimeout(() => go('top'), 700); }
+}
+/* ---------- 4. 配料：點一下放上去，或拖到想要的位置 ---------- */
+function placeTop(e, nx, ny) {
+  if (nx == null) { let best = null, bd = -1; for (let k = 0; k < 30; k++) { const a = Math.random() * 7, r = Math.sqrt(Math.random()) * .72, x = Math.cos(a) * r, y = Math.sin(a) * r; const d = Math.min(1, ...tops.map(t => Math.hypot(t[1] - x, t[2] - y))); if (d > bd) { bd = d; best = [x, y]; } } [nx, ny] = best; }
+  tops.push([e, nx, ny, Math.random() * .6 - .3, 0]); if (tops.length > 40) tops.shift();
+  K.tone(K.rand(600, 900), .1, 'sine', .1, 1.4);
+  if (tops.length === 3) setTray([...TOPS.map(e => [e, ev => grabTop(ev, e)]), ['🔥', () => go('oven'), true]]);
+}
+function grabTop(ev, e) {
+  ev.preventDefault(); K.audio(); idleAt = performance.now();
+  const gh = document.createElement('div'); gh.className = 'ghost emoji'; gh.textContent = e; gh.style.fontSize = R * .28 + 'px'; gh.style.display = 'none'; document.body.appendChild(gh);
+  pt = { kind: 'top', e, gh, id: ev.pointerId, x0: ev.clientX, y0: ev.clientY, moved: false };
+}
+/* ---------- 6. 切披薩、請客、外送 ---------- */
+function addGuests() {
+  GUESTS.forEach((e, i) => { const el = document.createElement('div'); el.className = 'guest emoji'; el.innerHTML = `<span>${e}</span>`; document.body.appendChild(el); const gu = { e, el, i, ate: 0 }; guests.push(gu); el.addEventListener('pointerdown', ev => { ev.preventDefault(); ev.stopPropagation(); serve(gu); }); });
+  placeGuests(true); setTimeout(placeGuests, 50); setTimeout(() => K.say('請大家吃披薩！'), 1600);
+}
+function placeGuests(hide) {
+  const s = Math.min(W, H) * .13;
+  guests.forEach((gu, i) => {
+    const n = guests.length; let x, y;
+    if (port) { x = W * (i + .5) / n - s / 2; y = CY - R - s * 1.6; } else { const a = Math.PI * (1.15 + i * .7 / (n - 1) * 1); x = CX + Math.cos(a - Math.PI * .35) * R * 1.45 - s / 2; y = CY + Math.sin(a - Math.PI * .35) * R * 1.3 - s / 2; if (i >= 2) { x = CX + (i === 2 ? -1 : 1) * R * 1.4 - s / 2; y = CY + R * .55 - s / 2; } if (i < 2) { x = CX + (i === 0 ? -1 : 1) * R * 1.4 - s / 2; y = CY - R * .75 - s / 2; } }
+    gu.x = x + s / 2; gu.y = y + s / 2; gu.el.style.fontSize = s + 'px'; gu.el.style.transform = hide ? `translate(${x}px,${-s * 2}px)` : `translate(${x}px,${y}px)`;
+  });
+}
+function serve(gu) {
+  K.audio(); idleAt = performance.now();
+  if (phase !== 'cut' || boxT) return;
+  if (!cuts.length) { K.tone(300, .15, 'sine', .1); K.say('切披薩'); return; }
+  if (eaten >= 8) return;
+  gu = gu || guests[gi++ % guests.length]; eaten++;
+  const a = -Math.PI / 2 + (eaten - .5) * Math.PI / 4, fx = CX + Math.cos(a) * R * .55, fy = CY + Math.sin(a) * R * .55;
+  const sl = document.createElement('div'); sl.className = 'ghost emoji'; sl.textContent = '🍕'; sl.style.fontSize = R * .4 + 'px'; sl.style.left = fx + 'px'; sl.style.top = fy + 'px'; sl.style.transition = 'left .5s ease-in,top .5s cubic-bezier(.3,-.6,.6,1)'; document.body.appendChild(sl);
+  requestAnimationFrame(() => { sl.style.left = gu.x + 'px'; sl.style.top = gu.y + 'px'; });
+  K.tone(700, .2, 'sine', .1, 1.6);
+  setTimeout(() => { sl.remove(); gu.el.classList.remove('eat'); void gu.el.offsetWidth; gu.el.classList.add('eat'); for (let i = 0; i < 3; i++) setTimeout(() => K.noise(.08, 2500, 2, .15), i * 160); K.burst(gu.x, gu.y - 20, ['💖', '😋'], 4, 28); K.say('嗯～好好吃！謝謝你！'); }, 550);
+  if (eaten >= 8) setTimeout(() => { K.party(); K.cheer(); K.say('全部吃光光了！'); setTimeout(reset, 4000); }, 1400);
+}
+function deliver() {
+  K.audio(); if (boxT || eaten >= 8) return; boxT = .001; K.tone(220, .15, 'triangle', .1);
+  setTimeout(() => { K.say('外送出發！'); [523, 659].forEach((f, i) => K.tone(f, .15, 'square', .06, 1, i * .18)); }, 1200);
+  setTimeout(reset, 5200);
+}
+
+/* ---------- 手指 ---------- */
+cv.addEventListener('pointerdown', e => {
+  e.preventDefault(); K.audio(); idleAt = performance.now(); $('hand').style.display = 'none';
+  if (pt) return; const x = e.clientX, y = e.clientY;
+  pt = { kind: 'draw', id: e.pointerId, x0: x, y0: y, lx: x, ly: y };
+  if (phase === 'sauce') paint(x, y);
+  if (phase === 'cheese' && inPizza(x, y)) sprinkle(6, false, x, y);
+  if (phase === 'top' && inPizza(x, y)) { const t = tops.find(t => Math.hypot(CX + t[1] * R - x, CY + t[2] * R - y) < R * .14); if (t) { t[4] = 1; K.tone(900, .08, 'sine', .08); } }
+});
+addEventListener('pointermove', e => {
+  if (!pt || e.pointerId !== pt.id) return; const x = e.clientX, y = e.clientY;
+  if (pt.kind === 'top') { if (!pt.moved && Math.hypot(x - pt.x0, y - pt.y0) > 10) { pt.moved = true; pt.gh.style.display = 'block'; } pt.gh.style.left = x + 'px'; pt.gh.style.top = y + 'px'; return; }
+  const d = Math.hypot(x - pt.lx, y - pt.ly); if (d < 4) return;
+  if (phase === 'dough') rollAt(x, y, d);
+  if (phase === 'sauce') { const n = Math.ceil(d / (R * .08)); for (let i = 1; i <= n; i++) paint(pt.lx + (x - pt.lx) * i / n, pt.ly + (y - pt.ly) * i / n); }
+  if (phase === 'cheese' && inPizza(x, y) && Math.random() < .5) sprinkle(3, false, x, y);
+  pt.lx = x; pt.ly = y;
+});
+function up(e) {
+  if (!pt || e.pointerId !== pt.id) return; const p = pt; pt = null; rolling = null;
+  if (p.kind === 'top') { p.gh.remove(); if (!p.moved) return placeTop(p.e); if (inPizza(e.clientX, e.clientY, .95)) placeTop(p.e, (e.clientX - CX) / R, (e.clientY - CY) / R); return; }
+  if (phase === 'cut') {
+    const dx = e.clientX - p.x0, dy = e.clientY - p.y0, L = Math.hypot(dx, dy);
+    if (L > R * .7) { // 劃過披薩：沿著這條線切一刀
+      const a = Math.atan2(dy, dx), mx = (p.x0 + e.clientX) / 2 - CX, my = (p.y0 + e.clientY) / 2 - CY, off = (-Math.sin(a) * mx + Math.cos(a) * my) / R;
+      if (Math.abs(off) < .8) { cuts.push([a, off]); K.noise(.25, 3000, 1.2, .15); K.tone(1200, .08, 'sine', .06); if (cuts.length === 1) setTimeout(() => K.say('請大家吃披薩！'), 400); }
+    } else if (L < 12 && inPizza(e.clientX, e.clientY)) serve();
+  }
+}
+addEventListener('pointerup', up); addEventListener('pointercancel', up);
+$('again').onclick = () => { K.audio(); if (auto) { clearInterval(auto); auto = null; } reset(); };
+
+/* ---------- 畫 ---------- */
+function rollingPin(x, y) {
+  g.save(); g.translate(x, y); g.rotate(-.3); const L = R * .9, h = R * .16;
+  g.fillStyle = '#c98d52'; g.fillRect(-L / 2 - h * 1.2, -h * .2, h * 1.2, h * .4); g.fillRect(L / 2, -h * .2, h * 1.2, h * .4);
+  g.fillStyle = '#e8b57a'; g.beginPath(); g.roundRect(-L / 2, -h / 2, L, h, h * .3); g.fill(); g.restore();
+}
+let last = performance.now();
+function frame(now) {
+  requestAnimationFrame(frame); const dt = Math.min(.05, (now - last) / 1000); last = now; const t = now / 1000;
+  g.clearRect(0, 0, W, H);
+  // 木頭砧板
+  if (baked) { // 烤好後放到白盤子上
+    g.fillStyle = '#c4ccd4'; g.beginPath(); g.arc(CX, CY + 8, R * 1.12, 0, 7); g.fill(); g.fillStyle = '#fff'; g.beginPath(); g.arc(CX, CY, R * 1.12, 0, 7); g.fill();
+    g.strokeStyle = '#e3e8ee'; g.lineWidth = 3; g.beginPath(); g.arc(CX, CY, R * 1.03, 0, 7); g.stroke();
+  } else { g.fillStyle = '#b97a45'; g.beginPath(); g.arc(CX, CY + 8, R * 1.12, 0, 7); g.fill(); g.fillStyle = '#d29a5f'; g.beginPath(); g.arc(CX, CY, R * 1.12, 0, 7); g.fill(); }
+  if (boxT) boxT += dt;
+  const pr = R * dough;
+  g.save();
+  // 外送：披薩放進盒子、機車載走
+  let ox = 0, sc = 1;
+  if (boxT > 1.1) ox = (boxT - 1.1) * W * .5;
+  g.translate(ox, 0);
+  if (phase === 'oven' || outT > 0) {
+    // 烤箱
+    ovenT += phase === 'oven' ? dt : 0;
+  }
+  if (eaten && phase === 'cut') { g.beginPath(); g.moveTo(CX, CY); g.arc(CX, CY, pr * 1.02, -Math.PI / 2 + eaten * Math.PI / 4, Math.PI * 1.5); g.closePath(); g.clip(); }
+  // 麵皮
+  g.fillStyle = baked ? '#d99a52' : '#f3dca8'; g.beginPath(); g.arc(CX, CY, pr, 0, 7); g.fill();
+  g.fillStyle = baked ? '#eab46a' : '#f9e8c2'; g.beginPath(); g.arc(CX, CY, pr * .9, 0, 7); g.fill();
+  // 番茄醬
+  g.save(); g.beginPath(); g.arc(CX, CY, R * .88, 0, 7); g.clip(); g.fillStyle = baked ? '#c8322a' : '#e0473a';
+  for (const [nx, ny] of sauce) { g.beginPath(); g.arc(CX + nx * R, CY + ny * R, R * .14, 0, 7); g.fill(); } g.restore();
+  // 起司
+  for (const [nx, ny, a, l] of cheese) { g.save(); g.translate(CX + nx * R, CY + ny * R); g.rotate(a); g.fillStyle = baked ? '#f5c242' : '#ffe27a'; if (baked) { g.beginPath(); g.ellipse(0, 0, l * R * .9, l * R * .55, 0, 0, 7); g.fill(); } else g.fillRect(-l * R / 2, -R * .012, l * R, R * .024); g.restore(); }
+  if (baked) { g.fillStyle = 'rgba(150,80,20,.35)'; for (let i = 0; i < 14; i++) { const a = i * 2.39, r = (i % 5 + 1) / 6 * .75; g.beginPath(); g.arc(CX + Math.cos(a) * r * R, CY + Math.sin(a) * r * R, R * .025, 0, 7); g.fill(); } }
+  // 配料
+  g.font = FONT(R * .22); g.textAlign = 'center'; g.textBaseline = 'middle';
+  for (const tp of tops) { tp[4] = Math.max(0, tp[4] - dt * 3); g.save(); g.translate(CX + tp[1] * R, CY + tp[2] * R); g.rotate(tp[3]); const s = 1 + tp[4] * .3; g.scale(s, s); g.fillText(tp[0], 0, 0); g.restore(); }
+  // 切痕
+  g.save(); g.beginPath(); g.arc(CX, CY, pr * .98, 0, 7); g.clip(); g.strokeStyle = 'rgba(90,40,10,.55)'; g.lineWidth = 4;
+  for (const [a, off] of cuts) { const px = CX - Math.sin(a) * off * R, py = CY + Math.cos(a) * off * R; g.beginPath(); g.moveTo(px - Math.cos(a) * R * 2, py - Math.sin(a) * R * 2); g.lineTo(px + Math.cos(a) * R * 2, py + Math.sin(a) * R * 2); g.stroke(); }
+  g.restore(); g.restore();
+  // 麵團階段：擀麵棍跟著手指
+  if (phase === 'dough' && rolling && now - rolling.t < 300) rollingPin(rolling.x, rolling.y);
+  if (phase === 'dough' && !rolling) { g.fillStyle = 'rgba(255,255,255,.5)'; g.beginPath(); g.arc(CX - pr * .3, CY - pr * .3, pr * .2, 0, 7); g.fill(); }
+  // 烤箱
+  if (phase === 'oven') {
+    const k = Math.min(1, ovenT / .5), ow = Math.min(R * 2.6, W * .94), oh = Math.min(R * 2.3, ow * .9), oy = CY - oh / 2 + (1 - k) * -H;
+    g.fillStyle = '#5b5f68'; g.beginPath(); g.roundRect(CX - ow / 2, oy, ow, oh, 24); g.fill();
+    g.fillStyle = '#3a3d44'; g.beginPath(); g.roundRect(CX - ow * .4, oy + oh * .22, ow * .8, oh * .62, 18); g.fill();
+    const glow = .5 + Math.sin(t * 8) * .15; g.fillStyle = `rgba(255,140,40,${glow})`; g.beginPath(); g.roundRect(CX - ow * .36, oy + oh * .26, ow * .72, oh * .54, 14); g.fill();
+    g.font = FONT(R * .45); g.fillText('🍕', CX, oy + oh * .55);
+    for (let i = 0; i < 3; i++) { g.fillStyle = '#ddd'; g.beginPath(); g.arc(CX - ow * .3 + i * ow * .3, oy + oh * .11, R * .07, 0, 7); g.fill(); }
+    if (Math.random() < dt * 3) K.tone(1500, .03, 'square', .03);
+    if (ovenT > 4) { baked = true; K.bingo(); K.say('叮！披薩烤好了！'); outT = 1; K.burst(CX, CY - R, ['✨', '⭐', '💨'], 8); go('cut'); }
+  }
+  // 外送盒子和機車
+  if (boxT) {
+    const k = Math.min(1, boxT / .8), bw = R * 2.3;
+    g.fillStyle = '#f4f1e8'; g.fillRect(CX - bw / 2 + ox, CY - bw / 2, bw, bw * k); g.strokeStyle = '#d7cfbb'; g.lineWidth = 4; g.strokeRect(CX - bw / 2 + ox, CY - bw / 2, bw, bw * k);
+    if (k >= 1) { g.font = FONT(R * .5); g.fillText('🍕', CX + ox, CY); g.font = FONT(R * 1.1); g.save(); g.translate(CX + ox + R * .2, CY + R * 1.1); g.scale(-1, 1); g.fillText('🛵', 0, 0); g.restore(); }
+  }
+  // 提示手
+  const h = $('hand');
+  if (!pt && now - idleAt > 5000 && ['dough', 'sauce', 'cut'].includes(phase) && !boxT) { const k = ((now - idleAt) / 1600) % 1; h.style.display = 'block'; h.style.transform = `translate(${CX - R * .5 + R * k - 20}px,${CY - 10 + Math.sin(k * 6.28) * R * (phase === 'cut' ? 0 : .3)}px)`; }
+  else h.style.display = 'none';
+}
+layout(); reset(); requestAnimationFrame(frame);
+window.__pz = { st: () => ({ phase, dough, sauce: sauce.length, cheese: cheese.length, tops: tops.length, cuts: cuts.length, eaten, baked }), go };
+})();
+</script>
+</body>
+</html>
