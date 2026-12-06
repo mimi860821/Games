@@ -1,5 +1,5 @@
 // 離線快取：先用平板裡存好的版本（打開很快、沒網路也能玩），同時在背景更新。新增遊戲時把路徑加進 FILES，並把 CACHE 版本加一。
-const CACHE = 'games-v52';
+const CACHE = 'games-v53';
 const FILES = [
   './',
   './index.html',
@@ -296,6 +296,10 @@ const FILES = [
   './common/voice/x-bus-03.mp3',
   './common/voice/x-bus-04.mp3',
   './common/voice/x-bus-05.mp3',
+  './common/voice/x-buzz-01.mp3',
+  './common/voice/x-buzz-02.mp3',
+  './common/voice/x-buzz-03.mp3',
+  './common/voice/x-buzz-04.mp3',
   './common/voice/x-cake-01.mp3',
   './common/voice/x-cake-02.mp3',
   './common/voice/x-carwash-01.mp3',
