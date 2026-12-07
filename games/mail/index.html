@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#a8dcff">
+<link rel="manifest" href="../../manifest.webmanifest">
+<link rel="apple-touch-icon" href="../../icons/icon-180.png">
+<link rel="stylesheet" href="../../common/kid.css">
+<title>郵差送信</title>
+<style>
+:root{--bg:#a8dcff}
+body{background:#a8dcff}
+#c{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+.pedal{position:fixed;bottom:14px;width:clamp(74px,14vmin,110px);height:clamp(74px,14vmin,110px);border-radius:50%;border:0;background:rgba(255,255,255,.85);box-shadow:0 6px 0 rgba(0,0,0,.18);font-size:clamp(36px,7vmin,56px);line-height:1;padding:0;z-index:6;touch-action:none;-webkit-tap-highlight-color:transparent;transition:transform .1s}
+.pedal.on{transform:scale(.92);background:#ffe27a}
+#left{left:14px}#right{right:14px}
+#horn{position:fixed;bottom:calc(28px + clamp(74px,14vmin,110px));right:22px;width:clamp(58px,11vmin,84px);height:clamp(58px,11vmin,84px);border-radius:50%;border:0;background:#ffcf4d;box-shadow:0 5px 0 rgba(0,0,0,.18);font-size:clamp(30px,6vmin,46px);line-height:1;padding:0;z-index:6;-webkit-tap-highlight-color:transparent}
+#horn:active{transform:scale(.9)}
+.top{position:fixed;left:0;right:0;top:0;z-index:10;display:flex;justify-content:space-between;padding:10px;pointer-events:none}
+.top>*{pointer-events:auto}
+#bag{pointer-events:none;display:flex;gap:6px;background:rgba(255,255,255,.75);border-radius:24px;padding:6px 12px;min-height:44px;align-items:center}
+#bag i{display:block;width:34px;height:24px;border-radius:4px;position:relative;box-shadow:0 2px 0 rgba(0,0,0,.15)}
+#bag i::after{content:"";position:absolute;inset:0;background:linear-gradient(155deg,transparent 48%,rgba(255,255,255,.7) 50%,transparent 53%),linear-gradient(25deg,transparent 48%,rgba(255,255,255,.7) 50%,transparent 53%)}
+#hand{position:fixed;left:0;top:0;font-size:clamp(44px,8vmin,70px);pointer-events:none;z-index:60;display:none}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<button class="pedal emoji" id="left" aria-label="往左騎">◀️</button>
+<button class="pedal emoji" id="right" aria-label="往右騎">▶️</button>
+<button id="horn" class="emoji" aria-label="按喇叭">📯</button>
+<div class="top"><a class="round emoji" href="../../" aria-label="回到遊戲選單">🏠</a><div id="bag"></div><span style="width:56px"></span></div>
+<div id="hand" class="emoji">👆</div>
+<script src="../../common/kid.js"></script>
+<script>
+(() => {
+// 郵差送信：騎機車（按住◀️▶️、或拖著機車走、按喇叭）→ 郵局拿信 → 騎到同顏色信箱的房子 → 把信投進信箱，動物出來收信
+const K = Kid, $ = id => document.getElementById(id), cv = $('c'), g = cv.getContext('2d');
+const COL = [['紅色', '#e8473f'], ['黃色', '#ffc21a'], ['藍色', '#3a86ff'], ['綠色', '#3fbf5f']];
+const FOLK = [['cat', '小貓'], ['rabbit', '兔子'], ['pig', '小豬'], ['sheep', '綿羊']];
+const IMG = {}; for (const n of ['dog', 'cat', 'rabbit', 'pig', 'sheep', 'house-closed', 'house-open']) { IMG[n] = new Image(); IMG[n].src = `../town/img/${n}.png`; }
+let W, H, U, port, RY, HY, worldW, camX = 0, POX, houses, bike, letters, flying = [], puffs = [], pt = null, hold = 0, idleAt = 0, last = performance.now(), eng = null, stage;
+
+function layout() {
+  const d = Math.min(devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight; cv.width = W * d; cv.height = H * d; g.setTransform(d, 0, 0, d, 0, 0);
+  port = W < H; U = Math.min(W, H) / (port ? 7.5 : 9);
+  RY = H * (port ? .7 : .78); HY = RY - U * 1.25;
+  const HW = Math.max(W * (port ? .85 : .5), U * 5.5); POX = U * 3;
+  worldW = POX + U * 4 + HW * 4;
+  if (!houses) houses = COL.map((c, i) => ({ i, col: c, folk: FOLK[i], open: 0, flag: 0, who: 0, hue: [0, 40, 190, 280][i] }));
+  houses.forEach((h, i) => { h.x = POX + U * 4 + HW * (i + .5); h.mx = h.x - U * 2.1; });
+  if (bike) bike.x = Math.min(bike.x, worldW - U * 2);
+}
+addEventListener('resize', layout);
+
+/* ---------- 開始 ---------- */
+function reset() {
+  bike = { x: POX + U * 2.2, v: 0, dir: 1, rot: 0, bounce: 0, horn: 0 }; letters = []; stage = 'pick'; showBag();
+  idleAt = performance.now(); setTimeout(() => K.say('先去郵局拿信吧！'), 500);
+}
+function showBag() { $('bag').innerHTML = letters.map(l => `<i style="background:${COL[l][1]}"></i>`).join('') || '<span class="emoji" style="font-size:26px">📭</span>'; }
+function pickup() {
+  if (stage !== 'pick' || letters.length) return;
+  const n = 3 + (Math.random() < .5 ? 1 : 0); letters = K.shuffle([0, 1, 2, 3]).slice(0, n);
+  letters.forEach((c, i) => setTimeout(() => { flying.push({ c, x: POX - camX, y: HY - U * 1.2, to: 'bike', t: 0 }); K.pluck(659 + i * 120, 'xylo', .2); }, i * 250));
+  setTimeout(() => { showBag(); K.say('拿到信了！出發送信囉！'); stage = 'deliver'; }, n * 250 + 600);
+}
+
+/* ---------- 機車控制 ---------- */
+function press(dir, el) { return ev => { ev.preventDefault(); K.audio(); idleAt = performance.now(); hold = dir; el.classList.add('on'); engine(true); }; }
+for (const [id, d] of [['left', -1], ['right', 1]]) { const el = $(id); el.addEventListener('pointerdown', press(d, el)); const off = () => { if (hold === d) hold = 0; el.classList.remove('on'); }; el.addEventListener('pointerup', off); el.addEventListener('pointercancel', off); el.addEventListener('pointerleave', off); }
+$('horn').addEventListener('pointerdown', e => { e.preventDefault(); K.audio(); honk(); });
+function honk() { bike.horn = 1; bike.bounce = .6; K.tone(620, .14, 'square', .08); K.tone(780, .14, 'square', .06); K.tone(620, .16, 'square', .08, 0, .18); K.tone(780, .16, 'square', .06, 0, .18); }
+
+cv.addEventListener('pointerdown', e => {
+  e.preventDefault(); K.audio(); idleAt = performance.now(); $('hand').style.display = 'none';
+  const x = e.clientX + camX, y = e.clientY;
+  // 抓機車：拖著走
+  if (Math.abs(x - bike.x) < U * 1.3 && y > RY - U * 2.2 && y < RY + U * .3) { pt = { id: e.pointerId, kind: 'bike', lx: e.clientX, moved: 0 }; engine(true); return; }
+  // 點郵局
+  if (Math.abs(x - POX) < U * 2 && y > HY - U * 3.2 && y < RY) { if (Math.abs(bike.x - POX) < U * 4.5) { pickup(); if (!letters.length && stage === 'pick') K.say('先去郵局拿信吧！'); } else K.say('騎到郵局才能拿信喔'); return; }
+  // 點信箱或房子
+  for (const h of houses) {
+    if (Math.abs(x - h.mx) < U * .8 && y > HY - U * 1.6 && y < HY + U * .4 || Math.abs(x - h.x) < U * 1.6 && y > HY - U * 3.2 && y < HY) { tryDeliver(h); return; }
+  }
+  // 點畫面上方的信封（拖到信箱）
+});
+addEventListener('pointermove', e => {
+  if (!pt || e.pointerId !== pt.id) return; idleAt = performance.now();
+  if (pt.kind === 'bike') { const dx = e.clientX - pt.lx; pt.lx = e.clientX; pt.moved += Math.abs(dx); bike.x = Math.max(U * 1.2, Math.min(worldW - U * 1.2, bike.x + dx)); if (Math.abs(dx) > .5) bike.dir = Math.sign(dx); bike.v = dx / .016; bike.rot += dx / (U * .32); }
+});
+function up(e) { if (!pt || e.pointerId !== pt.id) return; const p = pt; pt = null; if (p.kind === 'bike' && p.moved < 8) honk(); }
+addEventListener('pointerup', up); addEventListener('pointercancel', up);
+
+function tryDeliver(h) {
+  if (Math.abs(bike.x - h.mx) > U * 3.2) { K.tone(500, .1, 'sine', .08); h.who = Math.max(h.who, .3); K.say('騎過去送信吧！'); return; }
+  if (!letters.length) { K.say(stage === 'back' ? '信都送完了！回郵局吧！' : '先去郵局拿信吧！'); return; }
+  const k = letters.indexOf(h.i);
+  if (k < 0) { h.shake = 1; K.tone(300, .15, 'sine', .1, .8); K.say('沒有' + h.col[0] + '的信喔'); return; }
+  letters.splice(k, 1); showBag(); bike.stop = 1;
+  flying.push({ c: h.i, x: bike.x - camX, y: RY - U * 1.6, to: h, t: 0 });
+  K.say(h.col[0] + '的信，送到了！');
+}
+function arrived(h) {
+  h.flag = 1; K.tone(880, .1, 'triangle', .1); K.noise(.15, 1500, .8, .1);
+  setTimeout(() => { h.open = 1; h.who = 1; K.tone(330, .12, 'triangle', .1); }, 500);
+  setTimeout(() => { K.say('謝謝郵差！'); K.burst(h.x - camX, HY - U * 2, ['💖', '💕'], 5, 30); }, 1100);
+  setTimeout(() => { h.open = 0; h.who = 0; }, 3600);
+  if (!letters.length) setTimeout(() => { stage = 'back'; K.say('信都送完了！回郵局吧！'); }, 2600);
+}
+
+/* ---------- 引擎聲 ---------- */
+function engine(on) {
+  const ac = K.ctx; if (!ac || eng || !on) return;
+  const o = ac.createOscillator(), f = ac.createBiquadFilter(), gn = ac.createGain(), lfo = ac.createOscillator(), lg = ac.createGain();
+  o.type = 'sawtooth'; o.frequency.value = 60; f.type = 'lowpass'; f.frequency.value = 500; gn.gain.value = 0; lfo.frequency.value = 18; lg.gain.value = .5;
+  lfo.connect(lg); lg.connect(gn.gain); o.connect(f); f.connect(gn); gn.connect(K.out || ac.destination); o.start(); lfo.start(); eng = { o, gn, lfo, lg };
+}
+function engSet(sp) { if (!eng) return; const t = K.ctx.currentTime, a = Math.min(1, sp); eng.o.frequency.setTargetAtTime(55 + a * 70, t, .1); eng.lfo.frequency.setTargetAtTime(14 + a * 18, t, .1); const v = .035 + a * .05; eng.gn.gain.setTargetAtTime(v, t, .1); eng.lg.gain.setTargetAtTime(v * .8, t, .1); }
+
+/* ---------- 畫 ---------- */
+function envelope(x, y, w, c, rot = 0) { const h = w * .68; g.save(); g.translate(x, y); g.rotate(rot); g.fillStyle = c; g.beginPath(); g.roundRect(-w / 2, -h / 2, w, h, 4); g.fill(); g.strokeStyle = 'rgba(255,255,255,.8)'; g.lineWidth = 2; g.beginPath(); g.moveTo(-w / 2, -h / 2); g.lineTo(0, h * .1); g.lineTo(w / 2, -h / 2); g.stroke(); g.restore(); }
+function drawBike(x, t) {
+  const y = RY - U * .05, r = U * .34, b = Math.sin(bike.bounce * 20) * bike.bounce * 4 + (Math.abs(bike.v) > 20 ? Math.sin(t * 30) * 1.2 : 0);
+  g.save(); g.translate(x, y); if (bike.dir < 0) g.scale(-1, 1);
+  // 輪子
+  for (const wx of [-U * .8, U * .8]) { g.fillStyle = '#2b2b2b'; g.beginPath(); g.arc(wx, -r, r, 0, 7); g.fill(); g.fillStyle = '#cfd6dd'; g.beginPath(); g.arc(wx, -r, r * .45, 0, 7); g.fill(); g.strokeStyle = '#8a949e'; g.lineWidth = 3; for (let i = 0; i < 3; i++) { const a = bike.rot * (bike.dir < 0 ? -1 : 1) + i * 2.09; g.beginPath(); g.moveTo(wx, -r); g.lineTo(wx + Math.cos(a) * r * .45, -r + Math.sin(a) * r * .45); g.stroke(); } }
+  g.translate(0, -b);
+  // 後面的信箱子
+  g.fillStyle = '#ffbe0b'; g.beginPath(); g.roundRect(-U * 1.25, -U * 1.55, U * .8, U * .65, 6); g.fill(); g.fillStyle = '#e8473f'; g.fillRect(-U * 1.25, -U * 1.3, U * .8, U * .12);
+  letters.slice(0, 4).forEach((c, i) => envelope(-U * .85 + (i - 1.5) * U * .12, -U * 1.62 - i * 3, U * .38, COL[c][1], (i - 1.5) * .15));
+  // 騎士（小狗郵差）
+  if (IMG.dog.complete) { const s = U * 1.55; g.drawImage(IMG.dog, -s * .62, -U * .75 - s * .95, s, s); }
+  g.fillStyle = '#2c5aa0'; g.beginPath(); g.ellipse(U * .05, -U * 2.05, U * .32, U * .12, -.1, 0, 7); g.fill(); g.fillRect(-U * .2, -U * 2.25, U * .42, U * .2);
+  // 車身
+  g.fillStyle = '#e8473f'; g.beginPath(); g.moveTo(-U * 1.15, -U * .75); g.quadraticCurveTo(-U * 1.2, -U * .35, -U * .55, -U * .3); g.lineTo(U * .35, -U * .3); g.lineTo(U * .55, -U * 1.05); g.lineTo(U * .3, -U * 1.1); g.lineTo(U * .1, -U * .6); g.lineTo(-U * .5, -U * .62); g.quadraticCurveTo(-U * .6, -U * .85, -U * 1.15, -U * .75); g.closePath(); g.fill();
+  g.fillStyle = '#3b2b25'; g.beginPath(); g.roundRect(-U * 1.05, -U * .9, U * .65, U * .18, 8); g.fill();
+  g.strokeStyle = '#555'; g.lineWidth = 5; g.lineCap = 'round'; g.beginPath(); g.moveTo(U * .45, -U * 1.05); g.lineTo(U * .8, -r); g.moveTo(U * .45, -U * 1.1); g.lineTo(U * .3, -U * 1.35); g.lineTo(U * .55, -U * 1.38); g.stroke();
+  g.fillStyle = bike.horn > 0 ? '#fff6a0' : '#ffe27a'; g.beginPath(); g.ellipse(U * .62, -U * 1.05, U * .1, U * .13, 0, 0, 7); g.fill();
+  if (bike.horn > 0) { g.fillStyle = `rgba(255,240,150,${bike.horn * .5})`; g.beginPath(); g.moveTo(U * .7, -U * 1.05); g.lineTo(U * 2.4, -U * 1.6); g.lineTo(U * 2.4, -U * .4); g.closePath(); g.fill(); }
+  g.restore();
+}
+function drawHouse(h, sx, t) {
+  const s = U * 3.6, im = h.open ? IMG['house-open'] : IMG['house-closed'];
+  if (im.complete) { g.save(); g.filter = h.hue ? `hue-rotate(${h.hue}deg)` : 'none'; g.drawImage(im, sx - s / 2, HY - s * .96, s, s); g.restore(); }
+  // 出來收信的動物
+  if (h.who > 0) { const im2 = IMG[h.folk[0]], ss = U * 1.3, k = Math.min(1, h.who); if (im2.complete) { g.save(); g.translate(sx - s * .5 + s * .657 - U * .9 * k, HY - s * .05 - Math.abs(Math.sin(t * 6)) * 3 * k); g.scale(-1, 1); g.drawImage(im2, -ss / 2, -ss * .97, ss, ss); g.restore(); } }
+  // 信箱
+  const mx = h.mx - camX, my = HY + U * .1; h.shake = Math.max(0, (h.shake || 0) - .03);
+  g.save(); g.translate(mx + Math.sin(t * 40) * 4 * h.shake, my);
+  g.fillStyle = '#7a4a26'; g.fillRect(-U * .07, -U * 1, U * .14, U);
+  g.fillStyle = h.col[1]; g.beginPath(); g.moveTo(-U * .45, -U * .95); g.lineTo(-U * .45, -U * 1.4); g.arc(0, -U * 1.4, U * .45, Math.PI, 0); g.lineTo(U * .45, -U * .95); g.closePath(); g.fill();
+  g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(-U * .25, -U * 1.45, U * .5, U * .07);
+  g.save(); g.translate(U * .45, -U * 1.3); g.rotate(h.flag ? -Math.PI / 2 : 0); g.fillStyle = '#e8473f'; g.fillRect(0, -U * .04, U * .4, U * .08); g.fillRect(U * .28, -U * .04, U * .12, U * .22); g.restore();
+  g.restore();
+}
+function drawPost(sx) {
+  const w = U * 3.4, h = U * 2.6;
+  g.fillStyle = '#2ca24a'; g.fillRect(sx - w / 2, HY - h, w, h); g.fillStyle = '#1f7a37'; g.fillRect(sx - w / 2 - 10, HY - h - U * .35, w + 20, U * .4);
+  g.fillStyle = '#fff'; g.beginPath(); g.roundRect(sx - U * .9, HY - h + U * .2, U * 1.8, U * .7, 10); g.fill();
+  g.font = `${U * .55}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#000'; g.fillText('📮✉️', sx, HY - h + U * .56);
+  g.fillStyle = '#8fd0ff'; g.fillRect(sx - w * .4, HY - h * .55, w * .3, h * .35); g.fillStyle = '#5a3a22'; g.beginPath(); g.roundRect(sx + w * .08, HY - h * .62, w * .3, h * .62, [12, 12, 0, 0]); g.fill();
+  if (stage === 'pick' && !letters.length || stage === 'back') { const k = Math.abs(Math.sin(performance.now() / 400)); g.font = `${U * .8}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`; g.fillText('✉️', sx, HY - h - U * .8 - k * 10); }
+}
+function frame(now) {
+  requestAnimationFrame(frame); const dt = Math.min(.05, (now - last) / 1000); last = now; const t = now / 1000;
+  // 機車物理
+  if (!pt) { const target = hold * U * 5.5; bike.v += (target - bike.v) * Math.min(1, dt * (hold ? 2.2 : 3)); if (Math.abs(bike.v) > 1) bike.dir = Math.sign(bike.v); bike.x += bike.v * dt; bike.rot += bike.v * dt / (U * .34); }
+  else bike.v *= .8;
+  if (bike.x < U * 1.2) { bike.x = U * 1.2; bike.v = 0; } if (bike.x > worldW - U * 1.2) { bike.x = worldW - U * 1.2; bike.v = 0; }
+  bike.bounce = Math.max(0, bike.bounce - dt * 1.5); bike.horn = Math.max(0, bike.horn - dt * 1.5);
+  const sp = Math.abs(bike.v) / (U * 5.5); engSet(hold || pt ? Math.max(.25, sp) : sp * .7);
+  if (sp > .15 && Math.random() < dt * 12) puffs.push({ x: bike.x - bike.dir * U * 1.25, y: RY - U * .45, r: 6, a: .6 });
+  // 鏡頭跟著機車
+  const cTarget = Math.max(0, Math.min(worldW - W, bike.x - W * (bike.dir > 0 ? .38 : .62))); camX += (cTarget - camX) * Math.min(1, dt * 3);
+  // 天空、遠山
+  const gr = g.createLinearGradient(0, 0, 0, RY); gr.addColorStop(0, '#7cc8ff'); gr.addColorStop(1, '#d6f0ff'); g.fillStyle = gr; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#b6e3a8'; g.beginPath(); g.moveTo(0, HY); for (let x = 0; x <= W; x += 30) { const wx = x + camX * .3; g.lineTo(x, HY - U * 1.2 - Math.sin(wx / 230) * U * .6 - Math.sin(wx / 90) * U * .2); } g.lineTo(W, HY); g.fill();
+  g.fillStyle = '#8fd46e'; g.fillRect(0, HY, W, RY - HY);
+  // 人行道、馬路
+  g.fillStyle = '#d9d2c3'; g.fillRect(0, HY + U * .1, W, RY - HY - U * .1); g.fillStyle = '#c4bba8'; g.fillRect(0, RY - U * .15, W, U * .15);
+  g.fillStyle = '#6d717c'; g.fillRect(0, RY, W, H - RY); g.fillStyle = '#fff'; for (let x = -((camX) % 80); x < W; x += 80) g.fillRect(x, RY + (H - RY) * .45, 40, 6);
+  // 建築
+  if (POX - camX > -U * 3 && POX - camX < W + U * 3) drawPost(POX - camX);
+  for (const h of houses) { const sx = h.x - camX; if (sx > -U * 4 && sx < W + U * 4) drawHouse(h, sx, t); }
+  // 排氣
+  for (const p of puffs) { p.x -= bike.dir * 10 * dt; p.y -= 14 * dt; p.r += 18 * dt; p.a -= dt * .9; g.fillStyle = `rgba(200,200,210,${Math.max(0, p.a)})`; g.beginPath(); g.arc(p.x - camX, p.y, p.r, 0, 7); g.fill(); }
+  puffs = puffs.filter(p => p.a > 0);
+  drawBike(bike.x - camX, t);
+  // 飛行中的信
+  for (const f of flying) {
+    f.t += dt * 1.6; const k = Math.min(1, f.t);
+    const tx = f.to === 'bike' ? bike.x - camX - U * .85 : f.to.mx - camX, ty = f.to === 'bike' ? RY - U * 1.7 : HY - U * 1.3;
+    envelope(f.x + (tx - f.x) * k, f.y + (ty - f.y) * k - Math.sin(k * Math.PI) * U * 1.5, U * .5, COL[f.c][1], k * 6);
+    if (k >= 1 && !f.done) { f.done = 1; if (f.to !== 'bike') arrived(f.to); }
+  }
+  flying = flying.filter(f => !f.done);
+  // 回到郵局：新的一輪
+  if (stage === 'back' && Math.abs(bike.x - POX) < U * 3 && Math.abs(bike.v) < U) { stage = 'pick'; K.party(); K.say('全部送完了！好棒！'); setTimeout(() => { K.say('再去拿信吧！'); }, 2500); houses.forEach(h => h.flag = 0); }
+  // 提示手
+  const hd = $('hand'); let tgt = null;
+  if (!pt && !hold && now - idleAt > 5000) {
+    if (stage === 'pick' && Math.abs(bike.x - POX) < U * 4.5) tgt = [POX - camX, HY - U * 1.6];
+    else if (stage === 'deliver') { const h = houses.find(h => letters.includes(h.i) && Math.abs(bike.x - h.mx) < U * 3.2); if (h) tgt = [h.mx - camX, HY - U * 1]; else { const r = $(houses.some(h => letters.includes(h.i) && h.mx > bike.x) ? 'right' : 'left').getBoundingClientRect(); tgt = [r.left + r.width / 2, r.top + r.height / 2]; } }
+    else { const r = $(bike.x > POX ? 'left' : 'right').getBoundingClientRect(); tgt = [r.left + r.width / 2, r.top + r.height / 2]; }
+  }
+  if (tgt) { hd.style.display = 'block'; hd.style.transform = `translate(${tgt[0] - 18}px,${tgt[1] - 4 + Math.abs(Math.sin(now / 300)) * -12}px)`; } else hd.style.display = 'none';
+}
+layout(); reset(); requestAnimationFrame(frame);
+window.__ml = { get bike() { return bike; }, get letters() { return letters; }, get houses() { return houses; }, get stage() { return stage; }, cam: () => camX, U: () => U, POX: () => POX, RY: () => RY, HY: () => HY };
+})();
+</script>
+</body>
+</html>

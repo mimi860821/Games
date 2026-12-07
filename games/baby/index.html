@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#ffe6ef">
+<link rel="manifest" href="../../manifest.webmanifest">
+<link rel="apple-touch-icon" href="../../icons/icon-180.png">
+<link rel="stylesheet" href="../../common/kid.css">
+<title>照顧小寶寶</title>
+<style>
+:root{--bg:#ffe6ef}
+body{background:#ffe6ef}
+#c{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+#tray{position:fixed;display:flex;flex-wrap:wrap;justify-content:center;align-content:center;gap:10px;padding:10px;background:rgba(255,255,255,.65);border-radius:26px;z-index:5}
+#tray button{width:var(--b);height:var(--b);border-radius:22px;border:0;background:#fff;box-shadow:0 4px 0 rgba(0,0,0,.14);font-size:calc(var(--b) * .6);line-height:1;padding:0;touch-action:none;-webkit-tap-highlight-color:transparent}
+#tray button svg{width:68%;height:68%;display:block;margin:auto}
+.ghost{position:fixed;left:0;top:0;line-height:1;pointer-events:none;z-index:50;transform:translate(-50%,-50%)}
+.ghost svg{width:1em;height:1em;display:block}
+.top{position:fixed;left:0;right:0;top:0;z-index:10;display:flex;justify-content:space-between;padding:10px;pointer-events:none}
+.top>*{pointer-events:auto}
+#hand{position:fixed;left:0;top:0;font-size:clamp(44px,8vmin,70px);pointer-events:none;z-index:60;display:none}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="tray"></div>
+<div class="top"><a class="round emoji" href="../../" aria-label="回到遊戲選單">🏠</a><span></span></div>
+<div id="hand" class="emoji">👆</div>
+<script src="../../common/kid.js"></script>
+<script>
+(() => {
+// 照顧小寶寶：寶寶哭了，看看想要什麼：🍼 喝奶、換尿布、🧸 陪玩、🌙 哄睡（也可以拖著搖籃搖一搖）
+const K = Kid, $ = id => document.getElementById(id), cv = $('c'), g = cv.getContext('2d'), tray = $('tray');
+const FONT = s => `${s}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`;
+const DIAPER = '<svg viewBox="0 0 40 40"><path d="M4 10h32v6c0 10-7 18-16 18S4 26 4 16z" fill="#fff" stroke="#9ec5e8" stroke-width="3"/><path d="M4 10h32v5H4z" fill="#9ec5e8"/><circle cx="10" cy="22" r="2" fill="#ffb3cf"/><circle cx="30" cy="22" r="2" fill="#ffb3cf"/><circle cx="20" cy="27" r="2" fill="#b3e0ff"/></svg>';
+const NEED = { milk: { icon: '🍼', say: '寶寶肚子餓了' }, diaper: { icon: 'D', say: '尿布濕了，要換尿布' }, toy: { icon: '🧸', say: '寶寶想要玩' }, sleep: { icon: '🌙', say: '寶寶想睡覺了' } };
+const BTN = ['milk', 'diaper', 'toy', 'sleep'];
+let W, H, U, port, BX, BY, R, need = null, mood = 'happy', moodT = 0, cryT = 0, last = performance.now(), pt = null, idleAt = 0, act = null, rock = 0, rockV = 0, rockAmt = 0, dark = 0, done = 0, lastNeed = '', tickle = 0, zz = [];
+
+function layout() {
+  const d = Math.min(devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight; cv.width = W * d; cv.height = H * d; g.setTransform(d, 0, 0, d, 0, 0);
+  port = W < H; const b = Math.round(Math.max(64, Math.min(96, Math.min(W, H) * .13)));
+  tray.style.setProperty('--b', b + 'px');
+  if (port) { Object.assign(tray.style, { left: '8px', right: '8px', bottom: '10px', top: 'auto', width: 'auto', transform: '' }); BX = W / 2; R = Math.min(W * .24, H * .14); BY = (H - b - 40) * .5; }
+  else { Object.assign(tray.style, { right: '10px', top: '50%', transform: 'translateY(-50%)', left: 'auto', bottom: 'auto', width: (b + 10) * 2 + 20 + 'px' }); BX = (W - (b + 10) * 2 - 30) / 2; R = Math.min(H * .19, W * .14); BY = H * .45; }
+  U = R;
+}
+addEventListener('resize', layout);
+function buildTray() {
+  tray.innerHTML = '';
+  for (const id of BTN) {
+    const b = document.createElement('button'); b.className = 'emoji'; b.dataset.id = id; b.setAttribute('aria-label', { milk: '奶瓶', diaper: '尿布', toy: '小熊', sleep: '睡覺' }[id]);
+    if (id === 'diaper') b.innerHTML = DIAPER; else b.textContent = NEED[id].icon;
+    b.addEventListener('pointerdown', ev => { ev.preventDefault(); K.audio(); idleAt = performance.now(); $('hand').style.display = 'none'; if (pt) return;
+      const r = b.getBoundingClientRect(), gh = document.createElement('div'); gh.className = 'ghost emoji'; gh.style.fontSize = r.width * .7 + 'px'; gh.innerHTML = id === 'diaper' ? DIAPER : NEED[id].icon; gh.style.display = 'none'; document.body.appendChild(gh);
+      pt = { id: ev.pointerId, kind: 'item', item: id, gh, x0: ev.clientX, y0: ev.clientY, moved: false }; });
+    tray.appendChild(b);
+  }
+}
+
+/* ---------- 寶寶的需要 ---------- */
+function newNeed() {
+  const opts = BTN.filter(n => n !== lastNeed); need = K.pick(opts); lastNeed = need; mood = 'cry'; cryT = 0; idleAt = performance.now();
+  setTimeout(() => { if (need) K.say('寶寶哭了，怎麼了呢？'); }, 600);
+}
+function give(id) {
+  if (act) return;
+  if (mood === 'happy' && !need || mood === 'sleep') { // 沒有哭的時候：也會開心地玩一下
+    if (id === 'toy') { act = { kind: 'toy', t: 0 }; giggle(); } else { tickle = 1; giggle(); }
+    return;
+  }
+  if (id !== need) { K.tone(330, .15, 'sine', .08, .8); K.say('不是這個喔，再試試看'); mood = 'cry'; cryT = Math.min(cryT, 2); return; }
+  act = { kind: id, t: 0 };
+  if (id === 'milk') K.say('喝奶奶');
+  if (id === 'diaper') K.say('換尿布囉');
+  if (id === 'toy') { K.say('小熊來陪你玩'); giggle(); }
+  if (id === 'sleep') { K.say('寶寶乖，睡覺覺'); lullaby(); }
+}
+function satisfied() {
+  const was = need; need = null; act = null; done++;
+  if (was === 'sleep') { mood = 'sleep'; moodT = 0; return; }
+  mood = 'happy'; moodT = 0; giggle(); K.burst(BX, BY - R, ['💖', '💕', '✨'], 8, 30);
+  K.say({ milk: '喝飽飽了！', diaper: '乾乾淨淨好舒服！', toy: '寶寶好開心！' }[was]);
+  if (done % 4 === 0) setTimeout(() => { K.party(); K.say('你是很棒的哥哥姊姊！'); }, 1500);
+}
+function giggle() { [0, .12, .24, .36].forEach((d, i) => K.tone(700 + i * 60 + Math.random() * 40, .09, 'sine', .1, 1.2, d)); }
+function cry() { K.tone(520, .55, 'triangle', .07, .75); K.tone(780, .5, 'sine', .03, .75); }
+function lullaby() {
+  // 小星星
+  const N = [523, 523, 784, 784, 880, 880, 784, 0, 698, 698, 659, 659, 587, 587, 523]; N.forEach((f, i) => f && setTimeout(() => K.pluck(f, 'bell', .14), 400 + i * 420));
+}
+
+/* ---------- 手指 ---------- */
+cv.addEventListener('pointerdown', e => {
+  e.preventDefault(); K.audio(); idleAt = performance.now(); $('hand').style.display = 'none'; if (pt) return;
+  const x = e.clientX, y = e.clientY;
+  if (Math.hypot(x - BX, y - BY) < R * 1.1) { pt = { id: e.pointerId, kind: 'baby', x0: x, lx: x, moved: 0 }; return; }
+  if (Math.abs(x - BX) < R * 2 && y > BY && y < BY + R * 2.4) { pt = { id: e.pointerId, kind: 'crib', x0: x, lx: x, moved: 0 }; }
+});
+addEventListener('pointermove', e => {
+  if (!pt || e.pointerId !== pt.id) return; idleAt = performance.now();
+  if (pt.kind === 'item') { if (!pt.moved && Math.hypot(e.clientX - pt.x0, e.clientY - pt.y0) > 10) { pt.moved = true; pt.gh.style.display = 'block'; } pt.gh.style.left = e.clientX + 'px'; pt.gh.style.top = e.clientY + 'px'; return; }
+  const dx = e.clientX - pt.lx; pt.lx = e.clientX; pt.moved += Math.abs(dx);
+  rockV += dx * .002; rockAmt += Math.abs(dx);
+  if (need === 'sleep' && !act && rockAmt > R * 12) { act = { kind: 'sleep', t: 0 }; K.say('寶寶乖，睡覺覺'); lullaby(); }
+});
+function up(e) {
+  if (!pt || e.pointerId !== pt.id) return; const p = pt; pt = null;
+  if (p.kind === 'item') { p.gh.remove(); if (!p.moved || Math.hypot(e.clientX - BX, e.clientY - BY) < R * 2) give(p.item); return; }
+  if (p.moved < 10 && p.kind === 'baby') { // 點寶寶：搔癢
+    if (mood === 'cry') { K.tone(600, .1, 'sine', .06); cry(); }
+    else if (mood === 'sleep') { K.say('噓，寶寶在睡覺'); }
+    else { tickle = 1; giggle(); K.burst(e.clientX, e.clientY, ['💕'], 2, 24); }
+  }
+}
+addEventListener('pointerup', up); addEventListener('pointercancel', up);
+
+/* ---------- 畫 ---------- */
+function drawBaby(t) {
+  const x = BX, y = BY, r = R;
+  // 身體（連身衣）
+  g.fillStyle = '#9fd3ff'; g.beginPath(); g.ellipse(x, y + r * 1.25, r * .85, r * .6, 0, 0, 7); g.fill();
+  g.fillStyle = '#fff'; g.beginPath(); g.arc(x, y + r * 1.1, r * .12, 0, 7); g.fill();
+  // 頭
+  g.fillStyle = '#ffd9b8'; g.beginPath(); g.arc(x - r * .95, y + r * .05, r * .18, 0, 7); g.arc(x + r * .95, y + r * .05, r * .18, 0, 7); g.fill();
+  g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+  g.strokeStyle = '#7a4a26'; g.lineWidth = r * .07; g.lineCap = 'round'; g.beginPath(); g.moveTo(x, y - r * .95); g.quadraticCurveTo(x + r * .25, y - r * 1.2, x + r * .1, y - r * 1.3); g.stroke();
+  // 臉頰
+  g.fillStyle = 'rgba(255,120,140,.35)'; g.beginPath(); g.arc(x - r * .55, y + r * .25, r * .16, 0, 7); g.arc(x + r * .55, y + r * .25, r * .16, 0, 7); g.fill();
+  g.strokeStyle = '#3b2b25'; g.fillStyle = '#3b2b25'; g.lineWidth = r * .06;
+  const blink = (t % 3.2) < .12;
+  if (mood === 'cry') {
+    for (const s of [-1, 1]) { g.beginPath(); g.moveTo(x + s * r * .5, y - r * .1); g.lineTo(x + s * r * .25, y - r * .02); g.lineTo(x + s * r * .5, y + r * .05); g.stroke(); }
+    const o = .2 + Math.abs(Math.sin(t * 6)) * .1; g.fillStyle = '#c2405a'; g.beginPath(); g.ellipse(x, y + r * .45, r * .22, r * o, 0, 0, 7); g.fill();
+    g.fillStyle = '#6fc3ff'; for (const s of [-1, 1]) { const k = (t * 1.5 + (s > 0 ? .5 : 0)) % 1; g.beginPath(); g.ellipse(x + s * r * .42, y + r * .15 + k * r * .5, r * .05, r * .08, 0, 0, 7); g.fill(); }
+  } else if (mood === 'sleep' || act && act.kind === 'sleep' && act.t > 3) {
+    for (const s of [-1, 1]) { g.beginPath(); g.arc(x + s * r * .35, y - r * .02, r * .12, .2, Math.PI - .2); g.stroke(); }
+    g.beginPath(); g.arc(x, y + r * .4, r * .08, 0, 7); g.stroke();
+  } else {
+    for (const s of [-1, 1]) { if (blink) { g.beginPath(); g.moveTo(x + s * r * .45, y); g.lineTo(x + s * r * .25, y); g.stroke(); } else { g.beginPath(); g.arc(x + s * r * .35, y - r * .02, r * .1, 0, 7); g.fill(); g.fillStyle = '#fff'; g.beginPath(); g.arc(x + s * r * .32, y - r * .06, r * .035, 0, 7); g.fill(); g.fillStyle = '#3b2b25'; } }
+    if (act && act.kind === 'milk') { g.fillStyle = '#c2405a'; g.beginPath(); g.arc(x, y + r * .42, r * .1, 0, 7); g.fill(); }
+    else { const big = tickle > 0 || mood === 'happy' && moodT < 3; g.fillStyle = '#c2405a'; g.beginPath(); g.arc(x, y + r * .3, r * (big ? .26 : .2), .15, Math.PI - .15); g.closePath(); g.fill(); }
+  }
+}
+function drawCrib(front, t) {
+  const w = R * 3.4, h = R * 1.6, x0 = BX - w / 2, y0 = BY + R * .7;
+  if (!front) { g.fillStyle = '#f7c9a0'; g.beginPath(); g.roundRect(x0 - 10, y0 - R * 1.9, 18, h + R * 1.9 + R * .4, 8); g.roundRect(x0 + w - 8, y0 - R * 1.9, 18, h + R * 1.9 + R * .4, 8); g.fill(); return; }
+  g.fillStyle = '#fff'; g.beginPath(); g.roundRect(x0, y0, w, h, 12); g.fill();
+  g.fillStyle = '#f3b8cc'; g.fillRect(x0, y0 + h * .3, w, h * .7);
+  g.fillStyle = '#e3a3ba'; for (let i = 0; i < 8; i++) { g.beginPath(); g.arc(x0 + w * (i + .5) / 8, y0 + h * .65, R * .07, 0, 7); g.fill(); }
+  g.fillStyle = '#f7c9a0'; g.beginPath(); g.roundRect(x0 - 16, y0 - 6, w + 32, R * .22, 10); g.fill();
+  g.fillStyle = '#f7c9a0'; for (let i = 1; i < 9; i++) g.fillRect(x0 + w * i / 9 - 4, y0, 8, h * .3);
+  // 搖籃腳
+  g.strokeStyle = '#d99a6c'; g.lineWidth = 10; g.beginPath(); g.arc(BX, y0 + h - R * 2.2, R * 2.6, Math.PI * .3, Math.PI * .7); g.stroke();
+}
+function drawItem(t, dt) {
+  if (!act) return; act.t += dt;
+  const x = BX, y = BY;
+  if (act.kind === 'milk') { const k = Math.min(1, act.t * 2), bx = x + R * (1.8 - k * 1.25), by = y + R * .5, lvl = Math.max(0, 1 - (act.t - .5) / 3);
+    g.save(); g.translate(bx, by); g.rotate(-2.2); g.fillStyle = 'rgba(255,255,255,.9)'; g.beginPath(); g.roundRect(-R * .2, -R * .9, R * .4, R * .8, 8); g.fill(); g.fillStyle = '#fffbe8'; g.fillRect(-R * .17, -R * .14 - R * .7 * lvl, R * .34, R * .7 * lvl); g.fillStyle = '#ffb3cf'; g.fillRect(-R * .22, -R * .18, R * .44, R * .1); g.fillStyle = '#e8a87c'; g.beginPath(); g.ellipse(0, -R * .02, R * .08, R * .14, 0, 0, 7); g.fill(); g.restore();
+    if (act.t > .5 && Math.random() < .08) K.tone(300, .05, 'sine', .05, 1.3);
+    if (act.t > 3.6) { K.noise(.2, 300, .8, .2); satisfied(); } }
+  else if (act.kind === 'diaper') { const k = Math.min(1, act.t * 1.5); g.font = FONT(R * .8); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#000';
+    g.save(); g.translate(x + R * (2.2 - k * 1.2), y + R * 1.5 - Math.sin(k * Math.PI) * R * .6); g.rotate(k * 6.28); g.fillStyle = '#fff'; g.strokeStyle = '#9ec5e8'; g.lineWidth = 4; g.beginPath(); g.moveTo(-R * .4, -R * .25); g.lineTo(R * .4, -R * .25); g.quadraticCurveTo(R * .4, R * .35, 0, R * .35); g.quadraticCurveTo(-R * .4, R * .35, -R * .4, -R * .25); g.fill(); g.stroke(); g.restore();
+    if (act.t > .7 && act.t < 1.6) { for (let i = 0; i < 4; i++) K.fx('🫧', x + K.rand(-R, R), y + R * 1.3, { vy: -60, g: 0, life: .7, size: 22 }); act.t = 1.6; K.noise(.4, 3000, .6, .06); }
+    if (act.t > 2.4) satisfied(); }
+  else if (act.kind === 'toy') { const bx = x - R * 1.7, by = y + R * .3 + Math.sin(act.t * 10) * R * .12; g.save(); g.translate(bx, by); g.rotate(Math.sin(act.t * 8) * .3); g.font = FONT(R * 1); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#000'; g.fillText('🧸', 0, 0); g.restore();
+    if (Math.random() < .05) K.pluck(K.pick([523, 659, 784]), 'xylo', .12);
+    if (act.t > 3) { if (need === 'toy') satisfied(); else act = null; } }
+  else if (act.kind === 'sleep') { dark = Math.min(1, dark + .01); rockV += Math.sin(act.t * 2) * .0015;
+    if (act.t > 3 && Math.random() < .03) zz.push({ x: x + R * .6, y: y - R * .6, t: 0 });
+    if (act.t > 7) satisfied(); }
+}
+function frame(now) {
+  requestAnimationFrame(frame); const dt = Math.min(.05, (now - last) / 1000); last = now; const t = now / 1000;
+  // 房間
+  g.fillStyle = '#ffe6ef'; g.fillRect(0, 0, W, H); g.fillStyle = 'rgba(255,255,255,.4)'; for (let i = 0; i < 30; i++) { const x = (i * 97) % W, y = (i * 61) % (H * .7); g.beginPath(); g.arc(x, y, 6, 0, 7); g.fill(); }
+  g.fillStyle = '#f2cfa5'; g.fillRect(0, BY + R * 2.1, W, H);
+  // 窗戶（白天／晚上）
+  const wx = port ? W * .08 : W * .05, wy = H * .12, ww = Math.min(W * .2, R * 1.6), wh = ww;
+  g.fillStyle = dark > .5 || mood === 'sleep' ? '#1d2a5c' : '#9fdcff'; g.fillRect(wx, wy, ww, wh); g.font = FONT(ww * .4); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#000'; g.fillText(dark > .5 || mood === 'sleep' ? '🌙' : '☀️', wx + ww * .5, wy + wh * .5);
+  g.strokeStyle = '#fff'; g.lineWidth = 7; g.strokeRect(wx, wy, ww, wh);
+  // 吊飾
+  g.strokeStyle = '#c7a6d9'; g.lineWidth = 3; g.beginPath(); g.moveTo(BX, 0); g.lineTo(BX, BY - R * 2); g.stroke(); const ma = t * .8;
+  g.font = FONT(R * .35); for (let i = 0; i < 4; i++) { const a = ma + i * 1.57, mx = BX + Math.cos(a) * R * .9, my = BY - R * 1.75 + Math.sin(a) * R * .15; g.beginPath(); g.moveTo(BX, BY - R * 2); g.lineTo(mx, my - R * .2); g.stroke(); g.fillText(['⭐', '🌙', '🚗', '☁️'][i], mx, my); }
+  // 搖籃搖動
+  rockV += -rock * .02; rockV *= .96; rock += rockV; rock = Math.max(-.25, Math.min(.25, rock));
+  g.save(); g.translate(BX, BY + R * 2.3); g.rotate(rock); g.translate(-BX, -(BY + R * 2.3));
+  drawCrib(false, t);
+  const shake = mood === 'cry' ? Math.sin(t * 20) * 2 : 0; g.save(); g.translate(shake, tickle > 0 ? Math.sin(t * 30) * 3 : 0); drawBaby(t); g.restore();
+  drawCrib(true, t); drawItem(t, dt);
+  g.restore();
+  // 想要的東西（泡泡）
+  if (need && mood === 'cry') { cryT += dt; if (cryT > 1.2) { const bx = BX + R * 1.5, by = BY - R * 1.5, s = R * .6 * Math.min(1, (cryT - 1.2) * 3);
+    g.fillStyle = '#fff'; g.beginPath(); g.arc(bx, by, s, 0, 7); g.fill(); g.beginPath(); g.arc(bx - s * .9, by + s * .9, s * .2, 0, 7); g.arc(bx - s * 1.3, by + s * 1.3, s * .12, 0, 7); g.fill();
+    if (need === 'diaper') { g.fillStyle = '#fff'; g.strokeStyle = '#9ec5e8'; g.lineWidth = 3; g.beginPath(); g.moveTo(bx - s * .5, by - s * .3); g.lineTo(bx + s * .5, by - s * .3); g.quadraticCurveTo(bx + s * .5, by + s * .5, bx, by + s * .5); g.quadraticCurveTo(bx - s * .5, by + s * .5, bx - s * .5, by - s * .3); g.fill(); g.stroke(); }
+    else { g.font = FONT(s * 1.1); g.fillStyle = '#000'; g.fillText(NEED[need].icon, bx, by + 2); }
+    if (cryT > 1.2 && cryT - dt <= 1.2) K.say(NEED[need].say); }
+    if (Math.floor(cryT / 1.4) !== Math.floor((cryT - dt) / 1.4) && !act) cry(); }
+  if (need === 'diaper' && mood === 'cry') { g.strokeStyle = 'rgba(120,170,60,.6)'; g.lineWidth = 3; for (let i = 0; i < 3; i++) { g.beginPath(); for (let k = 0; k < 10; k++) { const yy = BY + R * 1.5 - k * 6, xx = BX - R * .4 + i * R * .4 + Math.sin(t * 4 + k * .8 + i) * 5; k ? g.lineTo(xx, yy) : g.moveTo(xx, yy); } g.stroke(); } }
+  // ZZZ
+  g.font = `bold ${R * .3}px sans-serif`; for (const z of zz) { z.t += dt; g.fillStyle = `rgba(90,110,200,${1 - z.t / 3})`; g.fillText('Z', z.x + z.t * 15, z.y - z.t * 30); } zz = zz.filter(z => z.t < 3);
+  if (mood === 'sleep' && Math.random() < dt * 1.2) zz.push({ x: BX + R * .6, y: BY - R * .6, t: 0 });
+  // 晚上
+  if (mood === 'sleep' || act && act.kind === 'sleep') dark = Math.min(1, dark + dt * .5); else dark = Math.max(0, dark - dt);
+  if (dark > 0) { g.fillStyle = `rgba(20,25,70,${dark * .45})`; g.fillRect(0, 0, W, H); }
+  tickle = Math.max(0, tickle - dt * 2);
+  // 狀態變化
+  moodT += dt;
+  if (mood === 'happy' && !need && !act && moodT > 5) newNeed();
+  if (mood === 'sleep' && moodT > 5) { mood = 'happy'; moodT = 0; K.say('寶寶睡醒了！'); giggle(); K.burst(BX, BY - R, ['☀️', '✨'], 6); }
+  // 提示手
+  const h = $('hand');
+  if (!pt && need && mood === 'cry' && cryT > 2 && now - idleAt > 6000 && !act) { const b = tray.querySelector(`[data-id=${need}]`); if (b) { const r = b.getBoundingClientRect(), k = ((now - idleAt) / 1800) % 1; h.style.display = 'block'; h.style.transform = `translate(${r.left + r.width / 2 + (BX - r.left - r.width / 2) * k - 18}px,${r.top + r.height / 2 + (BY - r.top - r.height / 2) * k}px)`; } }
+  else h.style.display = 'none';
+}
+layout(); buildTray(); requestAnimationFrame(frame); moodT = 2;
+setTimeout(() => K.say('來照顧小寶寶吧！'), 400);
+window.__bb = { get need() { return need; }, get mood() { return mood; }, get done() { return done; }, get act() { return act; }, B: () => [BX, BY, R] };
+})();
+</script>
+</body>
+</html>
