@@ -95,8 +95,8 @@
 #table .leg{position:absolute;top:20%;bottom:0;width:9%;background:#8a5530}
 #table .plate{position:absolute;left:25%;right:25%;top:-12%;height:16%;border-radius:50%;background:#fff;box-shadow:inset 0 -4px 0 #dfe6ee}
 .it{position:absolute;left:0;top:0;line-height:1;transform-origin:50% 100%;touch-action:none;-webkit-tap-highlight-color:transparent;will-change:transform}
-.it svg,.it img,#sun img,#house .peek img{width:1em;height:1em;display:block}
-.it img,#sun img,#house .peek img{pointer-events:none;-webkit-user-drag:none;user-select:none}
+.it svg,.it img,#sun img,#house .peek img,.plot .crop img,#potin img{width:1em;height:1em;display:block}
+.it img,#sun img,#house .peek img,.plot .crop img,#potin img{pointer-events:none;-webkit-user-drag:none;user-select:none}
 .it.pic.fly::before,.it.pic.fly::after{display:none}
 .puddle{position:absolute;left:0;top:0;border-radius:50%;background:radial-gradient(#9fdcff,#5bb8ee);opacity:.85;transition:opacity 2s;box-shadow:inset 0 -3px 0 rgba(0,0,0,.1)}
 .rainbow{position:absolute;left:0;top:0;line-height:1;pointer-events:none;transition:opacity 1.5s;opacity:0}
@@ -160,8 +160,10 @@ const WING = { '🐦': '#4aa3e8', '🦉': '#9c6b43' };
 // 繪本風格圖片（全部朝右、靠底對齊）；沒有圖的仍用 emoji（emoji 朝左）
 const IMG = { '🐕': 'dog', '🐈': 'cat', '🐖': 'pig', '🐑': 'sheep', '🐄': 'cow', '🐔': 'hen', '🦆': 'duck', '🐸': 'frog', '🐦': 'bird', '🦉': 'owl', '🐟': 'fish', '🐠': 'tropical-fish',
   '🚗': 'car', '🚌': 'bus', '🚒': 'fire-truck', '🚜': 'tractor', '🍎': 'apple', '🍐': 'pear', '🍑': 'peach', '🍊': 'orange', '🍓': 'strawberry', '🌽': 'corn', '🥔': 'potato', '🥕': 'carrot', '🥚': 'egg',
-  '🥧': 'pie', '🍳': 'fried-egg', '🍿': 'popcorn', '🍟': 'fries', '🥣': 'carrot-soup' };
-const imgTag = n => `<img src="img/${n}.png" alt="" draggable="false">`;
+  '🥧': 'pie', '🍳': 'fried-egg', '🍿': 'popcorn', '🍟': 'fries', '🥣': 'carrot-soup',
+  '🐐': 'goat', '🐎': 'horse', '🐇': 'rabbit', '🥛': 'milk', '🧶': 'wool', '🌾': 'wheat', '🌰': 'seed', '🍅': 'tomato', '🥬': 'cabbage', '☁️': 'cloud',
+  '🧀': 'cheese', '🍞': 'bread', '🍖': 'meat', '🍫': 'chocolate', '🍪': 'cookie', '🍗': 'drumstick', '☕': 'cocoa', '🥪': 'sandwich', '🍰': 'cake', '🥞': 'pancakes', '🥤': 'smoothie', '🍲': 'stew' };
+const imgTag = n => `<img src="img/${n}.png" alt="" draggable="false">`, picHTML = e => IMG[e] ? imgTag(IMG[e]) : e;
 [...Object.values(IMG), 'bird-up', 'bird-down', 'owl-up', 'owl-down', 'campfire-2', 'campfire-3', 'moon', 'house-open'].forEach(n => { new Image().src = `img/${n}.png`; });
 const COOK = { '🍎': '🥧', '🍓': '🥧', '🍑': '🥧', '🍐': '🥧', '🍊': '🥧', '🥚': '🍳', '🌽': '🍿', '🥔': '🍟', '🥕': '🥣', '🍖': '🍗' };
 const COOK_SAY = { '🥧': '變成水果派了！', '🍳': '煎蛋好了！', '🍿': '爆米花！', '🍟': '薯條好了！', '🍗': '雞腿烤好了！', '🥣': '紅蘿蔔濃湯好了！' };
@@ -403,7 +405,7 @@ function bump(id) { const el = $(id); el.classList.remove('bump'); void el.offse
 /* ---------- 農場：種子 → 澆水 → 長大 → 採收 ---------- */
 const STAGE = ['', '🌰', '🌱', '🌿'];
 function showPlot(p) {
-  const c = p.el.querySelector('.crop'); c.textContent = p.stage === 4 ? p.crop : STAGE[p.stage];
+  const c = p.el.querySelector('.crop'); c.innerHTML = picHTML(p.stage === 4 ? p.crop : STAGE[p.stage]);
   c.style.fontSize = S * [0, .45, .7, .95, 1.1][p.stage] + 'px'; p.el.classList.toggle('ready', p.stage === 4);
 }
 function plant(p, seed) { remove(seed); p.stage = 1; p.crop = K.pick(CROPS); p.water = 0; showPlot(p); K.tone(300, .15, 'sine', .14, 2); K.burst(sx(p.x), p.y - p.h, ['✨'], 3, 22); speak('種好了，要澆水喔', 1500); }
@@ -423,7 +425,7 @@ function intoPot(it) {
   remove(it); pot.list.push(it.e); pot.t = 0; $('pot').classList.add('on'); showPot();
   K.noise(.25, 700, 1, .15); K.tone(220, .15, 'sine', .1, .7); bump('pot');
 }
-function showPot() { $('potin').textContent = pot.list.join(''); }
+function showPot() { $('potin').innerHTML = pot.list.map(picHTML).join(''); }
 function recipe(l) {
   for (const [need, out, say] of RECIPES) if (need.every(n => l.includes(n))) return [out, say];
   if (l.includes('🥛') && l.some(e => FRUIT.includes(e))) return ['🥤', '水果牛奶好了！'];
