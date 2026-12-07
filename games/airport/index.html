@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#9fd6ff">
+<link rel="manifest" href="../../manifest.webmanifest">
+<link rel="apple-touch-icon" href="../../icons/icon-180.png">
+<link rel="stylesheet" href="../../common/kid.css">
+<title>小小機場</title>
+<style>
+:root{--bg:#9fd6ff}
+body{background:#9fd6ff}
+#c{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+#go{position:fixed;right:16px;bottom:16px;width:clamp(76px,15vmin,120px);height:clamp(76px,15vmin,120px);border-radius:50%;border:0;background:#ffcf4d;box-shadow:0 6px 0 rgba(0,0,0,.18);font-size:clamp(40px,8vmin,64px);line-height:1;padding:0;z-index:6;display:none;animation:pulse 1s ease-in-out infinite alternate;-webkit-tap-highlight-color:transparent}
+@keyframes pulse{to{transform:scale(1.1)}}
+.top{position:fixed;left:0;right:0;top:0;z-index:10;display:flex;justify-content:space-between;padding:10px;pointer-events:none}
+.top>*{pointer-events:auto}
+#hand{position:fixed;left:0;top:0;font-size:clamp(44px,8vmin,70px);pointer-events:none;z-index:60;display:none}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<button id="go" class="emoji" aria-label="起飛">🛫</button>
+<div class="top"><a class="round emoji" href="../../" aria-label="回到遊戲選單">🏠</a><span></span></div>
+<div id="hand" class="emoji">👆</div>
+<script src="../../common/kid.js"></script>
+<script>
+(() => {
+// 小小機場：把動物乘客和行李送上飛機、加油車加油 → 起飛 → 手指控制飛機上下吃星星 → 降落、乘客下飛機
+const K = Kid, $ = id => document.getElementById(id), cv = $('c'), g = cv.getContext('2d');
+const ANIMALS = [['dog', '小狗'], ['cat', '小貓'], ['rabbit', '兔子'], ['pig', '小豬'], ['sheep', '綿羊'], ['duck', '鴨子'], ['frog', '青蛙'], ['goat', '山羊'], ['cow', '乳牛'], ['hen', '母雞']];
+const IMG = {}; for (const [n] of ANIMALS) { IMG[n] = new Image(); IMG[n].src = `../town/img/${n}.png`; }
+const BAGC = ['#e8473f', '#3a86ff', '#ffbe0b', '#2ec4b6', '#b45cff'];
+let W, H, port, GY, AY, PL, PH, PX, PY, U, phase, pax, bags, truck, seats, plane, clouds = [], stars = [], pt = null, idleAt = 0, last = performance.now(), flyT = 0, got = 0, eng = null, door = 1, fuel = 0;
+
+function layout() {
+  const d = Math.min(devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight; cv.width = W * d; cv.height = H * d; g.setTransform(d, 0, 0, d, 0, 0);
+  port = W < H; U = Math.min(W, H) / 10;
+  GY = H * (port ? .56 : .62); AY = H * (port ? .86 : .92);
+  PL = port ? W * .86 : Math.min(W * .56, H * 1.05); PH = PL * .17; PX = port ? W * .5 : W * .6;
+  if (phase === 'board' || phase === 'arrive') { if (plane) { plane.x = PX; plane.y = GY; } placeWaiting(); }
+}
+addEventListener('resize', () => { layout(); });
+
+/* ---------- 新的一班飛機 ---------- */
+function reset() {
+  phase = 'board'; seats = []; got = 0; door = 1; fuel = 0; plane = { x: PX, y: GY, a: 0, vx: 0 };
+  const list = K.shuffle(ANIMALS).slice(0, 4);
+  pax = list.map(([n, name], i) => ({ n, name, x: 0, y: AY, st: 'wait', t: Math.random() * 6 }));
+  bags = [0, 1, 2].map(i => ({ c: BAGC[(i + K.rand(0, 5) | 0) % 5], x: 0, y: AY, st: 'wait' }));
+  truck = { x: 0, st: 'park', t: 0 };
+  placeWaiting(); $('go').style.display = 'none'; idleAt = performance.now();
+  setTimeout(() => K.say('請乘客上飛機！'), 400);
+}
+function placeWaiting() {
+  const ws = pax.filter(p => p.st === 'wait');
+  ws.forEach((p, i) => { p.x = U * 1.2 + i * U * 1.35; p.y = AY; });
+  const bs = bags.filter(b => b.st === 'wait'); const bx0 = port ? W * .62 : W * .42;
+  bs.forEach((b, i) => { b.x = bx0 + i * U * 1.05; b.y = AY; });
+  if (truck.st === 'park') truck.x = W - U * 1.6;
+}
+const doorX = () => plane.x + PL * .3, doorY = () => plane.y - PH * 1.05, holdX = () => plane.x - PL * .12;
+
+/* ---------- 手指 ---------- */
+cv.addEventListener('pointerdown', e => {
+  e.preventDefault(); K.audio(); idleAt = performance.now(); $('hand').style.display = 'none';
+  const x = e.clientX, y = e.clientY;
+  if (phase === 'fly') { pt = { id: e.pointerId, kind: 'fly' }; plane.ty = y; return; }
+  if (phase !== 'board' || pt) return;
+  const p = pax.find(p => p.st === 'wait' && Math.abs(x - p.x) < U * .65 && y > p.y - U * 1.3 && y < p.y + 15);
+  if (p) { pt = { id: e.pointerId, kind: 'pax', o: p, x0: x, y0: y, moved: false }; p.st = 'held'; K.tone(600, .08, 'sine', .08); return; }
+  const b = bags.find(b => b.st === 'wait' && Math.abs(x - b.x) < U * .6 && y > b.y - U * 1.1 && y < b.y + 15);
+  if (b) { pt = { id: e.pointerId, kind: 'bag', o: b, x0: x, y0: y, moved: false }; b.st = 'held'; K.tone(400, .08, 'sine', .08); return; }
+  if (truck.st === 'park' && Math.abs(x - truck.x) < U * 1.2 && y > AY - U * 1.4 && y < AY + 10) return goTruck();
+  // 點飛機：嗶嗶
+  if (Math.abs(x - plane.x) < PL / 2 && Math.abs(y - (plane.y - PH)) < PH) { K.tone(880, .12, 'sine', .08); K.tone(1175, .12, 'sine', .08, 0, .14); }
+});
+addEventListener('pointermove', e => {
+  if (!pt || e.pointerId !== pt.id) return; idleAt = performance.now();
+  if (pt.kind === 'fly') { plane.ty = e.clientY; return; }
+  if (Math.hypot(e.clientX - pt.x0, e.clientY - pt.y0) > 8) pt.moved = true;
+  pt.o.x = e.clientX; pt.o.y = e.clientY + U * .5;
+});
+function up(e) {
+  if (!pt || e.pointerId !== pt.id) return; const p = pt; pt = null;
+  if (p.kind === 'fly') return;
+  const near = !p.moved || Math.abs(e.clientX - plane.x) < PL * .6 && e.clientY < AY - U * .5;
+  if (p.kind === 'pax') { if (near && seats.length < 6) board(p.o); else { p.o.st = 'wait'; placeWaiting(); } }
+  if (p.kind === 'bag') { if (near) load(p.o); else { p.o.st = 'wait'; placeWaiting(); } }
+}
+addEventListener('pointerup', up); addEventListener('pointercancel', up);
+
+function board(p) {
+  p.st = 'walk'; p.path = [[doorX() - PL * .14, GY], [doorX(), doorY() + PH * .05]]; p.k = 0; p.from = [p.x, p.y];
+  K.say(p.name + '上飛機囉！');
+}
+function load(b) { b.st = 'load'; b.k = 0; b.from = [b.x, b.y]; K.noise(.4, 700, .6, .08); }
+function goTruck() { truck.st = 'go'; truck.t = 0; K.tone(220, .3, 'sawtooth', .06); K.say('加油車來了！'); }
+function seated(p) {
+  p.st = 'seat'; seats.push(p); K.pluck([523, 659, 784, 1047, 880, 988][seats.length - 1], 'bell', .2); K.burst(doorX(), doorY(), ['💖'], 3, 22);
+  if (seats.length === 1) { $('go').style.display = 'block'; }
+  if (pax.every(q => q.st === 'seat')) setTimeout(() => K.say('大家都坐好了，可以起飛囉！'), 700);
+}
+$('go').onclick = () => {
+  K.audio(); if (phase !== 'board' || pax.some(p => p.st === 'walk') || bags.some(b => b.st === 'load')) return;
+  pax.filter(p => p.st === 'wait').forEach(p => p.st = 'stay');
+  $('go').style.display = 'none'; phase = 'takeoff'; plane.vx = 0; plane.t = 0; door = 1;
+  K.say('準備起飛！'); engine(true);
+};
+
+/* ---------- 引擎聲 ---------- */
+function engine(on) {
+  const ac = K.ctx; if (!ac) return;
+  if (on && !eng) {
+    const buf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate), d = buf.getChannelData(0); let l = 0; for (let i = 0; i < d.length; i++) { l = (l + .02 * (Math.random() * 2 - 1)) / 1.02; d[i] = l * 3.5; }
+    const src = ac.createBufferSource(); src.buffer = buf; src.loop = true; const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 400; const gn = ac.createGain(); gn.gain.value = 0;
+    src.connect(f); f.connect(gn); gn.connect(K.out || ac.destination); src.start(); eng = { src, f, gn };
+  }
+  if (!on && eng) { const e = eng; eng = null; e.gn.gain.setTargetAtTime(0, ac.currentTime, .3); setTimeout(() => e.src.stop(), 1500); }
+}
+function engSet(v, fq) { if (eng) { const t = K.ctx.currentTime; eng.gn.gain.setTargetAtTime(v, t, .15); eng.f.frequency.setTargetAtTime(fq, t, .2); } }
+
+/* ---------- 畫 ---------- */
+function drawPlane(x, y, a, scale = 1) {
+  const L = PL * scale, h = PH * scale;
+  g.save(); g.translate(x, y); g.rotate(a);
+  // 機輪
+  if (phase === 'board' || phase === 'takeoff' && y >= GY - 2 || phase === 'land' || phase === 'arrive') { g.fillStyle = '#555'; g.fillRect(L * .22, -h * .35, 5, h * .3); g.fillRect(-L * .08, -h * .35, 5, h * .3); g.fillStyle = '#2b2b2b'; for (const wx of [L * .23, -L * .07, -L * .1]) { g.beginPath(); g.arc(wx, -h * .1, h * .12, 0, 7); g.fill(); } }
+  g.translate(0, -h * .2);
+  // 尾翼
+  g.fillStyle = '#3a86ff'; g.beginPath(); g.moveTo(-L * .38, -h * .45); g.lineTo(-L * .5, -h * 1.45); g.lineTo(-L * .4, -h * 1.45); g.lineTo(-L * .22, -h * .5); g.closePath(); g.fill();
+  // 機身
+  g.fillStyle = '#ffffff'; g.beginPath(); g.moveTo(-L * .5, -h * .9); g.lineTo(L * .3, -h * .98); g.quadraticCurveTo(L * .5, -h * .9, L * .5, -h * .45); g.quadraticCurveTo(L * .48, 0, L * .3, 0); g.lineTo(-L * .3, 0); g.quadraticCurveTo(-L * .45, -h * .1, -L * .5, -h * .9); g.closePath(); g.fill();
+  g.strokeStyle = 'rgba(0,0,0,.15)'; g.lineWidth = 2; g.stroke();
+  g.fillStyle = '#3a86ff'; g.fillRect(-L * .44, -h * .32, L * .78, h * .1);
+  // 駕駛艙窗
+  g.fillStyle = '#2b3a55'; g.beginPath(); g.moveTo(L * .4, -h * .8); g.quadraticCurveTo(L * .47, -h * .78, L * .48, -h * .62); g.lineTo(L * .4, -h * .62); g.closePath(); g.fill();
+  // 客艙窗戶＋乘客
+  for (let i = 0; i < 6; i++) { const wx = -L * .3 + i * L * .095, wy = -h * .72, ww = L * .055, wh = h * .3;
+    g.fillStyle = '#bfe6ff'; g.beginPath(); g.roundRect(wx, wy, ww, wh, ww * .4); g.fill();
+    const p = seats[i]; if (p && IMG[p.n].complete) { g.save(); g.beginPath(); g.roundRect(wx, wy, ww, wh, ww * .4); g.clip(); const s = ww * 2.3; g.drawImage(IMG[p.n], wx + ww / 2 - s * .72, wy + wh * .5 - s * .36 + Math.sin(performance.now() / 300 + i) * 1.5, s, s); g.restore(); }
+    g.strokeStyle = '#8aa4c0'; g.lineWidth = 2; g.beginPath(); g.roundRect(wx, wy, ww, wh, ww * .4); g.stroke(); }
+  // 門
+  const dx = L * .3 - L * .03, dw = L * .06, dh = h * .7;
+  g.fillStyle = door > .5 ? '#3d3d55' : '#e9eef5'; g.beginPath(); g.roundRect(dx - dw / 2, -h * .85, dw, dh, 6); g.fill(); g.strokeStyle = '#9aa8b8'; g.stroke();
+  // 機翼
+  g.fillStyle = '#d9e2ec'; g.beginPath(); g.moveTo(L * .05, -h * .3); g.lineTo(-L * .2, h * .55); g.lineTo(-L * .1, h * .55); g.lineTo(L * .15, -h * .3); g.closePath(); g.fill();
+  g.fillStyle = '#9aa8b8'; g.beginPath(); g.roundRect(-L * .02, -h * .05, L * .12, h * .28, h * .12); g.fill();
+  g.restore();
+}
+function drawStairs(k) {
+  if (k <= 0) return; const x1 = doorX(), y1 = doorY() + PH * .05, x0 = x1 - PL * .14 * k, y0 = GY;
+  g.strokeStyle = '#7d8794'; g.lineWidth = 6; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke();
+  g.fillStyle = '#ffcf4d'; g.beginPath(); g.moveTo(x0 - 4, y0); g.lineTo(x1 - 4, y1); g.lineTo(x1 + 8, y1); g.lineTo(x0 + 10, y0); g.closePath(); g.fill();
+}
+function animal(n, x, y, s, flip, bob) { const im = IMG[n]; if (!im.complete) return; g.save(); g.translate(x, y - bob); if (flip) g.scale(-1, 1); g.drawImage(im, -s / 2, -s * .97, s, s); g.restore(); }
+function bag(b) { const w = U * .75, h = U * .6; g.fillStyle = b.c; g.beginPath(); g.roundRect(b.x - w / 2, b.y - h, w, h, 8); g.fill(); g.strokeStyle = 'rgba(0,0,0,.25)'; g.lineWidth = 3; g.beginPath(); g.roundRect(b.x - w * .2, b.y - h - h * .25, w * .4, h * .3, 5); g.stroke(); g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(b.x - w * .35, b.y - h * .8, w * .08, h * .6); g.fillRect(b.x + w * .27, b.y - h * .8, w * .08, h * .6); }
+function drawTruck(x) {
+  const w = U * 2, h = U * 1;
+  g.fillStyle = '#ffbe0b'; g.beginPath(); g.roundRect(x - w * .5, AY - h * 1.05, w * .7, h * .8, 10); g.fill();
+  g.fillStyle = '#e8473f'; g.beginPath(); g.roundRect(x + w * .22, AY - h * 1.05, w * .28, h * .8, [14, 14, 4, 4]); g.fill();
+  g.fillStyle = '#bfe6ff'; g.fillRect(x + w * .3, AY - h * .95, w * .14, h * .28);
+  g.fillStyle = '#fff'; g.font = `bold ${h * .38}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('⛽', x - w * .15, AY - h * .65);
+  g.fillStyle = '#2b2b2b'; for (const wx of [-w * .3, w * .32]) { g.beginPath(); g.arc(x + wx, AY - h * .2, h * .2, 0, 7); g.fill(); }
+}
+function drawGround() {
+  g.fillStyle = '#7cc56a'; g.fillRect(0, GY, W, H);
+  g.fillStyle = '#5d6470'; g.fillRect(0, GY - 4, W, (AY - GY) * .45);
+  g.strokeStyle = '#fff'; g.lineWidth = 5; g.setLineDash([40, 30]); g.beginPath(); g.moveTo(0, GY - 4 + (AY - GY) * .22); g.lineTo(W, GY - 4 + (AY - GY) * .22); g.stroke(); g.setLineDash([]);
+  g.fillStyle = '#c9ccd2'; g.fillRect(0, AY - U * .2, W, H);
+}
+function drawTerminal() {
+  const w = port ? W * .45 : W * .26, h = (GY - 70) * .55, x = 8;
+  g.fillStyle = '#e6edf5'; g.fillRect(x, GY - h, w, h); g.fillStyle = '#8fc9f0'; for (let i = 0; i < 5; i++) g.fillRect(x + 10 + i * (w - 20) / 5, GY - h + 14, (w - 20) / 5 - 8, h * .45);
+  g.fillStyle = '#c3cfdc'; g.fillRect(x + w * .7, GY - h - h * .9, w * .14, h * .9); g.fillStyle = '#8fc9f0'; g.beginPath(); g.roundRect(x + w * .63, GY - h - h * 1.15, w * .28, h * .3, 10); g.fill();
+}
+function sky(t, moving) {
+  const gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, '#6fc3ff'); gr.addColorStop(1, '#d8f0ff'); g.fillStyle = gr; g.fillRect(0, 0, W, H);
+  for (const c of clouds) { if (moving) { c.x -= c.v * moving; if (c.x < -c.s * 2) { c.x = W + c.s * 2; c.y = K.rand(.08, .85) * H; } } g.fillStyle = 'rgba(255,255,255,.95)'; g.beginPath(); g.arc(c.x, c.y, c.s * .6, 0, 7); g.arc(c.x + c.s * .6, c.y + c.s * .1, c.s * .5, 0, 7); g.arc(c.x - c.s * .6, c.y + c.s * .15, c.s * .45, 0, 7); g.arc(c.x + c.s * .1, c.y - c.s * .35, c.s * .45, 0, 7); g.fill(); }
+}
+function ease(t) { return 1 - (1 - Math.min(1, t)) ** 3; }
+function frame(now) {
+  requestAnimationFrame(frame); const dt = Math.min(.05, (now - last) / 1000); last = now; const t = now / 1000;
+  if (phase === 'board' || phase === 'takeoff' || phase === 'arrive' || phase === 'wait') {
+    sky(t, phase === 'takeoff' ? dt * .5 : dt * .1); drawTerminal(); drawGround();
+    // 行李輸送帶
+    const hx = holdX(); g.fillStyle = '#4a4f59'; g.save(); g.translate(hx - PL * .12, GY - 2); g.rotate(-.35); g.fillRect(0, -8, PL * .17, 10); g.restore();
+  } else sky(t, dt * (phase === 'fly' ? 1 : .6));
+  // 跑道（降落時從下面升上來）
+  if (phase === 'land') { const k = ease(plane.t / 2.2); g.save(); g.translate(0, (H - GY + 60) * (1 - k)); drawTerminal(); drawGround(); drawTruck(W - U * 1.6); for (const p of pax) if (p.st === 'stay') animal(p.n, p.x, p.y, U * 1.25, false, 0); g.restore(); }
+  // 階段邏輯
+  if (phase === 'board') {
+    for (const p of pax) {
+      if (p.st === 'walk') { p.k += dt * .9; const [a, b] = p.path, s = Math.min(1, p.k * 2); if (p.k < .5) { p.x = p.from[0] + (a[0] - p.from[0]) * s; p.y = p.from[1] + (a[1] - p.from[1]) * s; } else { const s2 = Math.min(1, (p.k - .5) * 2); p.x = a[0] + (b[0] - a[0]) * s2; p.y = a[1] + (b[1] - a[1]) * s2; } if (p.k >= 1) seated(p); }
+    }
+    for (const b of bags) if (b.st === 'load') { b.k += dt * 1.2; const hx = holdX(), k = Math.min(1, b.k); b.x = b.from[0] + (hx - b.from[0]) * k; b.y = b.from[1] + (GY - PH * .3 - b.from[1]) * k - Math.sin(k * Math.PI) * U; if (k >= 1) { b.st = 'in'; K.tone(300, .1, 'square', .06); K.noise(.1, 400, .5, .15); if (bags.every(q => q.st === 'in')) K.say('行李放好了！'); } }
+    if (truck.st === 'go') { truck.t += dt; const tx = plane.x - PL * .05; truck.x += (tx - truck.x) * Math.min(1, dt * 2); if (Math.abs(truck.x - tx) < 4 && truck.t > 1) { truck.st = 'fill'; truck.t = 0; } }
+    if (truck.st === 'fill') { truck.t += dt; fuel = Math.min(1, truck.t / 3); if (Math.random() < dt * 8) K.noise(.08, 900, 3, .05); if (fuel >= 1) { truck.st = 'back'; K.bingo(); K.say('油加滿了！'); } }
+    if (truck.st === 'back') { truck.x += (W - U * 1.6 - truck.x) * Math.min(1, dt * 2); if (Math.abs(truck.x - (W - U * 1.6)) < 3) truck.st = 'done'; }
+    drawStairs(1);
+  }
+  if (phase === 'takeoff') {
+    plane.t += dt; door = Math.max(0, 1 - plane.t * 2);
+    if (plane.t < 1.2) drawStairs(1 - plane.t / 1.2);
+    else { plane.vx += dt * PL * .35; plane.x += plane.vx * dt; engSet(.35, 300 + plane.vx * 2); if (plane.x > W * .55 + PL * .2) { plane.y -= plane.vx * dt * .45; plane.a = Math.max(-.3, plane.a - dt * .4); } }
+    if (plane.t > 1.2 && plane.t - dt <= 1.2) K.say('起飛囉！');
+    if (plane.x - PL / 2 > W || plane.y < -PH * 3) { phase = 'fly'; flyT = 0; plane.x = -PL * .3; plane.y = H * .45; plane.ty = H * .45; plane.a = 0; for (let i = 0; i < 6; i++) clouds[i] = clouds[i] || { x: K.rand(0, W), y: K.rand(.1, .85) * H, s: K.rand(.7, 1.4) * U, v: K.rand(.6, 1.2) * W * .35 }; setTimeout(() => K.say('往上往下，去拿星星！'), 600); }
+  }
+  if (phase === 'fly') {
+    flyT += dt; const sc = .55, tx = port ? W * .38 : W * .3; plane.x += (tx - plane.x) * Math.min(1, dt * 1.5);
+    const ty = Math.max(U * 1.5, Math.min(H - U, plane.ty)), vy = (ty - plane.y) * Math.min(1, dt * 3); plane.y += vy; plane.a = Math.max(-.35, Math.min(.35, vy * .04));
+    engSet(.25, 380); if (flyT < 16 && Math.random() < dt * 1.1) stars.push({ x: W + 30, y: K.rand(.12, .88) * H, got: 0 });
+    for (const s of stars) { s.x -= W * .3 * dt; if (!s.got && Math.hypot(s.x - (plane.x + PL * sc * .2), s.y - (plane.y - PH * sc * .6)) < PL * sc * .3) { s.got = 1; got++; K.pluck([784, 880, 988, 1047, 1175, 1319][got % 6], 'bell', .22); K.burst(s.x, s.y, ['⭐', '✨'], 6); } }
+    stars = stars.filter(s => s.x > -40 && !s.got);
+    g.font = `${U * .9}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#000'; for (const s of stars) g.fillText('⭐', s.x, s.y);
+    if (flyT > 18) { phase = 'land'; plane.t = 0; plane.fy = plane.y; plane.fx = plane.x; stars = []; K.say('要降落囉！'); }
+    drawPlane(plane.x, plane.y + PH * sc, plane.a, sc);
+    if (Math.random() < dt * 20) K.fx('💨', plane.x - PL * sc * .55, plane.y - PH * sc * .3, { vx: -200, vy: 0, g: 0, life: .5, size: 18 });
+  }
+  if (phase === 'land') {
+    plane.t += dt; const k = ease(plane.t / 2.2); const sc = .55 + .45 * k;
+    plane.y = plane.fy + (GY - plane.fy) * k - PH * sc * (1 - k); plane.x = plane.fx + (PX - plane.fx) * ease(plane.t / 3); plane.a = .12 * (1 - k);
+    engSet(.25 * (1 - k * .7), 300); drawPlane(plane.x, plane.y, plane.a, sc);
+    if (plane.t > 3.2) { phase = 'arrive'; plane.x = PX; plane.y = GY; plane.a = 0; plane.t = 0; engine(false); K.noise(.4, 300, .5, .15); }
+  }
+  if (phase === 'arrive') {
+    plane.t += dt; door = Math.min(1, plane.t * 2); drawStairs(Math.min(1, plane.t * 1.5));
+    if (plane.t > 1.2 && seats.length && !plane.out) { plane.out = 1; K.say('到囉！大家下飛機！'); K.cheer(); }
+    if (plane.t > 1.2) seats.forEach((p, i) => { const k = Math.max(0, plane.t - 1.2 - i * .5); if (k > 0) { if (!p.leave) { p.leave = 1; p.x = doorX(); p.y = doorY(); } const s = Math.min(1, k * 1.5); p.x = doorX() + (doorX() - PL * .14 - doorX()) * Math.min(1, s * 2) - Math.max(0, s - .5) * 2 * W * .4; p.y = doorY() + (GY - doorY()) * Math.min(1, s * 2); } });
+    if (plane.t > 1.2 + seats.length * .5 + 2.2) { if (got) K.burst(W / 2, H * .3, ['⭐'], Math.min(12, got)); seats = []; plane.out = 0; K.party(); setTimeout(reset, 900); phase = 'wait'; }
+  }
+  if (phase !== 'fly' && phase !== 'land') drawPlane(plane.x, plane.y, plane.a);
+  if (phase === 'arrive') for (const p of seats) if (p.leave) animal(p.n, p.x, p.y, U * 1.1, true, Math.abs(Math.sin(t * 10)) * 4);
+  // 加油表
+  if (phase === 'board' && (truck.st !== 'park' || fuel)) { const gx = plane.x - PL * .06, gy = plane.y - PH * 2.3, gw = U * 1.4; g.fillStyle = 'rgba(255,255,255,.9)'; g.beginPath(); g.roundRect(gx - gw / 2 - 6, gy - 16, gw + 12, 32, 16); g.fill(); g.fillStyle = '#ddd'; g.fillRect(gx - gw / 2, gy - 8, gw, 16); g.fillStyle = fuel >= 1 ? '#2ec4b6' : '#ffbe0b'; g.fillRect(gx - gw / 2, gy - 8, gw * fuel, 16); g.font = `${U * .5}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('⛽', gx - gw / 2 - 20, gy); }
+  if (phase === 'board') {
+    if (truck.st === 'fill') { g.strokeStyle = '#333'; g.lineWidth = 4; g.beginPath(); g.moveTo(truck.x - U * .3, AY - U * .8); g.quadraticCurveTo(truck.x, GY, plane.x - PL * .05, plane.y - PH * .1); g.stroke(); }
+    drawTruck(truck.x);
+    for (const b of bags) if (b.st !== 'in') bag(b);
+    for (const p of pax) if (p.st !== 'seat') animal(p.n, p.x, p.y, U * 1.25, false, p.st === 'walk' ? Math.abs(Math.sin(t * 12)) * 5 : p.st === 'held' ? 0 : Math.max(0, Math.sin(t * 2 + p.t)) * 3);
+  }
+  if (phase === 'takeoff' || phase === 'arrive') { drawTruck(W - U * 1.6); for (const p of pax) if (p.st === 'stay') animal(p.n, p.x, p.y, U * 1.25, false, 0); }
+  // 提示手
+  const h = $('hand');
+  if (phase === 'board' && !pt && now - idleAt > 5000) { const p = pax.find(q => q.st === 'wait'); if (p) { const k = ((now - idleAt) / 1800) % 1; h.style.display = 'block'; h.style.transform = `translate(${p.x + (doorX() - p.x) * k - 18}px,${p.y - U * .5 + (doorY() - p.y) * k}px)`; } else h.style.display = 'none'; }
+  else if (phase === 'fly' && !pt && flyT > 3 && now - idleAt > 4000) { h.style.display = 'block'; h.style.transform = `translate(${W * .7}px,${H * .5 + Math.sin(now / 500) * H * .2}px)`; }
+  else h.style.display = 'none';
+}
+layout(); reset(); requestAnimationFrame(frame);
+window.__ap = { get phase() { return phase; }, get pax() { return pax; }, get bags() { return bags; }, get seats() { return seats; }, get truck() { return truck; }, get got() { return got; }, U: () => U, door: () => [doorX(), doorY()] };
+})();
+</script>
+</body>
+</html>

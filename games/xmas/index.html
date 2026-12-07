@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#f6e2c4">
+<link rel="manifest" href="../../manifest.webmanifest">
+<link rel="apple-touch-icon" href="../../icons/icon-180.png">
+<link rel="stylesheet" href="../../common/kid.css">
+<title>聖誕樹</title>
+<style>
+:root{--bg:#f6e2c4}
+body{background:#f6e2c4}
+#c{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+#tray{position:fixed;display:flex;flex-wrap:wrap;justify-content:center;align-content:center;gap:8px;padding:10px;background:rgba(255,255,255,.65);border-radius:26px;z-index:5}
+#tray button{width:var(--b);height:var(--b);border-radius:20px;border:0;background:#fff;box-shadow:0 4px 0 rgba(0,0,0,.14);font-size:calc(var(--b) * .6);line-height:1;padding:0;touch-action:none;-webkit-tap-highlight-color:transparent;transition:opacity .3s}
+#tray button.used{opacity:.3}
+#tray button.glow{background:#ffe27a;animation:pulse 1s ease-in-out infinite alternate}
+@keyframes pulse{to{transform:scale(1.08)}}
+.ghost{position:fixed;left:0;top:0;line-height:1;pointer-events:none;z-index:50;transform:translate(-50%,-50%)}
+.top{position:fixed;left:0;right:0;top:0;z-index:10;display:flex;justify-content:space-between;padding:10px;pointer-events:none}
+.top>*{pointer-events:auto}
+#hand{position:fixed;left:0;top:0;font-size:clamp(44px,8vmin,70px);pointer-events:none;z-index:60;display:none}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="tray"></div>
+<div class="top"><a class="round emoji" href="../../" aria-label="回到遊戲選單">🏠</a><button class="round emoji" id="again" aria-label="重新裝飾">🔄</button></div>
+<div id="hand" class="emoji">👆</div>
+<script src="../../common/kid.js"></script>
+<script>
+(() => {
+// 裝飾聖誕樹：掛彩球、鈴鐺、蝴蝶結、拐杖糖、燈串，最上面放星星；關燈看樹發亮，樹下的禮物可以拆開
+const K = Kid, $ = id => document.getElementById(id), cv = $('c'), g = cv.getContext('2d'), tray = $('tray');
+const FONT = s => `${s}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`;
+const BALLC = ['#e8473f', '#3a86ff', '#ffbe0b', '#b45cff', '#ff6fae', '#2ec4b6'];
+const TOYS = [['🚗', '小汽車'], ['🚂', '小火車'], ['🧸', '小熊'], ['🚒', '消防車'], ['⚽', '足球'], ['🦖', '恐龍'], ['🚁', '直升機'], ['🎈', '氣球'], ['🚌', '公車'], ['🐶', '小狗娃娃']];
+const CANE = '<svg viewBox="0 0 40 40" width="62%" height="62%"><path d="M24 36V14a6 6 0 0 0-12 0" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round"/><path d="M24 36V14a6 6 0 0 0-12 0" fill="none" stroke="#e8473f" stroke-width="7" stroke-linecap="round" stroke-dasharray="4 4"/><path d="M24 36V14a6 6 0 0 0-12 0" fill="none" stroke="rgba(0,0,0,.15)" stroke-width="9" stroke-linecap="round" opacity=".3"/></svg>';
+const BTN = [['ball', '🔴', '彩球'], ['bell', '🔔', '鈴鐺'], ['bow', '🎀', '蝴蝶結'], ['cane', '🍭', '拐杖糖'], ['lights', '💡', '燈串'], ['star', '⭐', '星星'], ['gift', '🎁', '禮物'], ['dark', '🌙', '關燈']];
+let W, H, port, TX, TB, TH, TW, decos, lights, star, gifts, night = false, slots = [], pt = null, idleAt = 0, last = performance.now(), song = null, nightT = 0;
+
+function layout() {
+  const d = Math.min(devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight; cv.width = W * d; cv.height = H * d; g.setTransform(d, 0, 0, d, 0, 0);
+  port = W < H; const b = Math.round(Math.max(54, Math.min(84, Math.min(W, H) * .11)));
+  tray.style.setProperty('--b', b + 'px');
+  if (port) { Object.assign(tray.style, { left: '8px', right: '8px', bottom: '10px', top: 'auto', width: 'auto', transform: '' }); TB = H - b * 2 - 70; TX = W / 2; TH = Math.min(TB - 120, W * 1.15); }
+  else { Object.assign(tray.style, { right: '10px', top: '50%', transform: 'translateY(-50%)', left: 'auto', bottom: 'auto', width: (b + 8) * 2 + 20 + 'px' }); TB = H * .82; TX = (W - (b + 8) * 2 - 30) / 2; TH = TB - 90; }
+  TW = TH * .78;
+  slots = [];
+  for (let r = 0; r < 6; r++) { const fy = .22 + r * .135, half = TW / 2 * (fy * .95) * .8, n = 2 + r; for (let i = 0; i < n; i++) slots.push([(i / (n - 1) - .5) * 2 * half / TW, fy]); }
+}
+addEventListener('resize', layout);
+const toXY = (fx, fy) => [TX + fx * TW, TB - TH + fy * TH];
+const inTree = (x, y) => { const fy = (y - (TB - TH)) / TH; if (fy < .08 || fy > .9) return false; return Math.abs(x - TX) < TW / 2 * fy * .95; };
+
+function reset() {
+  decos = []; lights = []; star = null; gifts = []; setNight(false, true); buildTray(); idleAt = performance.now();
+  setTimeout(() => K.say('一起來裝飾聖誕樹吧！'), 400);
+}
+function buildTray() {
+  tray.innerHTML = '';
+  for (const [id, e, name] of BTN) {
+    const b = document.createElement('button'); b.className = 'emoji'; if (id === 'cane') b.innerHTML = CANE; else b.textContent = e; b.dataset.id = id; b.setAttribute('aria-label', name);
+    b.addEventListener('pointerdown', ev => press(ev, id, e, b)); tray.appendChild(b);
+  }
+}
+function press(ev, id, e, b) {
+  ev.preventDefault(); K.audio(); idleAt = performance.now(); $('hand').style.display = 'none';
+  if (id === 'dark') return setNight(!night);
+  if (id === 'star' && star) return; if (id === 'lights' && lights.length >= 3) return; if (id === 'gift' && gifts.length >= 5) return;
+  const r = b.getBoundingClientRect(), bx = r.left + r.width / 2, by = r.top + r.height / 2;
+  if (id === 'ball' || id === 'bell' || id === 'bow' || id === 'cane') {
+    const gh = document.createElement('div'); gh.className = 'ghost emoji'; gh.style.fontSize = r.width * .7 + 'px'; if (id === 'cane') gh.innerHTML = `<div style="width:1.4em;height:1.4em;display:flex;align-items:center;justify-content:center">${CANE}</div>`; else gh.textContent = e; gh.style.display = 'none'; document.body.appendChild(gh);
+    pt = { id: ev.pointerId, kind: id, gh, x0: ev.clientX, y0: ev.clientY, bx, by, moved: false };
+    return;
+  }
+  if (id === 'lights') addLights(bx, by);
+  if (id === 'star') addStar(bx, by);
+  if (id === 'gift') addGift(bx, by);
+}
+addEventListener('pointermove', e => {
+  if (!pt || e.pointerId !== pt.id) return;
+  if (!pt.moved && Math.hypot(e.clientX - pt.x0, e.clientY - pt.y0) > 10) { pt.moved = true; pt.gh.style.display = 'block'; }
+  pt.gh.style.left = e.clientX + 'px'; pt.gh.style.top = e.clientY + 'px';
+});
+function up(e) {
+  if (!pt || e.pointerId !== pt.id) return; const p = pt; pt = null; p.gh.remove();
+  if (p.moved && inTree(e.clientX, e.clientY)) addDeco(p.kind, e.clientX, e.clientY, [(e.clientX - TX) / TW, (e.clientY - (TB - TH)) / TH]);
+  else addDeco(p.kind, p.moved ? e.clientX : p.bx, p.moved ? e.clientY : p.by);
+}
+addEventListener('pointerup', up); addEventListener('pointercancel', up);
+
+// 點樹上的裝飾：搖一搖、叮叮噹；點禮物：拆開
+cv.addEventListener('pointerdown', e => {
+  e.preventDefault(); K.audio(); idleAt = performance.now(); $('hand').style.display = 'none';
+  const x = e.clientX, y = e.clientY;
+  const gi = gifts.find(q => !q.open && Math.abs(x - q.x) < q.w / 2 + 10 && y > q.y - q.h - 20 && y < q.y + 10);
+  if (gi) return openGift(gi);
+  let best = null, bd = 60; for (const d of decos) { const [dx, dy] = toXY(d.fx, d.fy), dd = Math.hypot(dx - x, dy - y); if (dd < bd) { bd = dd; best = d; } }
+  if (best) { best.sw = 1; ding(best.kind); return; }
+  if (star && Math.hypot(x - TX, y - (TB - TH)) < TH * .1) { star.sw = 1; K.pluck(1568, 'bell', .2); K.burst(x, y, ['✨', '⭐'], 6); return; }
+  if (inTree(x, y)) { K.noise(.3, 1800, .5, .08); K.fx('🌲', x, y, { vy: -60, g: 0, life: .6, size: 18 }); }
+});
+function ding(kind) { if (kind === 'bell') { K.pluck(1319, 'bell', .2); K.pluck(1568, 'bell', .15, .12); } else K.pluck(K.pick([784, 880, 988, 1047, 1175]), 'xylo', .2); }
+
+function freeSlot() {
+  const used = s => decos.some(d => Math.hypot(d.fx - s[0], (d.fy - s[1]) * 1.3) < .07);
+  const free = slots.filter(s => !used(s)); return free.length ? K.pick(free) : [K.rand(-.25, .25), K.rand(.3, .85)];
+}
+function addDeco(kind, fx0, fy0, at) {
+  const s = at || freeSlot(); if (!at && decos.length >= 40) decos.shift();
+  decos.push({ kind, fx: s[0], fy: s[1], c: K.pick(BALLC), fly: at ? 1 : 0, sx: fx0, sy: fy0, sw: .8 });
+  ding(kind); K.vib(12);
+  const n = decos.length; if (n === 1) K.say('好漂亮！'); else if (n === 6 && !star) setTimeout(() => K.say('最上面要放星星喔'), 600);
+}
+function addLights(bx, by) {
+  const k = lights.length; lights.push({ fy0: .28 + k * .2, fy1: .42 + k * .2, t: 0 });
+  K.pluck(523, 'bell', .15); K.pluck(659, 'bell', .15, .1); K.pluck(784, 'bell', .15, .2); K.say('掛上燈串');
+  if (lights.length === 1) setTimeout(() => { if (!night) { glowBtn('dark'); K.say('關燈看看！'); } }, 1800);
+}
+function addStar(bx, by) {
+  star = { fly: 0, sx: bx, sy: by, sw: 0 }; tray.querySelector('[data-id=star]').classList.add('used');
+  setTimeout(() => { K.bingo(); K.burst(TX, TB - TH, ['✨', '⭐', '🌟'], 12); K.say('星星放上去了！'); }, 600);
+}
+function addGift(bx, by) {
+  const w = TW * K.rand(.16, .22), h = w * K.rand(.7, 1), slotsX = [-.42, .42, -.2, .22, 0], x = TX + slotsX[gifts.length] * TW;
+  gifts.push({ x, y: TB + 6, w, h, c: K.pick(BALLC), rib: K.pick(['#ffd54a', '#fff', '#2ec4b6']), open: 0, toy: K.pick(TOYS), drop: 0 });
+  K.tone(300, .12, 'triangle', .1); K.tone(450, .12, 'triangle', .1, 0, .1);
+  if (gifts.length === 1) setTimeout(() => K.say('點禮物打開看看！'), 700);
+}
+function openGift(q) {
+  q.open = .001; K.noise(.3, 3000, .8, .12); K.cheer();
+  setTimeout(() => { K.burst(q.x, q.y - q.h, ['🎉', '✨', '⭐'], 10); K.say('哇！是' + q.toy[1] + '！'); }, 350);
+}
+function glowBtn(id) { const b = tray.querySelector(`[data-id=${id}]`); if (b) b.classList.add('glow'); }
+function setNight(n, quiet) {
+  night = n; const b = tray.querySelector('[data-id=dark]'); if (b) { b.classList.remove('glow'); b.textContent = n ? '☀️' : '🌙'; }
+  if (song) { song.forEach(clearTimeout); song = null; }
+  if (quiet) return;
+  if (n) { nightT = 0; K.say('好漂亮喔！'); playSong(); } else K.tone(500, .1, 'sine', .08);
+}
+function playSong() {
+  // 叮叮噹（Jingle Bells）
+  const N = [[659, 1], [659, 1], [659, 2], [659, 1], [659, 1], [659, 2], [659, 1], [784, 1], [523, 1.5], [587, .5], [659, 4], [698, 1], [698, 1], [698, 1.5], [698, .5], [698, 1], [659, 1], [659, 1], [659, .5], [659, .5], [659, 1], [587, 1], [587, 1], [659, 1], [587, 2], [784, 2]];
+  let t = 1.2; song = [];
+  for (const [f, d] of N) { const at = t; song.push(setTimeout(() => { if (night) K.pluck(f, 'bell', .17); }, at * 1000)); t += d * .27; }
+}
+$('again').onclick = () => { K.audio(); reset(); };
+
+/* ---------- 畫 ---------- */
+function ease(t) { return 1 - (1 - Math.min(1, t)) ** 3; }
+function drawTree() {
+  const top = TB - TH;
+  // 盆子、樹幹
+  g.fillStyle = '#7a4a26'; g.fillRect(TX - TW * .06, TB - TH * .12, TW * .12, TH * .1);
+  g.fillStyle = '#c8402f'; g.beginPath(); g.moveTo(TX - TW * .17, TB - TH * .05); g.lineTo(TX + TW * .17, TB - TH * .05); g.lineTo(TX + TW * .13, TB + 4); g.lineTo(TX - TW * .13, TB + 4); g.closePath(); g.fill();
+  g.fillStyle = '#e8574f'; g.fillRect(TX - TW * .19, TB - TH * .07, TW * .38, TH * .035);
+  // 三層樹葉
+  const tiers = [[.06, .42, .55], [.28, .66, .8], [.5, .9, 1]];
+  for (const [a, b, w] of tiers) {
+    const y0 = top + a * TH, y1 = top + b * TH, hw = TW / 2 * w;
+    g.fillStyle = '#2f9e44'; g.beginPath(); g.moveTo(TX, y0); g.lineTo(TX + hw, y1); for (let i = 6; i >= 0; i--) g.quadraticCurveTo(TX - hw + (i + .5) * hw * 2 / 7, y1 + 14, TX - hw + i * hw * 2 / 7, y1); g.closePath(); g.fill();
+    g.fillStyle = 'rgba(255,255,255,.12)'; g.beginPath(); g.moveTo(TX, y0); g.lineTo(TX - hw, y1); g.lineTo(TX - hw * .2, y1); g.closePath(); g.fill();
+  }
+}
+function drawDeco(d, dt, t) {
+  let [x, y] = toXY(d.fx, d.fy);
+  if (d.fly < 1) { d.fly = Math.min(1, d.fly + dt * 2.2); const e = ease(d.fly); x = d.sx + (x - d.sx) * e; y = d.sy + (y - d.sy) * e - Math.sin(e * Math.PI) * 60; }
+  d.sw = Math.max(0, d.sw - dt * .8); const r = TW * .045, rot = Math.sin(t * 9) * .4 * d.sw;
+  g.save(); g.translate(x, y - r); g.rotate(rot);
+  g.strokeStyle = '#c9a13b'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, -r * .3); g.lineTo(0, r * .2); g.stroke();
+  if (d.kind === 'ball') { const gr = g.createRadialGradient(-r * .3, r * .7, r * .1, 0, r, r); gr.addColorStop(0, '#fff'); gr.addColorStop(.25, d.c); gr.addColorStop(1, d.c); g.fillStyle = gr; g.beginPath(); g.arc(0, r, r, 0, 7); g.fill(); g.fillStyle = '#d9b24a'; g.fillRect(-r * .3, r * .02 - 4, r * .6, 6); }
+  else if (d.kind === 'cane') { g.lineCap = 'round'; g.lineWidth = r * .45; g.strokeStyle = '#fff'; g.beginPath(); g.moveTo(r * .3, r * 2); g.lineTo(r * .3, r * .5); g.arc(-r * .1, r * .5, r * .4, 0, Math.PI, true); g.stroke(); g.setLineDash([r * .3, r * .3]); g.strokeStyle = '#e8473f'; g.stroke(); g.setLineDash([]); }
+  else { g.font = FONT(r * 2.2); g.textAlign = 'center'; g.textBaseline = 'top'; g.fillStyle = '#000'; g.fillText(d.kind === 'bell' ? '🔔' : '🎀', 0, -r * .1); }
+  g.restore();
+}
+function lightPath(L, k) { const [x0, y0] = toXY(-.3 - L.fy0 * .1, L.fy0), [x1, y1] = toXY(.3 + L.fy1 * .1, L.fy1); const x = x0 + (x1 - x0) * k, y = y0 + (y1 - y0) * k + Math.sin(k * Math.PI * 3) * TH * .02; return [x, y]; }
+function drawLights(dt, t, glow) {
+  for (const L of lights) {
+    L.t = Math.min(1, L.t + dt * 1.5);
+    if (!glow) { g.strokeStyle = '#2b5c2b'; g.lineWidth = 2; g.beginPath(); for (let i = 0; i <= 30 * L.t; i++) { const [x, y] = lightPath(L, i / 30); i ? g.lineTo(x, y) : g.moveTo(x, y); } g.stroke(); }
+    for (let i = 0; i <= 10 * L.t; i++) { const [x, y] = lightPath(L, i / 10), c = BALLC[i % BALLC.length], on = !glow || (Math.sin(t * 4 + i * 1.7) > -.3);
+      g.fillStyle = c; if (glow && on) { g.shadowColor = c; g.shadowBlur = 18; } g.globalAlpha = glow && !on ? .35 : 1; g.beginPath(); g.ellipse(x, y + 5, 5, 8, 0, 0, 7); g.fill(); g.shadowBlur = 0; g.globalAlpha = 1; }
+  }
+}
+function drawStar(dt, t, glow) {
+  if (!star) return; let x = TX, y = TB - TH; star.fly = Math.min(1, star.fly + dt * 1.8); const e = ease(star.fly);
+  x = star.sx + (x - star.sx) * e; y = star.sy + (y - star.sy) * e - Math.sin(e * Math.PI) * 80; star.sw = Math.max(0, star.sw - dt);
+  const s = TW * .2 * (1 + Math.sin(t * 3) * .04 + star.sw * .2);
+  if (glow) { g.shadowColor = '#ffe27a'; g.shadowBlur = 40; }
+  g.fillStyle = '#ffd23f'; g.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? s * .22 : s * .52; g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } g.closePath(); g.fill();
+  g.shadowBlur = 0; g.strokeStyle = '#e0a800'; g.lineWidth = 3; g.stroke();
+}
+function drawGifts(dt) {
+  for (const q of gifts) {
+    q.drop = Math.min(1, q.drop + dt * 3); const y = q.y - (1 - ease(q.drop)) * 200;
+    g.fillStyle = q.c; g.fillRect(q.x - q.w / 2, y - q.h, q.w, q.h);
+    g.fillStyle = q.rib; g.fillRect(q.x - q.w * .08, y - q.h, q.w * .16, q.h); g.fillRect(q.x - q.w / 2, y - q.h * .55, q.w, q.h * .14);
+    let lid = 0; if (q.open) { q.open = Math.min(1, q.open + dt * 1.5); lid = ease(q.open); }
+    g.save(); g.translate(q.x + lid * q.w * .7, y - q.h - lid * q.h * .9); g.rotate(lid * .8);
+    g.fillStyle = q.c; g.fillRect(-q.w * .56, -q.h * .2, q.w * 1.12, q.h * .22); g.fillStyle = q.rib; g.fillRect(-q.w * .08, -q.h * .2, q.w * .16, q.h * .22);
+    g.beginPath(); g.ellipse(-q.w * .14, -q.h * .26, q.w * .14, q.h * .09, -.4, 0, 7); g.ellipse(q.w * .14, -q.h * .26, q.w * .14, q.h * .09, .4, 0, 7); g.fill(); g.restore();
+    if (q.open) { g.font = FONT(q.w * .9); g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.fillStyle = '#000'; g.fillText(q.toy[0], q.x, y - q.h - lid * q.h * .9 + q.h * .2); }
+  }
+}
+function frame(now) {
+  requestAnimationFrame(frame); const dt = Math.min(.05, (now - last) / 1000); last = now; const t = now / 1000;
+  // 房間：牆、窗戶、地板
+  g.fillStyle = '#f6e2c4'; g.fillRect(0, 0, W, H);
+  g.fillStyle = 'rgba(200,120,80,.08)'; for (let x = 0; x < W; x += 60) g.fillRect(x, 0, 30, TB);
+  const wx = port ? W * .08 : W * .05, ww = port ? W * .26 : W * .16, wy = H * .14, wh = ww * 1.1;
+  g.fillStyle = '#1d2a5c'; g.fillRect(wx, wy, ww, wh); g.fillStyle = '#fff'; for (let i = 0; i < 12; i++) { g.beginPath(); g.arc(wx + ((i * 37 + t * 8) % ww), wy + ((i * 53 + t * 25) % wh), 2.5, 0, 7); g.fill(); }
+  g.strokeStyle = '#fff'; g.lineWidth = 8; g.strokeRect(wx, wy, ww, wh); g.lineWidth = 5; g.beginPath(); g.moveTo(wx + ww / 2, wy); g.lineTo(wx + ww / 2, wy + wh); g.moveTo(wx, wy + wh / 2); g.lineTo(wx + ww, wy + wh / 2); g.stroke();
+  g.fillStyle = '#c98d52'; g.fillRect(0, TB - 4, W, H); g.fillStyle = 'rgba(0,0,0,.06)'; for (let x = 0; x < W; x += 90) g.fillRect(x, TB - 4, 3, H);
+  drawTree(); drawLights(dt, t, false);
+  for (const d of decos) drawDeco(d, dt, t);
+  drawStar(dt, t, false); drawGifts(dt);
+  // 關燈
+  nightT = night ? Math.min(1, nightT + dt * 1.5) : Math.max(0, nightT - dt * 2);
+  if (nightT > 0) { g.fillStyle = `rgba(10,14,40,${.62 * nightT})`; g.fillRect(0, 0, W, H); if (nightT > .5) { drawLights(0, t, true); drawStar(0, t, true); } }
+  // 提示手：指向還沒用過的按鈕
+  const h = $('hand'), glowB = tray.querySelector('.glow');
+  if (!pt && now - idleAt > 5000) { const b = glowB || tray.children[decos.length < 3 ? 0 : !star ? 5 : 6]; if (b) { const r = b.getBoundingClientRect(); h.style.display = 'block'; h.style.transform = `translate(${r.left + r.width / 2 - 18}px,${r.top + r.height / 2 - 4 + Math.abs(Math.sin(now / 300)) * -12}px)`; } }
+  else h.style.display = 'none';
+}
+layout(); reset(); requestAnimationFrame(frame);
+window.__xm = { get decos() { return decos; }, get gifts() { return gifts; }, get night() { return night; }, get star() { return star; }, get lights() { return lights; } };
+})();
+</script>
+</body>
+</html>

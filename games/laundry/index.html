@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#d9f0ff">
+<link rel="manifest" href="../../manifest.webmanifest">
+<link rel="apple-touch-icon" href="../../icons/icon-180.png">
+<link rel="stylesheet" href="../../common/kid.css">
+<title>洗衣服</title>
+<style>
+:root{--bg:#d9f0ff}
+body{background:#d9f0ff}
+#c{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+.top{position:fixed;left:0;right:0;top:0;z-index:10;display:flex;justify-content:space-between;padding:10px;pointer-events:none}
+.top>*{pointer-events:auto}
+#hand{position:fixed;left:0;top:0;font-size:clamp(44px,8vmin,70px);pointer-events:none;z-index:60;display:none}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="top"><a class="round emoji" href="../../" aria-label="回到遊戲選單">🏠</a><button class="round emoji" id="again" aria-label="重新開始">🔄</button></div>
+<div id="hand" class="emoji">👆</div>
+<script src="../../common/kid.js"></script>
+<script>
+(() => {
+// 洗衣服：髒衣服放進洗衣機 → 倒洗衣精 → 按開始轉轉轉 → 晾在曬衣繩上 → 太陽曬乾 → 點一下摺好
+const K = Kid, $ = id => document.getElementById(id), cv = $('c'), g = cv.getContext('2d');
+const KINDS = ['shirt', 'pants', 'sock', 'dress', 'towel'], COLORS = ['#e8473f', '#3a86ff', '#ffbe0b', '#2ec4b6', '#ff6fae', '#8a5cf6', '#ff8a1f'];
+let W, H, U, port, M, BASK, LINE, PILE, SOAP, SUN, clothes, phase, soap, doorOpen, washT, sunT, pt = null, idleAt = 0, last = performance.now(), bubbles = [], drops = [];
+
+function layout() {
+  const d = Math.min(devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight; cv.width = W * d; cv.height = H * d; g.setTransform(d, 0, 0, d, 0, 0);
+  port = W < H; U = Math.min(W, H) / (port ? 6.5 : 8);
+  const fy = H * (port ? .93 : .95);
+  if (port) { M = { x: W * .5, y: fy, w: U * 2.9, h: U * 3.3 }; BASK = { x: W * .2, y: fy - U * 3.8 }; PILE = { x: W * .8, y: fy - U * 3.8 }; LINE = { x0: W * .06, x1: W * .94, y: H * .3 }; SOAP = { x: W * .85, y: fy - U * .1 }; SUN = { x: W * .5, y: H * .08 + 40 }; }
+  else { M = { x: W * .5, y: fy, w: U * 2.9, h: U * 3.3 }; BASK = { x: W * .17, y: fy }; PILE = { x: W * .84, y: fy }; LINE = { x0: U * 2.9, x1: W - U * 1.2, y: H * .22 }; SOAP = { x: M.x + M.w * .75, y: fy }; SUN = { x: U * 1.4, y: U * 1.1 + 70 }; }
+  if (clothes) clothes.forEach(place);
+}
+addEventListener('resize', layout);
+
+function reset() {
+  const n = port ? 4 : 5; clothes = K.shuffle(KINDS).slice(0, n).map((k, i) => ({ k, c: K.pick(COLORS), st: 'dirty', i, dirt: 1, wet: 0, x: 0, y: 0, rot: K.rand(-.3, .3), sw: 0, spots: Array.from({ length: 4 }, () => [K.rand(-.3, .3), K.rand(-.3, .3), K.rand(.06, .12)]) }));
+  clothes.forEach(c => { place(c); c.x = c.tx; c.y = c.ty; }); phase = 'load'; soap = 0; doorOpen = 1; washT = 0; sunT = 0; idleAt = performance.now();
+  setTimeout(() => K.say('把髒衣服放進洗衣機吧！'), 400);
+}
+// 依狀態決定位置
+function place(c) {
+  if (c.st === 'dirty') { c.tx = BASK.x + (c.i % 3 - 1) * U * .55; c.ty = BASK.y - U * 1.15 - Math.floor(c.i / 3) * U * .35; }
+  if (c.st === 'in' || c.st === 'clean') { const a = c.i * 1.3 + (washT || 0) * 8; c.tx = M.x + Math.cos(a) * U * .35; c.ty = M.y - M.h * .42 + Math.sin(a) * U * .35; }
+  if (c.st === 'hang' || c.st === 'dry') { const n = clothes.length, k = c.slot; c.tx = LINE.x0 + (LINE.x1 - LINE.x0) * (k + .5) / n; c.ty = lineY(c.tx) + U * .55; }
+  if (c.st === 'fold') { c.tx = PILE.x; c.ty = PILE.y - U * .25 - c.fold * U * .22; }
+}
+const lineY = x => LINE.y + Math.sin((x - LINE.x0) / (LINE.x1 - LINE.x0) * Math.PI) * U * .35;
+const size = c => c.st === 'in' || c.st === 'clean' ? U * .55 : c.st === 'fold' ? U * .9 : U * 1.1;
+
+/* ---------- 手指 ---------- */
+cv.addEventListener('pointerdown', e => {
+  e.preventDefault(); K.audio(); idleAt = performance.now(); $('hand').style.display = 'none'; if (pt) return;
+  const x = e.clientX, y = e.clientY;
+  // 衣服
+  const hit = [...clothes].reverse().find(c => c.st !== 'fold' && Math.hypot(c.x - x, c.y - y) < size(c) * .6);
+  if (hit && (hit.st === 'dirty' || hit.st === 'clean' && doorOpen || hit.st === 'dry')) {
+    if (hit.st === 'dry') return fold(hit);
+    pt = { id: e.pointerId, c: hit, x0: x, y0: y, moved: false, from: hit.st }; hit.st = 'held'; return;
+  }
+  if (hit && hit.st === 'hang') { hit.sw = 1; K.noise(.1, 2500, 1, .05); return; }
+  // 洗衣精
+  if (Math.abs(x - SOAP.x) < U * .6 && y > SOAP.y - U * 1.4 && y < SOAP.y) return pour();
+  // 開始按鈕
+  if (Math.hypot(x - (M.x + M.w * .3), y - (M.y - M.h + U * .38)) < U * .4) return start();
+  // 洗衣機門
+  if (Math.hypot(x - M.x, y - (M.y - M.h * .42)) < U * 1.1) { if (phase === 'wash') return; doorOpen = !doorOpen; K.tone(doorOpen ? 330 : 220, .1, 'triangle', .1); K.noise(.05, 800, 1, .2); return; }
+  // 太陽
+  if (Math.hypot(x - SUN.x, y - SUN.y) < U * .9) { sunT = 1.5; K.pluck(784, 'bell', .2); K.pluck(1047, 'bell', .15, .12); if (clothes.some(c => c.st === 'hang')) K.say('太陽曬一曬'); }
+});
+addEventListener('pointermove', e => { if (!pt || e.pointerId !== pt.id) return; idleAt = performance.now(); if (Math.hypot(e.clientX - pt.x0, e.clientY - pt.y0) > 10) pt.moved = true; pt.c.x = e.clientX; pt.c.y = e.clientY; });
+function up(e) {
+  if (!pt || e.pointerId !== pt.id) return; const p = pt, c = p.c; pt = null; const x = e.clientX, y = e.clientY;
+  if (p.from === 'dirty') {
+    const inM = !p.moved || Math.abs(x - M.x) < M.w * .6 && y > M.y - M.h && y < M.y;
+    if (inM && doorOpen && phase === 'load') { c.st = 'in'; K.noise(.2, 600, .6, .12); K.tone(300, .1, 'sine', .08); if (clothes.filter(q => q.st === 'in').length === 1) setTimeout(() => K.say('再倒一點洗衣精'), 700); }
+    else { c.st = 'dirty'; if (inM && !doorOpen) K.say('先打開洗衣機的門'); }
+  } else if (p.from === 'clean') {
+    const onLine = !p.moved || y < LINE.y + U * 2.2;
+    if (onLine) hang(c); else c.st = 'clean';
+  }
+  place(c);
+}
+addEventListener('pointerup', up); addEventListener('pointercancel', up);
+
+function pour() {
+  if (soap >= 1 || phase !== 'load') { K.tone(500, .08, 'sine', .06); return; }
+  soap = .001; K.say('倒洗衣精'); for (let i = 0; i < 6; i++) setTimeout(() => K.noise(.12, 1200, 2, .06), i * 120);
+}
+function start() {
+  if (phase !== 'load') return;
+  if (!clothes.some(c => c.st === 'in')) { K.say('把髒衣服放進洗衣機吧！'); return; }
+  if (soap < 1) { K.say('再倒一點洗衣精'); return; }
+  doorOpen = 0; phase = 'wash'; washT = 0; K.tone(660, .1, 'sine', .1); K.tone(880, .12, 'sine', .1, 0, .12); K.say('洗衣機轉轉轉！');
+}
+function hang(c) {
+  const used = clothes.filter(q => q.slot != null).map(q => q.slot); let s = 0; while (used.includes(s)) s++;
+  c.slot = s; c.st = 'hang'; c.wet = 1; c.sw = 1; K.tone(900, .06, 'square', .05); K.tone(1100, .06, 'square', .05, 0, .08);
+  if (clothes.filter(q => q.st === 'hang').length === 1) setTimeout(() => K.say('晾起來，讓太陽曬乾'), 500);
+}
+function fold(c) {
+  c.st = 'fold'; c.fold = clothes.filter(q => q.st === 'fold').length - 1; c.slot = null; place(c);
+  K.pluck([523, 587, 659, 698, 784][c.fold] || 784, 'xylo', .22); K.burst(c.tx, c.ty - U * .3, ['✨'], 3, 22);
+  if (c.fold === 0) K.say('摺好了！');
+  if (clothes.every(q => q.st === 'fold' || q.st === 'dirty')) setTimeout(() => {
+    if (clothes.some(q => q.st === 'dirty')) { phase = 'load'; doorOpen = 1; soap = 0; K.say('還有髒衣服喔！'); return; }
+    K.party(); K.say('全部摺好了！好棒！'); setTimeout(reset, 3500);
+  }, 600);
+}
+$('again').onclick = () => { K.audio(); reset(); };
+
+/* ---------- 畫衣服 ---------- */
+function cloth(c, x, y, s, folded) {
+  g.save(); g.translate(x, y); g.rotate(c.st === 'hang' || c.st === 'dry' ? Math.sin(performance.now() / 600 + c.i) * .06 + Math.sin(performance.now() / 80) * .1 * c.sw : c.st === 'fold' ? 0 : c.rot);
+  g.fillStyle = c.c; g.strokeStyle = 'rgba(0,0,0,.2)'; g.lineWidth = 2; g.beginPath();
+  if (folded) { g.roundRect(-s * .55, -s * .18, s * 1.1, s * .36, 6); g.fill(); g.stroke(); g.fillStyle = 'rgba(255,255,255,.25)'; g.fillRect(-s * .55, -s * .02, s * 1.1, 3); g.restore(); return; }
+  const k = c.k;
+  if (k === 'shirt') { g.moveTo(-s * .22, -s * .45); g.lineTo(-s * .5, -s * .3); g.lineTo(-s * .38, -s * .08); g.lineTo(-s * .28, -s * .14); g.lineTo(-s * .28, s * .45); g.lineTo(s * .28, s * .45); g.lineTo(s * .28, -s * .14); g.lineTo(s * .38, -s * .08); g.lineTo(s * .5, -s * .3); g.lineTo(s * .22, -s * .45); g.quadraticCurveTo(0, -s * .3, -s * .22, -s * .45); }
+  else if (k === 'pants') { g.moveTo(-s * .3, -s * .45); g.lineTo(s * .3, -s * .45); g.lineTo(s * .34, s * .48); g.lineTo(s * .06, s * .48); g.lineTo(0, -s * .05); g.lineTo(-s * .06, s * .48); g.lineTo(-s * .34, s * .48); g.closePath(); }
+  else if (k === 'sock') { g.moveTo(-s * .12, -s * .45); g.lineTo(s * .12, -s * .45); g.lineTo(s * .12, s * .15); g.quadraticCurveTo(s * .12, s * .3, s * .3, s * .3); g.quadraticCurveTo(s * .42, s * .38, s * .3, s * .46); g.lineTo(-s * .02, s * .46); g.quadraticCurveTo(-s * .14, s * .44, -s * .12, s * .3); g.closePath(); }
+  else if (k === 'dress') { g.moveTo(-s * .14, -s * .45); g.lineTo(s * .14, -s * .45); g.lineTo(s * .2, -s * .05); g.lineTo(s * .42, s * .45); g.lineTo(-s * .42, s * .45); g.lineTo(-s * .2, -s * .05); g.closePath(); }
+  else { g.roundRect(-s * .36, -s * .45, s * .72, s * .9, 6); }
+  g.fill(); g.stroke();
+  if (k === 'towel') { g.fillStyle = 'rgba(255,255,255,.5)'; g.fillRect(-s * .36, s * .28, s * .72, s * .06); g.fillRect(-s * .36, -s * .32, s * .72, s * .06); }
+  if (k === 'shirt') { g.fillStyle = 'rgba(255,255,255,.6)'; g.beginPath(); g.arc(0, s * .1, s * .1, 0, 7); g.fill(); }
+  if (c.dirt > 0) { g.fillStyle = `rgba(110,72,40,${.75 * c.dirt})`; for (const [fx, fy, r] of c.spots) { g.beginPath(); g.ellipse(fx * s, fy * s + s * .1, r * s, r * s * .7, fx * 4, 0, 7); g.fill(); } }
+  if (c.wet > 0) { g.fillStyle = `rgba(30,80,160,${.22 * c.wet})`; g.fill(); }
+  g.restore();
+  // 衣夾
+  if (c.st === 'hang' || c.st === 'dry') { g.fillStyle = '#c98d52'; for (const s2 of [-1, 1]) g.fillRect(x + s2 * s * .18 - 3, y - s * .55, 6, s * .2); }
+}
+function drawMachine(t) {
+  const { x, y, w, h } = M, sh = phase === 'wash' ? Math.sin(t * 40) * 2 : 0;
+  g.save(); g.translate(sh, 0);
+  g.fillStyle = '#f4f7fb'; g.beginPath(); g.roundRect(x - w / 2, y - h, w, h, 18); g.fill(); g.strokeStyle = '#c3ccd6'; g.lineWidth = 3; g.stroke();
+  g.fillStyle = '#e1e7ee'; g.fillRect(x - w / 2 + 6, y - h + U * .75, w - 12, 4);
+  // 洗衣精抽屜、旋鈕、開始按鈕
+  g.fillStyle = '#d5dde6'; g.beginPath(); g.roundRect(x - w * .42, y - h + U * .18, w * .38, U * .42, 6); g.fill();
+  if (soap > 0) { g.fillStyle = '#6fc3ff'; g.beginPath(); g.roundRect(x - w * .4, y - h + U * .38, w * .34 * Math.min(1, soap), U * .18, 4); g.fill(); }
+  g.fillStyle = '#9aa8b8'; g.beginPath(); g.arc(x + w * .05, y - h + U * .38, U * .2, 0, 7); g.fill();
+  const ready = phase === 'load' && soap >= 1 && clothes.some(c => c.st === 'in');
+  g.fillStyle = phase === 'wash' ? '#ffbe0b' : ready ? `rgb(${60 + Math.sin(t * 6) * 40},200,90)` : '#4caf50'; g.beginPath(); g.arc(x + w * .3, y - h + U * .38, U * .26, 0, 7); g.fill();
+  g.fillStyle = '#fff'; g.beginPath(); g.moveTo(x + w * .3 - U * .07, y - h + U * .26); g.lineTo(x + w * .3 + U * .13, y - h + U * .38); g.lineTo(x + w * .3 - U * .07, y - h + U * .5); g.closePath(); g.fill();
+  // 窗口
+  const cx = x, cy = y - h * .42, R = U * 1.0;
+  g.fillStyle = '#9aa8b8'; g.beginPath(); g.arc(cx, cy, R * 1.12, 0, 7); g.fill();
+  g.fillStyle = phase === 'wash' ? '#8fd3ff' : '#cfe9fb'; g.beginPath(); g.arc(cx, cy, R * .92, 0, 7); g.fill();
+  g.save(); g.beginPath(); g.arc(cx, cy, R * .9, 0, 7); g.clip();
+  for (const c of clothes) if (c.st === 'in' || c.st === 'clean') cloth(c, c.x, c.y, size(c));
+  if (phase === 'wash') { g.fillStyle = 'rgba(255,255,255,.75)'; for (let i = 0; i < 14; i++) { const a = i * .9 + t * 3, r = R * (.2 + (i % 4) * .18); g.beginPath(); g.arc(cx + Math.cos(a) * r, cy + Math.sin(a) * r, R * .1, 0, 7); g.fill(); } g.fillStyle = 'rgba(60,140,220,.25)'; g.fillRect(cx - R, cy + R * .1 + Math.sin(t * 5) * 5, R * 2, R); }
+  g.restore();
+  // 門
+  if (!doorOpen) { g.strokeStyle = '#7d8a99'; g.lineWidth = R * .14; g.beginPath(); g.arc(cx, cy, R * .98, 0, 7); g.stroke(); g.fillStyle = 'rgba(255,255,255,.35)'; g.beginPath(); g.ellipse(cx - R * .35, cy - R * .35, R * .25, R * .12, -.7, 0, 7); g.fill(); }
+  else { g.strokeStyle = '#7d8a99'; g.lineWidth = R * .12; g.beginPath(); g.ellipse(cx - R * 1.35, cy, R * .35, R * .95, 0, 0, 7); g.stroke(); }
+  g.restore();
+}
+function drawSoap(t) {
+  const { x, y } = SOAP, s = U; let a = 0, px = x, py = y;
+  if (soap > 0 && soap < 1) { soap = Math.min(1, soap + .012); a = -2.1; px = M.x - M.w * .2; py = M.y - M.h - U * .1; if (Math.random() < .6) drops.push({ x: px - U * .55, y: py - U * .3, vy: 60 }); if (soap >= 1) setTimeout(() => K.say('按綠色的按鈕開始洗'), 200); }
+  g.save(); g.translate(px, py); g.rotate(a);
+  g.fillStyle = '#3a86ff'; g.beginPath(); g.roundRect(-s * .3, -s * 1.1, s * .6, s * 1.05, 12); g.fill(); g.fillStyle = '#ffbe0b'; g.fillRect(-s * .12, -s * 1.3, s * .24, s * .22);
+  g.fillStyle = '#fff'; g.beginPath(); g.arc(0, -s * .55, s * .18, 0, 7); g.fill(); g.fillStyle = '#6fc3ff'; g.beginPath(); g.arc(-s * .05, -s * .6, s * .07, 0, 7); g.arc(s * .07, -s * .5, s * .05, 0, 7); g.fill();
+  g.restore();
+  if (phase === 'load' && soap === 0 && clothes.some(c => c.st === 'in')) { g.strokeStyle = `rgba(255,200,60,${.5 + Math.sin(t * 5) * .3})`; g.lineWidth = 5; g.beginPath(); g.roundRect(x - s * .45, y - s * 1.45, s * .9, s * 1.5, 16); g.stroke(); }
+}
+function frame(now) {
+  requestAnimationFrame(frame); const dt = Math.min(.05, (now - last) / 1000); last = now; const t = now / 1000;
+  // 房間
+  g.fillStyle = '#d9f0ff'; g.fillRect(0, 0, W, H); g.fillStyle = 'rgba(255,255,255,.35)'; for (let x = 0; x < W; x += 70) g.fillRect(x, 0, 35, H);
+  const fy = M.y; g.fillStyle = '#e6d3b3'; g.fillRect(0, fy - 4, W, H); g.fillStyle = 'rgba(0,0,0,.05)'; for (let x = 0; x < W; x += 60) g.fillRect(x, fy, 2, H);
+  // 窗戶與太陽
+  g.fillStyle = '#8fd3ff'; g.beginPath(); g.roundRect(SUN.x - U * 1.1, SUN.y - U * 1, U * 2.2, U * 2, 10); g.fill();
+  sunT = Math.max(0, sunT - dt * .5); const sr = U * .55 * (1 + sunT * .15);
+  g.fillStyle = '#ffd23f'; g.beginPath(); g.arc(SUN.x, SUN.y, sr, 0, 7); g.fill(); g.strokeStyle = '#ffd23f'; g.lineWidth = 4; for (let i = 0; i < 8; i++) { const a = i * .785 + t * .5; g.beginPath(); g.moveTo(SUN.x + Math.cos(a) * sr * 1.2, SUN.y + Math.sin(a) * sr * 1.2); g.lineTo(SUN.x + Math.cos(a) * sr * 1.5, SUN.y + Math.sin(a) * sr * 1.5); g.stroke(); }
+  g.strokeStyle = '#fff'; g.lineWidth = 7; g.beginPath(); g.roundRect(SUN.x - U * 1.1, SUN.y - U * 1, U * 2.2, U * 2, 10); g.stroke();
+  // 曬衣繩
+  g.strokeStyle = '#9b7653'; g.lineWidth = 6; for (const x of [LINE.x0, LINE.x1]) { g.beginPath(); g.moveTo(x, LINE.y - U * .3); g.lineTo(x, LINE.y + U * .15); g.stroke(); }
+  g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); for (let x = LINE.x0; x <= LINE.x1; x += 10) { const y = lineY(x); x === LINE.x0 ? g.moveTo(x, y) : g.lineTo(x, y); } g.stroke();
+  // 洗衣籃、摺好的衣服堆
+  g.fillStyle = '#d8a15c'; g.beginPath(); g.moveTo(BASK.x - U * 1.1, BASK.y - U * 1.1); g.lineTo(BASK.x + U * 1.1, BASK.y - U * 1.1); g.lineTo(BASK.x + U * .9, BASK.y); g.lineTo(BASK.x - U * .9, BASK.y); g.closePath(); g.fill();
+  g.strokeStyle = '#b07a3a'; g.lineWidth = 3; for (let i = 1; i < 4; i++) { g.beginPath(); g.moveTo(BASK.x - U * 1.1 + i * U * .05, BASK.y - U * 1.1 + i * U * .27); g.lineTo(BASK.x + U * 1.1 - i * U * .05, BASK.y - U * 1.1 + i * U * .27); g.stroke(); }
+  g.fillStyle = '#c3ccd6'; g.beginPath(); g.roundRect(PILE.x - U * .8, PILE.y - U * .15, U * 1.6, U * .15, 6); g.fill();
+  // 洗衣
+  if (phase === 'wash') {
+    washT += dt; if (Math.random() < dt * 6) K.noise(.25, 500 + Math.random() * 400, .6, .05);
+    if (Math.random() < dt * 5) bubbles.push({ x: M.x + K.rand(-U, U), y: M.y - M.h * .42, r: K.rand(5, 12), vy: K.rand(30, 70), a: 1 });
+    for (const c of clothes) if (c.st === 'in') c.dirt = Math.max(0, 1 - washT / 5);
+    if (washT > 6) { phase = 'done'; washT = 0; doorOpen = 1; for (const c of clothes) if (c.st === 'in') { c.st = 'clean'; c.dirt = 0; c.wet = 1; } K.bingo(); K.say('叮！洗好了！拿去晾吧'); }
+  }
+  for (const c of clothes) {
+    if (c.st === 'hang') { c.wet = Math.max(0, c.wet - dt * (sunT > 0 ? .5 : .14)); if (c.wet > .2 && Math.random() < dt * 2.5) drops.push({ x: c.x + K.rand(-U * .3, U * .3), y: c.y + U * .5, vy: 40 }); if (c.wet <= 0) { c.st = 'dry'; c.sw = 1; if (clothes.filter(q => q.st === 'dry').length === 1) K.say('衣服乾了！點一下摺起來'); } }
+    c.sw = Math.max(0, c.sw - dt * 1.5);
+    if (c.st !== 'held') { place(c); c.x += (c.tx - c.x) * Math.min(1, dt * 8); c.y += (c.ty - c.y) * Math.min(1, dt * 8); }
+  }
+  // 摺好的衣服
+  for (const c of clothes) if (c.st === 'fold') cloth(c, c.x, c.y, size(c), true);
+  drawMachine(t); drawSoap(t);
+  for (const c of clothes) if (c.st === 'dirty' || c.st === 'hang' || c.st === 'dry') cloth(c, c.x, c.y, size(c));
+  // 籃子前緣
+  g.fillStyle = '#c98f4a'; g.fillRect(BASK.x - U * 1.12, BASK.y - U * 1.15, U * 2.24, U * .14);
+  for (const c of clothes) if (c.st === 'held') cloth(c, c.x, c.y, size(c) * 1.1);
+  // 水滴、泡泡
+  g.fillStyle = '#4aa3e8'; for (const d of drops) { d.vy += 500 * dt; d.y += d.vy * dt; g.beginPath(); g.ellipse(d.x, d.y, 3, 5, 0, 0, 7); g.fill(); } drops = drops.filter(d => d.y < H);
+  for (const b of bubbles) { b.y -= b.vy * dt; b.a -= dt * .4; g.strokeStyle = `rgba(255,255,255,${b.a})`; g.lineWidth = 2; g.beginPath(); g.arc(b.x, b.y, b.r, 0, 7); g.stroke(); } bubbles = bubbles.filter(b => b.a > 0);
+  // 提示手
+  const h = $('hand'); let tg = null;
+  if (!pt && now - idleAt > 5000) {
+    if (phase === 'load') { const d = clothes.find(c => c.st === 'dirty'); if (!clothes.some(c => c.st === 'in') && d) tg = [d.x, d.y]; else if (soap === 0) tg = [SOAP.x, SOAP.y - U * .6]; else if (soap >= 1) tg = [M.x + M.w * .3, M.y - M.h + U * .38]; }
+    else if (phase === 'done') { const c = clothes.find(c => c.st === 'clean') || clothes.find(c => c.st === 'dry'); if (c) tg = [c.x, c.y]; else if (clothes.some(c => c.st === 'hang')) tg = [SUN.x, SUN.y]; }
+  }
+  if (tg) { h.style.display = 'block'; h.style.transform = `translate(${tg[0] - 18}px,${tg[1] - 4 + Math.abs(Math.sin(now / 300)) * -12}px)`; } else h.style.display = 'none';
+}
+layout(); reset(); requestAnimationFrame(frame);
+window.__ld = { get clothes() { return clothes; }, get phase() { return phase; }, get soap() { return soap; }, M: () => M, SOAP: () => SOAP, SUN: () => SUN, U: () => U };
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#bfe3ff">
+<link rel="manifest" href="../../manifest.webmanifest">
+<link rel="apple-touch-icon" href="../../icons/icon-180.png">
+<link rel="stylesheet" href="../../common/kid.css">
+<title>堆雪人</title>
+<style>
+:root{--bg:#bfe3ff}
+body{background:linear-gradient(#9fd2ff,#e3f3ff 60%)}
+#c{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+#tray{position:fixed;display:flex;flex-wrap:wrap;justify-content:center;align-content:center;gap:8px;padding:10px;background:rgba(255,255,255,.65);border-radius:26px;z-index:5}
+#tray button{width:var(--b);height:var(--b);border-radius:20px;border:0;background:#fff;box-shadow:0 4px 0 rgba(0,0,0,.14);font-size:calc(var(--b) * .6);line-height:1;padding:0;touch-action:none;-webkit-tap-highlight-color:transparent;transition:opacity .3s,transform .3s}
+#tray button.used{opacity:.25;transform:scale(.85)}
+#tray:empty{display:none}
+.top{position:fixed;left:0;right:0;top:0;z-index:10;display:flex;justify-content:space-between;padding:10px;pointer-events:none}
+.top>*{pointer-events:auto}
+#hand{position:fixed;left:0;top:0;font-size:clamp(44px,8vmin,70px);pointer-events:none;z-index:60;display:none}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="tray"></div>
+<div class="top"><a class="round emoji" href="../../" aria-label="回到遊戲選單">🏠</a><button class="round emoji" id="again" aria-label="再堆一個">🔄</button></div>
+<div id="hand" class="emoji">👆</div>
+<script src="../../common/kid.js"></script>
+<script>
+(() => {
+// 堆雪人：在雪地上滾雪球（越滾越大）→ 疊成雪人 → 裝上眼睛、紅蘿蔔鼻子、帽子、圍巾、手、釦子
+const K = Kid, $ = id => document.getElementById(id), cv = $('c'), g = cv.getContext('2d'), tray = $('tray');
+const FONT = s => `${s}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`;
+const PARTS = [['eyes', '👀'], ['nose', '🥕'], ['mouth', '😊'], ['hat', '🎩'], ['scarf', '🧣'], ['arms', '🌿'], ['buttons', '⚫']];
+const SAY = { eyes: '眼睛', nose: '紅蘿蔔鼻子', mouth: '笑笑的嘴巴', hat: '帽子', scarf: '圍巾', arms: '手手', buttons: '釦子' };
+let W, H, port, GY, BX, R, rT = [], phase, balls, cur, trail, flakes = [], on = {}, pt = null, idleAt = 0, wig = 0, last = performance.now(), doneT = 0;
+
+function layout() {
+  const d = Math.min(devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight; cv.width = W * d; cv.height = H * d; g.setTransform(d, 0, 0, d, 0, 0);
+  port = W < H; const b = Math.round(Math.max(54, Math.min(84, Math.min(W, H) * .11)));
+  tray.style.setProperty('--b', b + 'px');
+  if (port) { Object.assign(tray.style, { left: '8px', right: '8px', bottom: '10px', top: 'auto', width: 'auto', transform: '' }); GY = H - b * 2 - 60; BX = W / 2; R = Math.min(W * .2, (GY - 90) * .2); }
+  else { Object.assign(tray.style, { right: '10px', top: '50%', transform: 'translateY(-50%)', left: 'auto', bottom: 'auto', width: (b + 8) * 2 + 20 + 'px' }); GY = H * .86; BX = (W - (b + 8) * 2 - 30) * .55; R = Math.min(H * .17, W * .12); }
+  rT = [R, R * .76, R * .56];
+  if (balls) stack();
+  if (flakes.length === 0) for (let i = 0; i < 70; i++) flakes.push({ x: Math.random() * W, y: Math.random() * H, r: K.rand(2, 5), v: K.rand(20, 60), s: Math.random() * 6 });
+}
+addEventListener('resize', layout);
+
+function reset() {
+  phase = 'roll'; balls = []; trail = []; on = {}; doneT = 0; tray.innerHTML = ''; newBall();
+  idleAt = performance.now(); setTimeout(() => K.say('滾一個大雪球吧！'), 400);
+}
+function newBall() {
+  const k = balls.length, x = port ? W * (k % 2 ? .78 : .22) : (k % 2 ? BX + R * 2.6 : Math.max(R * 1.2, BX - R * 2.6));
+  cur = { x, y: GY, r: rT[k] * .32, rot: 0, k };
+}
+// 疊好的雪球位置
+function stack() {
+  let y = GY;
+  balls.forEach((b, i) => { b.tx = BX; b.ty = y - b.r; y = b.ty - b.r * .72; if (!b.fly) { b.x = b.tx; b.y = b.ty; } });
+}
+const top = i => balls[i] ? balls[i] : null;
+
+/* ---------- 手指 ---------- */
+cv.addEventListener('pointerdown', e => {
+  e.preventDefault(); K.audio(); idleAt = performance.now(); $('hand').style.display = 'none'; if (pt) return;
+  const x = e.clientX, y = e.clientY;
+  if (phase === 'roll' && cur && Math.hypot(x - cur.x, y - (cur.y - cur.r)) < cur.r + 50) { pt = { id: e.pointerId, ox: cur.x - x, lx: x }; K.noise(.1, 800, .5, .08); return; }
+  // 點雪人：搖一搖打招呼
+  if (balls.length && balls.some(b => Math.hypot(x - b.x, y - b.y) < b.r)) { wig = 1; K.pluck(K.pick([523, 659, 784]), 'bell', .2); if (phase !== 'roll' && Math.random() < .5) K.say('你好！'); }
+});
+addEventListener('pointermove', e => {
+  if (!pt || e.pointerId !== pt.id || !cur) return; idleAt = performance.now();
+  const nx = Math.max(cur.r, Math.min(W - cur.r, e.clientX + pt.ox)), dx = nx - cur.x;
+  if (Math.abs(dx) < 1) return;
+  trail.push([cur.x, nx, cur.r]); if (trail.length > 400) trail.shift();
+  cur.x = nx; cur.rot += dx / cur.r; cur.r = Math.min(rT[cur.k], cur.r + Math.abs(dx) * .018 * (rT[cur.k] / R));
+  if (Math.random() < .3) K.noise(.08, 600 + cur.r * 2, .6, .05);
+  if (cur.r >= rT[cur.k]) { pt = null; lift(); }
+});
+function up(e) { if (pt && e.pointerId === pt.id) pt = null; }
+addEventListener('pointerup', up); addEventListener('pointercancel', up);
+
+function lift() {
+  const b = { r: cur.r, x: cur.x, y: cur.y - cur.r, rot: cur.rot, fly: 0, fx: cur.x, fy: cur.y - cur.r };
+  balls.push(b); stack(); b.fly = .001; cur = null;
+  K.bingo(); K.burst(b.fx, b.fy, ['❄️', '✨'], 8);
+  const n = balls.length;
+  K.say(n === 1 ? '好大的雪球！' : n === 2 ? '再滾一個小的！' : '雪人站起來了！');
+  if (n < 3) setTimeout(newBall, 900);
+  else setTimeout(() => { phase = 'dress'; buildTray(); setTimeout(() => K.say('幫雪人穿戴吧！'), 1300); }, 900);
+}
+function buildTray() {
+  tray.innerHTML = '';
+  PARTS.forEach(([id, e]) => {
+    const b = document.createElement('button'); b.className = 'emoji'; b.textContent = e; b.setAttribute('aria-label', SAY[id]);
+    b.addEventListener('pointerdown', ev => { ev.preventDefault(); K.audio(); idleAt = performance.now(); if (on[id] || phase !== 'dress') return; const r = b.getBoundingClientRect(); put(id, r.left + r.width / 2, r.top + r.height / 2); b.classList.add('used'); });
+    tray.appendChild(b);
+  });
+}
+function put(id, fx, fy) {
+  on[id] = { t: 0, fx, fy };
+  K.pluck([523, 587, 659, 698, 784, 880, 988][Object.keys(on).length - 1] || 784, 'xylo', .25); K.vib(15);
+  setTimeout(() => { K.say(SAY[id]); const [x, y] = spot(id); K.burst(x, y, ['✨'], 4, 24); }, 350);
+  if (Object.keys(on).length === PARTS.length) setTimeout(finish, 1300);
+}
+function finish() {
+  phase = 'done'; doneT = performance.now(); wig = 1.5; K.party(); K.cheer();
+  setTimeout(() => K.say('雪人做好了！好可愛！'), 300);
+  [523, 523, 659, 784, 659, 523, 587].forEach((f, i) => K.pluck(f, 'bell', .18, 1.2 + i * .28));
+}
+$('again').onclick = () => { K.audio(); reset(); };
+
+/* ---------- 位置 ---------- */
+function spot(id) {
+  const [b0, b1, b2] = balls;
+  switch (id) {
+    case 'eyes': return [b2.x, b2.y - b2.r * .2];
+    case 'nose': return [b2.x + b2.r * .15, b2.y + b2.r * .05];
+    case 'mouth': return [b2.x, b2.y + b2.r * .55];
+    case 'hat': return [b2.x, b2.y - b2.r * .95];
+    case 'scarf': return [b1.x, b1.y - b1.r * .78];
+    case 'arms': return [b1.x, b1.y - b1.r * .1];
+    case 'buttons': return [b1.x, b1.y + b1.r * .1];
+  }
+}
+
+/* ---------- 畫 ---------- */
+function snowball(x, y, r, rot) {
+  const gr = g.createRadialGradient(x - r * .35, y - r * .4, r * .1, x, y, r);
+  gr.addColorStop(0, '#ffffff'); gr.addColorStop(1, '#d4e6f7');
+  g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+  g.strokeStyle = 'rgba(120,160,200,.35)'; g.lineWidth = 2; g.stroke();
+  g.fillStyle = 'rgba(160,195,225,.45)';
+  for (let i = 0; i < 6; i++) { const a = rot + i * 1.05, d = r * (.3 + (i % 3) * .2); g.beginPath(); g.arc(x + Math.cos(a) * d, y + Math.sin(a) * d, r * .06, 0, 7); g.fill(); }
+}
+function ease(t) { return 1 - (1 - Math.min(1, t)) ** 3; }
+function drawParts(dt, t) {
+  const [b0, b1, b2] = balls; if (!b2) return;
+  const k = id => on[id] ? (on[id].t = Math.min(1, on[id].t + dt * 2.5), ease(on[id].t)) : 0;
+  const from = (id, x, y) => { const o = on[id], e = ease(o.t); return [o.fx + (x - o.fx) * e, o.fy + (y - o.fy) * e]; };
+  // 手（樹枝）
+  if (on.arms) { const a = k('arms'), wave = phase === 'done' ? Math.sin(t * 6) * .25 : 0;
+    g.strokeStyle = '#6b4423'; g.lineCap = 'round'; g.lineWidth = Math.max(4, b1.r * .07);
+    for (const s of [-1, 1]) { const sx = b1.x + s * b1.r * .85, sy = b1.y - b1.r * .15, ang = (s < 0 ? Math.PI + .5 : -.5) + (s > 0 ? -wave : wave), L = b1.r * 1.1 * a;
+      const ex = sx + Math.cos(ang) * L, ey = sy + Math.sin(ang) * L; g.beginPath(); g.moveTo(sx, sy); g.lineTo(ex, ey);
+      const mx = sx + Math.cos(ang) * L * .65, my = sy + Math.sin(ang) * L * .65; g.moveTo(mx, my); g.lineTo(mx + Math.cos(ang - s * .7) * L * .3, my + Math.sin(ang - s * .7) * L * .3);
+      g.moveTo(ex, ey); g.lineTo(ex + Math.cos(ang + s * .6) * L * .22, ey + Math.sin(ang + s * .6) * L * .22); g.stroke(); } }
+  // 釦子
+  if (on.buttons) { k('buttons'); const [cx, cy] = from('buttons', b1.x, b1.y); g.fillStyle = '#2b2b33'; for (let i = -1; i <= 1; i++) { g.beginPath(); g.arc(cx, cy + i * b1.r * .32, b1.r * .08, 0, 7); g.fill(); } }
+  // 圍巾
+  if (on.scarf) { const a = k('scarf'), y = b2.y + b2.r * .82, w = b2.r * 1.9 * a, h = b2.r * .34;
+    g.fillStyle = '#e8473f'; g.beginPath(); g.roundRect(b2.x - w / 2, y - h / 2, w, h, h / 2); g.fill();
+    g.fillStyle = '#ffd54a'; for (let i = -2; i <= 2; i++) g.fillRect(b2.x + i * w * .18 - 3, y - h / 2, 6, h);
+    if (a > .9) { const sw = Math.sin(t * 3) * .12; g.save(); g.translate(b2.x + b2.r * .45, y); g.rotate(.25 + sw); g.fillStyle = '#e8473f'; g.beginPath(); g.roundRect(-h * .45, 0, h * .9, b2.r * .9, 6); g.fill(); g.fillStyle = '#ffd54a'; g.fillRect(-h * .45, b2.r * .55, h * .9, 6); g.fillRect(-h * .45, b2.r * .72, h * .9, 6); g.restore(); } }
+  // 眼睛
+  if (on.eyes) { k('eyes'); const [cx, cy] = from('eyes', b2.x, b2.y - b2.r * .2), blink = (t % 3.5) < .12 ? .2 : 1;
+    g.fillStyle = '#2b2b33'; for (const s of [-1, 1]) { g.beginPath(); g.ellipse(cx + s * b2.r * .32, cy, b2.r * .11, b2.r * .11 * blink, 0, 0, 7); g.fill(); }
+    if (blink > .5) { g.fillStyle = '#fff'; for (const s of [-1, 1]) { g.beginPath(); g.arc(cx + s * b2.r * .32 + b2.r * .03, cy - b2.r * .04, b2.r * .035, 0, 7); g.fill(); } } }
+  // 嘴巴
+  if (on.mouth) { k('mouth'); const [cx, cy] = from('mouth', b2.x, b2.y + b2.r * .52); g.fillStyle = '#2b2b33'; for (let i = -2; i <= 2; i++) { const a = Math.PI / 2 + i * .42; g.beginPath(); g.arc(cx + Math.cos(a) * b2.r * .4, cy - b2.r * .3 + Math.sin(a) * b2.r * .3, b2.r * .055, 0, 7); g.fill(); } }
+  // 紅蘿蔔鼻子
+  if (on.nose) { k('nose'); const [cx, cy] = from('nose', b2.x, b2.y), L = b2.r * .65;
+    g.fillStyle = '#ff8a1f'; g.beginPath(); g.moveTo(cx, cy - b2.r * .1); g.lineTo(cx + L, cy + b2.r * .03); g.lineTo(cx, cy + b2.r * .12); g.closePath(); g.fill();
+    g.strokeStyle = '#d96b0b'; g.lineWidth = 2; for (let i = 1; i < 3; i++) { g.beginPath(); g.moveTo(cx + L * i * .28, cy - b2.r * .07 + i * 4); g.lineTo(cx + L * i * .28, cy + b2.r * .09 - i * 3); g.stroke(); } }
+  // 帽子
+  if (on.hat) { k('hat'); const [cx, cy] = from('hat', b2.x, b2.y - b2.r * .78), hw = b2.r * 1.05, hh = b2.r * .85;
+    g.save(); g.translate(cx, cy); g.rotate(-.12 + (phase === 'done' ? Math.sin(t * 6) * .05 : 0));
+    g.fillStyle = '#2b2b33'; g.beginPath(); g.roundRect(-hw * .75, -b2.r * .06, hw * 1.5, b2.r * .14, 6); g.fill();
+    g.beginPath(); g.roundRect(-hw * .48, -hh, hw * .96, hh, [8, 8, 2, 2]); g.fill();
+    g.fillStyle = '#e8473f'; g.fillRect(-hw * .48, -hh * .32, hw * .96, hh * .16); g.restore(); }
+}
+function frame(now) {
+  requestAnimationFrame(frame); const dt = Math.min(.05, (now - last) / 1000); last = now; const t = now / 1000;
+  g.clearRect(0, 0, W, H);
+  // 遠山、樹
+  g.fillStyle = '#dcecfa'; g.beginPath(); g.moveTo(0, GY - H * .25); for (let x = 0; x <= W; x += 40) g.lineTo(x, GY - H * .25 - Math.sin(x / 140) * 30 - Math.sin(x / 57) * 12); g.lineTo(W, GY); g.lineTo(0, GY); g.fill();
+  g.font = FONT(Math.min(W, H) * .12); g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.fillStyle = '#000';
+  for (const fx of [.06, .94, .82]) g.fillText('🌲', W * fx, GY - H * .09);
+  // 雪地
+  g.fillStyle = '#f7fbff'; g.fillRect(0, GY - H * .1, W, H); g.fillStyle = '#eaf3fc'; g.fillRect(0, GY - 6, W, H);
+  // 滾過的痕跡
+  g.strokeStyle = 'rgba(170,200,230,.3)'; g.lineCap = 'round';
+  for (const [a, b, r] of trail) { g.lineWidth = r * .22; g.beginPath(); g.moveTo(a, GY + r * .05); g.lineTo(b, GY + r * .05); g.stroke(); }
+  // 雪人
+  const w = Math.sin(t * 14) * .05 * wig; wig = Math.max(0, wig - dt * 1.5);
+  g.save(); g.translate(BX, GY); g.rotate(w); g.translate(-BX, -GY);
+  for (const b of balls) { if (b.fly) { b.fly = Math.min(1, b.fly + dt * 1.6); const e = ease(b.fly); b.x = b.fx + (b.tx - b.fx) * e; b.y = b.fy + (b.ty - b.fy) * e - Math.sin(e * Math.PI) * R * 1.2; if (b.fly >= 1) { b.fly = 0; K.noise(.15, 500, .5, .12); } }
+    g.fillStyle = 'rgba(120,160,200,.25)'; if (b === balls[0]) { g.beginPath(); g.ellipse(b.x, GY, b.r * .95, b.r * .14, 0, 0, 7); g.fill(); }
+    snowball(b.x, b.y, b.r, b.rot); }
+  drawParts(dt, t);
+  g.restore();
+  // 正在滾的雪球
+  if (cur) { g.fillStyle = 'rgba(120,160,200,.25)'; g.beginPath(); g.ellipse(cur.x, GY, cur.r * .95, cur.r * .14, 0, 0, 7); g.fill(); snowball(cur.x, cur.y - cur.r, cur.r, cur.rot);
+    if (!pt) { g.strokeStyle = `rgba(255,200,60,${.5 + Math.sin(t * 5) * .3})`; g.lineWidth = 5; g.beginPath(); g.arc(cur.x, cur.y - cur.r, cur.r + 8, 0, 7); g.stroke(); } }
+  // 下雪
+  g.fillStyle = '#fff';
+  for (const f of flakes) { f.y += f.v * dt * (phase === 'done' ? 1.8 : 1); f.x += Math.sin(t + f.s) * 12 * dt; if (f.y > H) { f.y = -5; f.x = Math.random() * W; } g.globalAlpha = .85; g.beginPath(); g.arc(f.x, f.y, f.r, 0, 7); g.fill(); }
+  g.globalAlpha = 1;
+  // 提示手
+  const h = $('hand');
+  if (!pt && now - idleAt > 4500 && phase === 'roll' && cur) { const k = ((now - idleAt) / 1600) % 1; h.style.display = 'block'; h.style.transform = `translate(${cur.x - 20 + Math.sin(k * 6.28) * R * .8}px,${cur.y - cur.r}px)`; }
+  else if (!pt && now - idleAt > 6000 && phase === 'dress') { const b = [...tray.children].find(x => !x.classList.contains('used')); if (b) { const r = b.getBoundingClientRect(); h.style.display = 'block'; h.style.transform = `translate(${r.left + r.width / 2 - 18}px,${r.top + r.height / 2 - 4 + Math.abs(Math.sin(now / 300)) * -12}px)`; } }
+  else h.style.display = 'none';
+}
+layout(); reset(); requestAnimationFrame(frame);
+window.__sm = { get phase() { return phase; }, get cur() { return cur; }, get balls() { return balls; }, on: () => on };
+})();
+</script>
+</body>
+</html>
