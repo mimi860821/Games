@@ -187,8 +187,9 @@ const IMG = { '🐕': 'dog', '🐈': 'cat', '🐖': 'pig', '🐑': 'sheep', '�
   '🐐': 'goat', '🐎': 'horse', '🐇': 'rabbit', '🥛': 'milk', '🧶': 'wool', '🌾': 'wheat', '🌰': 'beans', '🍅': 'tomato', '🥬': 'cabbage', '☁️': 'cloud',
   '🧀': 'cheese', '🍞': 'bread', '🍖': 'meat', '🍫': 'chocolate', '🍪': 'cookie', '🍗': 'drumstick', '☕': 'cocoa', '🥪': 'sandwich', '🍰': 'cake', '🥞': 'pancakes', '🥤': 'smoothie', '🍲': 'stew',
   '🦐': 'shrimp', '🍤': 'grilled-shrimp', 'GFISH': 'grilled-fish', 'ROD': 'fishing-rod', 'NET': 'fishing-net', 'STOVE': 'stove-cart-off', 'BASKET': 'fish-basket' };
+const KEEP = []; // 預先載入並留在記憶體，換圖時才不會閃一下
 const imgTag = n => `<img src="img/${n}.png" alt="" draggable="false">`, picHTML = e => IMG[e] ? imgTag(IMG[e]) : SVG[e] ? `<span class="sv">${SVG[e]}</span>` : e;
-[...Object.values(IMG), 'bird-up', 'bird-down', 'owl-up', 'owl-down', 'campfire-2', 'campfire-3', 'moon', 'house-open', 'barn-open', 'stove-cart-on'].forEach(n => { new Image().src = `img/${n}.png`; });
+[...Object.values(IMG), 'bird-up', 'bird-down', 'owl-up', 'owl-down', 'campfire-2', 'campfire-3', 'moon', 'house-open', 'barn-open', 'stove-cart-on'].forEach(n => { const im = new Image(); im.src = `img/${n}.png`; KEEP.push(im); im.decode && im.decode().catch(() => {}); });
 const COOK = { '🍎': '🥧', '🍓': '🥧', '🍑': '🥧', '🍐': '🥧', '🍊': '🥧', '🥚': '🍳', '🌽': '🍿', '🥔': '🍟', '🥕': '🥣', '🍖': '🍗', '🐟': 'GFISH', '🐠': 'GFISH', '🦐': '🍤' };
 const COOK_SAY = { '🥧': '變成水果派了！', '🍳': '煎蛋好了！', '🍿': '爆米花！', '🍟': '薯條好了！', '🍗': '雞腿烤好了！', '🥣': '紅蘿蔔濃湯好了！', 'GFISH': '烤魚好了！', '🍤': '烤蝦好了！' };
 const FRUIT = '🍎🍓🍑🍐🍊🫐🍌', VEG = '🥕🥔🥬🍅🌽';
@@ -307,7 +308,7 @@ function add(e, x, y, mode = 'ground') {
   return it;
 }
 function remove(it, poof) { if (poof) K.burst(sx(it.x), it.y - S / 2, ['💨'], 3, 26); it.el.remove(); const i = items.indexOf(it); if (i >= 0) items.splice(i, 1); }
-function setE(it, e) { it.e = e; it.d = def(e); it.pic = !!IMG[e]; it.src = IMG[e]; it.el.classList.toggle('pic', it.pic); const extra = e === 'STOVE' ? '<div class="sin"></div>' : e === 'NET' ? '<div class="nc"></div>' : e === 'BASKET' ? '<div class="bin"></div><div class="cnt"></div>' : ''; if (it.pic) it.el.innerHTML = imgTag(IMG[e]) + extra; else if (SVG[e]) it.el.innerHTML = SVG[e] + extra; else it.el.textContent = e; if (WING[e]) it.el.style.setProperty('--wing', WING[e]); }
+function setE(it, e) { it.e = e; it.d = def(e); it.pic = !!IMG[e]; it.src = IMG[e]; it.el.classList.toggle('pic', it.pic); const extra = e === 'STOVE' ? '<div class="sin"></div>' : e === 'NET' ? '<div class="nc"></div>' : e === 'BASKET' ? '<div class="bin"></div><div class="cnt"></div>' : ''; if (it.pic) { const prev = it.el.querySelector('img'), html = imgTag(IMG[e]) + extra; if (prev && !extra) { const im = new Image(); im.src = `img/${IMG[e]}.png`; const swap = () => { if (it.e === e) it.el.innerHTML = html; }; if (im.complete) swap(); else { im.onload = im.onerror = swap; } } else it.el.innerHTML = html; } else if (SVG[e]) it.el.innerHTML = SVG[e] + extra; else it.el.textContent = e; if (WING[e]) it.el.style.setProperty('--wing', WING[e]); }
 function pop(e, x, y, a = areaOf(x)) { let sp = freeSpot(a, x, y, S * 2.5); if (!sp.ok) sp = freeSpot(a, x, null, AW); const f = add(e, x, y, 'fall'); throwTo(f, sp.x, sp.y); return f; }
 // 拋物線丟到 (tx,ty)，一定會往上一點再落下
 function throwTo(f, tx, ty) { const g = 2200, vy = -Math.sqrt(2 * g * (Math.max(0, f.y - ty) + S * 1.2)), t = (-vy + Math.sqrt(vy * vy + 2 * g * (ty - f.y))) / g; f.mode = 'fall'; f.vy = vy; f.vx = (tx - f.x) / t; f.ty = ty; }
@@ -531,7 +532,7 @@ function prop(el, f) {
     startPan(e, () => f(wx, e.clientY));
   });
 }
-// 樹上有幾顆果實：點果實摘下來（可以直接拖走），或搖樹三下掉一顆；摘掉的過一會兒會再長出來
+// 樹上有幾顆果實：點果實摘下來（可以直接拖走），或搖樹三下掉一顆；摘掉的馬上再長一顆
 const TF = [[.24, .44], [.42, .2], [.66, .17], [.8, .44], [.53, .5]].map(([fx, fy]) => {
   const el = document.createElement('div'); el.className = 'tf'; Object.assign(el.style, { left: fx * 100 + '%', top: fy * 100 + '%' }); $('tree').appendChild(el);
   const f = { el, fx, fy, g: 1, wait: 0 }; ripen(f, true);
@@ -541,7 +542,9 @@ const TF = [[.24, .44], [.42, .2], [.66, .17], [.8, .44], [.53, .5]].map(([fx, f
 function ripen(f, now) { f.e = K.pick(['🍎', '🍎', '🍐', '🍑', '🍊']); f.el.innerHTML = picHTML(f.e); f.g = now ? 1 : 0; f.wait = now ? 0 : K.rand(6, 10); f.el.style.setProperty('--g', f.g); }
 function pick(f) {
   const x = TREE.x - TREE.s / 2 + f.fx * TREE.s, y = TREE.y + TREE.s * .05 - TREE.s + f.fy * TREE.s + S * .5, it = add(f.e, x, y);
-  fall(it); it.ty = Math.max(TREE.y + S * .3, it.ty); f.g = 0; f.wait = K.rand(6, 10); f.el.style.setProperty('--g', 0);
+  fall(it); it.ty = Math.max(TREE.y + S * .3, it.ty);
+  // 摘掉馬上長出新的一顆（從小變大冒出來），不用等
+  ripen(f, true); f.el.style.transition = 'none'; f.el.style.setProperty('--g', 0); void f.el.offsetWidth; f.el.style.transition = ''; f.el.style.setProperty('--g', 1);
   K.noise(.12, 2500, 1, .12); K.tone(700, .2, 'sine', .1, .5, .1); return it;
 }
 function shakeTree() {
