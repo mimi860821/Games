@@ -31,6 +31,12 @@ h1{-webkit-touch-callout:none;cursor:default}
 #hidden{display:none;margin-top:36px}
 #hidden.on{display:block}
 #hidden h2{font-size:clamp(22px,3.6vw,32px);text-align:center;margin:0 0 20px;color:var(--sub)}
+main{position:relative}
+#refresh{position:absolute;right:16px;top:max(24px,env(safe-area-inset-top));width:52px;height:52px;border-radius:50%;border:0;background:var(--card);
+  font-size:26px;line-height:1;box-shadow:0 4px 0 rgba(0,0,0,.25);cursor:pointer;-webkit-tap-highlight-color:transparent}
+#refresh:active{transform:translateY(3px);box-shadow:0 1px 0 rgba(0,0,0,.25)}
+#refresh.spin{animation:spin 1s linear infinite;pointer-events:none}
+@keyframes spin{to{transform:rotate(360deg)}}
 #toast{position:fixed;left:50%;top:40%;transform:translate(-50%,-50%) scale(.6);background:#fff;color:#3b3355;
   font-size:clamp(24px,4vw,36px);font-weight:800;padding:18px 30px;border-radius:24px;box-shadow:0 8px 0 rgba(0,0,0,.2);
   opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;z-index:10;white-space:nowrap}
@@ -40,6 +46,7 @@ h1{-webkit-touch-callout:none;cursor:default}
 <body>
 <main>
   <h1>🎮 小遊戲</h1>
+  <button id="refresh" aria-label="更新遊戲">🔄</button>
   <div class="grid">
     <a class="card" href="games/fruit-slice/" style="background:#c0453f"><span class="icon">🍉</span><span class="name">切切樂</span></a>
     <a class="card" href="games/bubble-pop/" style="background:#3a8fd1"><span class="icon">🫧</span><span class="name">泡泡樂</span></a>
@@ -125,11 +132,36 @@ h1{-webkit-touch-callout:none;cursor:default}
   h.addEventListener('pointerdown', start); ['pointerup', 'pointerleave', 'pointercancel'].forEach(n => h.addEventListener(n, stop));
   h.addEventListener('contextmenu', e => e.preventDefault());
 })();
+// 🔄 更新：確認有網路 → 看有沒有新版的離線程式 → 把所有檔案跟網路對一次 → 重新載入
+const toastEl = document.getElementById('toast');
+function toastMsg(t, ms = 1800) { toastEl.textContent = t; toastEl.classList.add('on'); clearTimeout(toastMsg.t); if (ms) toastMsg.t = setTimeout(() => toastEl.classList.remove('on'), ms); }
+document.getElementById('refresh').onclick = async () => {
+  const btn = document.getElementById('refresh'); if (btn.classList.contains('spin')) return;
+  try { const r = await fetch('sw.js?check=' + Date.now(), { cache: 'no-store' }); if (!r.ok) throw 0; }
+  catch (e) { toastMsg('📵 沒有網路，等一下再試'); return; }
+  btn.classList.add('spin'); toastMsg('🔄 更新中…', 0);
+  const done = () => { toastMsg('✅ 更新好了！', 0); setTimeout(() => location.reload(), 600); };
+  if (!('serviceWorker' in navigator)) return done();
+  const reg = await navigator.serviceWorker.getRegistration();
+  if (!reg) return done();
+  try { await reg.update(); } catch (e) {}
+  const w = reg.installing || reg.waiting;
+  const ask = () => { const x = reg.installing || reg.waiting || reg.active; if (x) x.postMessage('status'); };
+  const tick = setInterval(ask, 500);
+  navigator.serviceWorker.addEventListener('message', e => {
+    if (!e.data) return;
+    if (e.data.type === 'status' && (e.data.refreshing || w) && e.data.total) toastMsg(`🔄 更新中 ${Math.floor(e.data.have / e.data.total * 100)}%`, 0);
+    if (e.data.type === 'refreshed') { clearInterval(tick); done(); }
+  });
+  if (w) navigator.serviceWorker.addEventListener('controllerchange', () => { clearInterval(tick); done(); });
+  else if (reg.active) reg.active.postMessage('refresh');
+  else { clearInterval(tick); done(); }
+};
 // 離線版：註冊後在角落顯示下載進度，存好後顯示「離線也能玩」
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(reg => {
   const box = document.getElementById('offline'); let shown = false, timer;
   navigator.serviceWorker.addEventListener('message', e => {
-    if (!e.data || e.data.type !== 'status') return;
+    if (!e.data || e.data.type !== 'status' || e.data.refreshing) return;
     const { have, total } = e.data;
     if (have >= total && reg.active && !reg.installing) {
       clearInterval(timer);
