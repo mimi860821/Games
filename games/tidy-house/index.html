@@ -26,25 +26,12 @@
 .peek{position:absolute;left:0;right:0;display:flex;justify-content:center;align-items:flex-end;pointer-events:none;line-height:1}
 #win{border:8px solid #fff;border-radius:14px;background:linear-gradient(#8fd3ff,#d6f1ff);box-shadow:0 4px 0 rgba(0,0,0,.1)}
 #win::after{content:"";position:absolute;left:50%;top:0;bottom:0;width:8px;margin-left:-4px;background:#fff}
-#shelf{background:#a8693b;border-radius:10px;box-shadow:inset 0 0 0 8px #8a5530}
-#shelf .row{position:absolute;left:8%;right:8%;height:6%;background:#8a5530}
 #shelf .books{position:absolute;left:10%;right:10%;display:flex;align-items:flex-end;gap:2%;pointer-events:none;line-height:1}
-#shelf .books span{display:block;transform:rotate(-90deg) translateX(30%)}
 #sofa .back{position:absolute;left:4%;right:4%;top:0;height:60%;background:#6c8fd6;border-radius:30px 30px 10px 10px}
 #sofa .seat{position:absolute;left:0;right:0;top:45%;height:40%;background:#7ea0e6;border-radius:20px;box-shadow:inset 0 -8px 0 rgba(0,0,0,.12)}
 #sofa .arm{position:absolute;top:30%;width:14%;height:60%;background:#5a7cc2;border-radius:20px}
 .tbl .top{position:absolute;left:0;right:0;top:0;height:20%;background:#a8693b;border-radius:10px;box-shadow:inset 0 -5px 0 rgba(0,0,0,.15)}
 .tbl .leg{position:absolute;top:18%;bottom:0;width:9%;background:#8a5530}
-#box{background:#ff9f43;border-radius:8px 8px 14px 14px;box-shadow:inset 0 -8px 0 rgba(0,0,0,.12)}
-#box .lid{position:absolute;left:-3%;right:-3%;top:0;height:18%;background:#c4621a;border-radius:8px;box-shadow:inset 0 5px 0 rgba(0,0,0,.25)}
-#box::after{content:"";position:absolute;left:38%;right:38%;top:40%;height:14%;border-radius:10px;background:#ffd08a}
-#basket{background:repeating-linear-gradient(45deg,#d7b27a 0 8px,#c49a5e 8px 16px);border-radius:10px 10px 30% 30%/10px 10px 20% 20%;box-shadow:inset 0 -6px 0 rgba(0,0,0,.12)}
-#bed{background:#e8574f;border-radius:50% 50% 40% 40%/60% 60% 40% 40%;box-shadow:inset 0 -8px 0 rgba(0,0,0,.15)}
-#bed::after{content:"";position:absolute;left:12%;right:12%;top:22%;bottom:18%;border-radius:50%;background:#ffd6d3}
-#trash{background:#7d8690;border-radius:6px 6px 16px 16px;box-shadow:inset 0 -6px 0 rgba(0,0,0,.15)}
-#trash::before{content:"";position:absolute;left:25%;right:25%;top:25%;bottom:15%;background:repeating-linear-gradient(90deg,transparent 0 6px,rgba(0,0,0,.15) 6px 10px)}
-#trash .lid{position:absolute;left:-8%;right:-8%;top:-10%;height:12%;background:#5f6770;border-radius:8px;transform-origin:0 100%;transition:transform .25s}
-#trash.open .lid{transform:rotate(-60deg)}
 #sinkc{background:#f1f1f4;border-radius:10px;box-shadow:inset 0 -8px 0 rgba(0,0,0,.08)}
 #sinkc .door{position:absolute;top:28%;bottom:8%;width:40%;border:4px solid #d4d4dc;border-radius:8px}
 #sinkc .bowl{position:absolute;left:12%;width:44%;top:-4%;height:22%;background:#b9c3cf;border-radius:0 0 40% 40%;box-shadow:inset 0 6px 0 rgba(0,0,0,.15)}
@@ -60,9 +47,16 @@
 #cab .r{position:absolute;left:8%;right:8%;height:42%;display:flex;align-items:flex-end;justify-content:center;gap:2%;pointer-events:none;line-height:1;border-bottom:4px solid #c9d6e3}
 .stain{position:absolute;left:0;top:0;border-radius:45% 55% 50% 50%;background:radial-gradient(#9a6a3a,#7a4f28 70%,transparent 72%);pointer-events:none;transition:opacity .2s}
 .it{position:absolute;left:0;top:0;line-height:1;transform-origin:50% 100%;touch-action:none;-webkit-tap-highlight-color:transparent;will-change:transform}
-.it svg{width:1em;height:1em;display:block}
+.it svg,.it img{width:1em;height:1em;display:block}
+.it img,.pimg,.peek img,.books img,#cab img,#sinkin img{pointer-events:none;-webkit-user-drag:none;user-select:none}
+.pimg{position:absolute;left:0;top:0;width:100%;height:100%;display:block}
+#shelf .pimg{object-fit:fill}
+.peek img,#sinkin img,#cab .r img{width:1em;height:1em;display:block}
+#shelf .books img{width:.55em;height:1.1em;display:block;object-fit:fill}
+#trash.open .pimg{animation:tlid .3s}
+@keyframes tlid{50%{transform:scale(1.08,.92)}}
 .it.dirty::after{content:"";position:absolute;left:25%;top:35%;width:45%;height:30%;border-radius:50%;background:radial-gradient(rgba(122,79,40,.9),rgba(122,79,40,0) 70%)}
-.it.dirty svg{filter:sepia(1) saturate(2) brightness(.7)}
+.it.dirty svg,.it.dirty img{filter:sepia(1) saturate(2) brightness(.7)}
 .top{position:fixed;left:0;right:0;top:0;z-index:100000;pointer-events:none;display:flex;align-items:flex-start;justify-content:space-between;padding:10px}
 .top>*{pointer-events:auto}
 #nav{display:flex;gap:6px;background:rgba(255,255,255,.6);padding:6px;border-radius:30px}
@@ -78,13 +72,13 @@
 <div id="world"><div id="scene">
   <div id="lwall" class="bg wall"></div><div id="kwall" class="bg wall"></div><div id="floor" class="bg"></div>
   <div id="win" class="prop"></div>
-  <div id="shelf" class="prop"><div class="row" style="top:31%"></div><div class="row" style="top:62%"></div><div class="books" style="top:8%;height:23%"></div><div class="books" style="top:39%;height:23%"></div></div>
+  <div id="shelf" class="prop"><img class="pimg" src="../town/img/bookshelf.png" alt="" draggable="false"><div class="books" style="top:14%;height:23%"></div><div class="books" style="top:42%;height:20%"></div></div>
   <div id="sofa" class="prop"><div class="back"></div><div class="seat"></div><div class="arm" style="left:0"></div><div class="arm" style="right:0"></div></div>
   <div id="ltable" class="prop tbl"><div class="leg" style="left:8%"></div><div class="leg" style="right:8%"></div><div class="top"></div></div>
-  <div id="box" class="prop"><div class="peek"></div><div class="lid"></div></div>
-  <div id="basket" class="prop"><div class="peek"></div></div>
-  <div id="bed" class="prop"></div>
-  <div id="trash" class="prop"><div class="lid"></div></div>
+  <div id="box" class="prop"><div class="peek"></div><img class="pimg" src="../town/img/toy-box.png" alt="" draggable="false"></div>
+  <div id="basket" class="prop"><div class="peek"></div><img class="pimg" src="../town/img/laundry-basket.png" alt="" draggable="false"></div>
+  <div id="bed" class="prop"><img class="pimg" src="../town/img/dog-bed.png" alt="" draggable="false"></div>
+  <div id="trash" class="prop"><img class="pimg" src="../town/img/trash-can.png" alt="" draggable="false"></div>
   <div id="cab" class="prop"><div class="glass"></div><div class="r" style="top:6%"></div><div class="r" style="top:50%"></div></div>
   <div id="sinkc" class="prop"><div class="ctr"></div><div class="bowl"></div><div class="door" style="left:6%"></div><div class="door" style="right:6%"></div><div id="sinkin" class="prop"></div></div>
   <div id="tap" class="prop"><div class="pipe"></div><div class="arm"></div><div class="stream"></div></div>
@@ -101,6 +95,12 @@ const K = Kid, $ = id => document.getElementById(id), world = $('world'), scene 
 const AREAS = [{ icon: '🛋️', name: '客廳' }, { icon: '🚰', name: '廚房' }];
 const RAG = '<svg viewBox="0 0 100 100"><path d="M14 30 Q30 18 50 26 Q70 16 88 28 L84 78 Q66 88 48 80 Q30 90 16 80 Z" fill="#7fc8ff"/><path d="M20 44 Q50 36 82 44 M20 60 Q50 52 82 60" stroke="#5aa9e6" stroke-width="5" fill="none"/></svg>';
 const KIND = { toy: '🧸🪀🚗🧩⚽🦆🎲', book: '📕📗📘📙', trash: '🥤🧃📰🍌🥡', cloth: '🧦👕👖', dish: '🥣🍽️', dog: '🐕' };
+// 繪本風格圖片（和動物小鎮共用）
+const PIC = { '🧸': 'teddy-bear', '🪀': 'yoyo', '🚗': 'car', '🧩': 'puzzle', '⚽': 'ball', '🦆': 'rubber-duck', '🎲': 'dice',
+  '📕': 'book-red', '📗': 'book-green', '📘': 'book-blue', '📙': 'book-orange', '🥤': 'cup', '🧃': 'juice-box', '📰': 'newspaper', '🍌': 'banana', '🥡': 'takeout-box',
+  '🧦': 'sock', '👕': 't-shirt', '👖': 'pants', '🥣': 'bowl', '🍽️': 'plate', '🐕': 'dog' };
+const pic = e => PIC[e] ? `<img src="../town/img/${PIC[e]}.png" alt="" draggable="false">` : e, pics = l => l.map(pic).join('');
+Object.values(PIC).forEach(n => { new Image().src = `../town/img/${n}.png`; });
 const kindOf = e => e === 'RAG' ? 'rag' : Object.keys(KIND).find(k => [...KIND[k]].includes(e) || KIND[k].includes(e));
 let W, H, AW, WW, KB, S, port, camX = 0, camV = 0, camGo = null, area = 0, round = 0, doneAt = 0;
 let SHELF, SOFA, LT, BOX, BASK, BED, TRASH, CAB, SINK, TAP, KT, WIN;
@@ -124,13 +124,13 @@ function layout() {
   WIN = put('win', X(0, P ? .62 : .4), KB - S * 2.6, S * 2.6, S * 2, 1);
   SOFA = put('sofa', X(0, P ? .62 : .4), KB + S * .5, S * (P ? 3.2 : 4.2), S * 1.7);
   LT = put('ltable', X(0, P ? .55 : .45), F(P ? .62 : .58), S * 2.8, S * 1.1);
-  BOX = put('box', X(0, P ? .82 : .75), F(.22), S * 2, S * 1.4);
-  BASK = put('basket', X(0, P ? .85 : .92), F(P ? .5 : .62), S * 1.5, S * 1.3);
-  BED = put('bed', X(0, P ? .22 : .2), F(.78), S * 2.4, S * .9, 5);
-  TRASH = put('trash', X(0, P ? .82 : .7), F(P ? .85 : .9), S * 1.1, S * 1.5);
-  $('box').querySelector('.peek').style.cssText += `;bottom:85%;font-size:${S * .6}px`;
-  $('basket').querySelector('.peek').style.cssText += `;bottom:70%;font-size:${S * .55}px`;
-  $('shelf').querySelectorAll('.books').forEach(b => b.style.fontSize = S * .55 + 'px');
+  BOX = put('box', X(0, P ? .82 : .75), F(.22), S * 2, S * 2);
+  BASK = put('basket', X(0, P ? .85 : .92), F(P ? .5 : .62), S * 1.6, S * 1.6);
+  BED = put('bed', X(0, P ? .22 : .2), F(.78), S * 2.4, S * 2.4, 5);
+  TRASH = put('trash', X(0, P ? .82 : .7), F(P ? .85 : .9), S * 1.6, S * 1.6);
+  $('box').querySelector('.peek').style.cssText += `;bottom:70%;font-size:${S * .6}px`;
+  $('basket').querySelector('.peek').style.cssText += `;bottom:62%;font-size:${S * .55}px`;
+  $('shelf').querySelectorAll('.books').forEach(b => b.style.fontSize = SHELF.h * .2 + 'px');
   // 廚房
   SINK = put('sinkc', X(1, P ? .3 : .25), KB + 6, S * 3.4, S * 2.1);
   TAP = put('tap', SINK.x - SINK.w * .16, SINK.y - SINK.h + 4, S * .9, S * 1.2, Math.round(SINK.y) + 2); $('tap').style.setProperty('--sh', S * 1.1 + 'px');
@@ -156,7 +156,7 @@ const areaOf = x => x < AW ? 0 : 1;
 const floorY = () => K.rand(F(.25), H - 12);
 function add(e, x, y, opt = {}) {
   const el = document.createElement('div'); el.className = 'it emoji'; el.style.fontSize = S + 'px'; scene.appendChild(el);
-  if (e === 'RAG') el.innerHTML = RAG; else el.textContent = e;
+  el.innerHTML = e === 'RAG' ? RAG : pic(e);
   const it = { e, k: kindOf(e), el, x, y, vy: 0, vx: 0, mode: 'ground', dir: 1, t: Math.random() * 9, hop: 0, sq: 0, dirty: false, dirt: 0, ...opt };
   el.classList.toggle('dirty', it.dirty); items.push(it); el.addEventListener('pointerdown', ev => grab(ev, it)); return it;
 }
@@ -212,10 +212,10 @@ function stow(it, where, line, snd) {
   speak(line, 800); check();
 }
 function showStore() {
-  $('box').querySelector('.peek').textContent = store.box.slice(-3).join('');
-  $('basket').querySelector('.peek').textContent = store.basket.slice(-3).join('');
-  const bk = $('shelf').querySelectorAll('.books'); bk[0].innerHTML = store.shelf.slice(0, 4).map(e => `<span>${e}</span>`).join(''); bk[1].innerHTML = store.shelf.slice(4, 8).map(e => `<span>${e}</span>`).join('');
-  const r = $('cab').querySelectorAll('.r'); r[0].textContent = store.cab.filter(e => e === '🍽️').join(''); r[1].textContent = store.cab.filter(e => e !== '🍽️').join('');
+  $('box').querySelector('.peek').innerHTML = pics(store.box.slice(-3));
+  $('basket').querySelector('.peek').innerHTML = pics(store.basket.slice(-3));
+  const bk = $('shelf').querySelectorAll('.books'); bk[0].innerHTML = pics(store.shelf.slice(0, 4)); bk[1].innerHTML = pics(store.shelf.slice(4, 8));
+  const r = $('cab').querySelectorAll('.r'); r[0].innerHTML = pics(store.cab.filter(e => e === '🍽️')); r[1].innerHTML = pics(store.cab.filter(e => e !== '🍽️'));
 }
 function bump(id) { const el = $(id); el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); }
 
@@ -327,7 +327,7 @@ function frame(now) {
     if (it.mode !== 'sink') it.sq = Math.max(0, it.sq - dt * 4);
     const hy = it.hop > 0 ? -Math.sin(it.hop * Math.PI) * s * .4 : 0, lift = it.mode === 'held' ? 1.2 : it.mode === 'sink' ? .7 : it.mode === 'bed' ? .9 : 1;
     const ssx = (1 + it.sq * .15) * lift, ssy = (1 - it.sq * .15) * lift;
-    it.el.style.transform = `translate(${it.x - s / 2}px,${it.y - s + hy}px) rotate(${rot}rad) scale(${ssx * (it.dir > 0 && it.k === 'dog' ? -1 : 1)},${ssy})`;
+    it.el.style.transform = `translate(${it.x - s / 2}px,${it.y - s + hy}px) rotate(${rot}rad) scale(${ssx * (it.dir < 0 && it.k === 'dog' ? -1 : 1)},${ssy})`;
     it.el.style.zIndex = it.mode === 'held' ? 99999 : it.mode === 'sink' ? Math.round(SINK.y) + 1 : it.mode === 'on' ? (it.z || Math.round(it.y)) : Math.round(it.y);
   }
   hint(now);

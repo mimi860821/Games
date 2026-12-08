@@ -22,6 +22,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
 .tool.wig{animation:wig .5s}
 @keyframes wig{25%{transform:rotate(-14deg) scale(1.1)}75%{transform:rotate(14deg) scale(1.1)}}
 .sep{width:4px;min-height:40px;align-self:stretch;border-radius:2px;background:rgba(0,0,0,.12)}
+#held img,.tool img{width:1em;height:1em;display:block;pointer-events:none;-webkit-user-drag:none}
 #held{position:fixed;left:0;top:0;font-size:clamp(64px,13vmin,120px);pointer-events:none;z-index:30;display:none;filter:drop-shadow(0 6px 4px rgba(0,0,0,.25))}
 #hand{position:fixed;font-size:clamp(44px,8vmin,70px);pointer-events:none;z-index:15;display:none}
 #hand.go{display:block;animation:hint 2s ease-in-out infinite}
@@ -45,6 +46,14 @@ function resize() { DPR = Math.min(devicePixelRatio || 1, 2); W = innerWidth; H 
   A = Math.min(W * .4, H < 500 ? (H - 150) * .58 : (H - 210) * .52); AX = W / 2; TUB = { y: H * .5 + A * .2, w: Math.min(W * .86, A * 2.4), h: A * .6 }; AY = TUB.y - A * .3; }
 addEventListener('resize', resize); resize();
 const FONT = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
+// 繪本風格圖片（和動物小鎮共用，全部朝右）；圖還沒載入時先用 emoji
+const PIC = { '🐶': 'dog', '🐱': 'cat', '🐻': 'bear', '🐷': 'pig', '🐰': 'rabbit', '🐼': 'panda', '🐵': 'monkey', '🐯': 'tiger', '🦁': 'lion', '🐨': 'koala', '🐸': 'frog', '🐮': 'cow',
+  '🐤': 'rubber-duck', '⛵': 'toy-boat', '🐳': 'whale', '🐙': 'octopus', '🧼': 'soap', '🧴': 'shampoo', '🚿': 'shower-head', '💨': 'hair-dryer' };
+const IMGS = {}; for (const [e, n] of Object.entries(PIC)) { const im = new Image(); im.src = `../town/img/${n}.png`; IMGS[e] = im; }
+const ready = e => IMGS[e] && IMGS[e].complete && IMGS[e].naturalWidth;
+const pic = e => PIC[e] ? `<img src="../town/img/${PIC[e]}.png" alt="" draggable="false">` : e;
+// 在 (x, y) 置中畫一個 size 大小的東西
+function drawE(c, e, x, y, size) { if (ready(e)) c.drawImage(IMGS[e], x - size / 2, y - size / 2, size, size); else { c.font = `${size}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(e, x, y); } }
 function rr(c, x, y, w, h, r) { c.beginPath(); c.roundRect ? c.roundRect(x, y, w, h, r) : c.rect(x, y, w, h); c.fill(); }
 
 const TOOLS = [
@@ -64,7 +73,7 @@ TOOLS.forEach(t => addBtn(t.e, 'tool', { tool: t }));
 const sep = document.createElement('div'); sep.className = 'sep'; $('tray').appendChild(sep);
 TOYS.forEach(e => addBtn(e, 'tool toy', { toy: e }));
 function addBtn(e, cls, data) {
-  const b = document.createElement('div'); b.className = cls + ' emoji'; b.textContent = e; Object.assign(b, data); $('tray').appendChild(b); btns.push(b);
+  const b = document.createElement('div'); b.className = cls + ' emoji'; b.innerHTML = pic(e); Object.assign(b, data); $('tray').appendChild(b); btns.push(b);
   b.addEventListener('pointerdown', ev => { ev.preventDefault(); K.audio(); if (b.toy && b.classList.contains('out')) return; startDrag(ev, data.tool ? { tool: data.tool, e } : { toy: e, from: b }); });
 }
 function refreshToys() { btns.forEach(b => b.toy && b.classList.toggle('out', toys.some(t => t.e === b.toy))); }
@@ -75,11 +84,11 @@ const held = $('held');
 function startDrag(ev, what) {
   idleAt = performance.now(); $('hand').className = 'emoji';
   drag = { ...what, id: ev.pointerId, x: ev.clientX, y: ev.clientY, sx: ev.clientX, sy: ev.clientY, moved: 0 };
-  held.textContent = what.tool ? what.tool.e : what.toy; held.style.display = 'block'; place();
+  held.innerHTML = pic(what.tool ? what.tool.e : what.toy); held.style.display = 'block'; place();
   if (what.tool && !saidTool[what.tool.k]) { saidTool[what.tool.k] = 1; K.say(what.tool.say); }
   K.tone(600, .1, 'sine', .08, 1.5);
 }
-function place() { const s = held.offsetWidth || 90; held.style.transform = `translate(${drag.x - s / 2}px,${drag.y - s * .85}px)${drag.tool && drag.tool.k === 'shower' ? ' rotate(-30deg)' : ''}`; }
+function place() { const s = held.offsetWidth || 90; held.style.transform = `translate(${drag.x - s / 2}px,${drag.y - s * .85}px)`; }
 addEventListener('pointermove', e => {
   if (!drag || e.pointerId !== drag.id) return;
   const d = Math.hypot(e.clientX - drag.x, e.clientY - drag.y); drag.x = e.clientX; drag.y = e.clientY; drag.moved += d; place();
@@ -207,7 +216,7 @@ function frame(now) {
   // 動物（從浴缸冒出來，點一下會跳）
   const ay = AY + (1 - enter) * A * .9 - jumpY() + (1 - level) * A * .05;
   const S2 = Math.ceil(A * 1.2); off.width = S2 * DPR; off.height = S2 * DPR; oc.setTransform(DPR, 0, 0, DPR, 0, 0);
-  oc.font = `${A}px ${FONT}`; oc.textAlign = 'center'; oc.textBaseline = 'middle'; oc.fillText(animal, S2 / 2, S2 / 2);
+  if (ready(animal)) drawE(oc, animal, S2 / 2, S2 / 2 - A * .14, A); else drawE(oc, animal, S2 / 2, S2 / 2, A); // 全身圖往上移，頭和上半身露出水面
   oc.globalCompositeOperation = 'source-atop';
   for (const w of wet) { oc.fillStyle = 'rgba(80,160,230,.55)'; oc.beginPath(); oc.arc(S2 / 2 + w.x * A, S2 / 2 + w.y * A, w.r * A, 0, 6.283); oc.fill(); }
   if (sparkle > 0) { const k = ((now / 900) % 1.6) - .3, c01 = v => Math.min(1, Math.max(0, v)), g = oc.createLinearGradient(0, 0, S2, S2); g.addColorStop(c01(k - .1), 'rgba(255,255,255,0)'); g.addColorStop(c01(k), 'rgba(255,255,255,.55)'); g.addColorStop(c01(k + .1), 'rgba(255,255,255,0)'); oc.fillStyle = g; oc.fillRect(0, 0, S2, S2); }
@@ -221,8 +230,8 @@ function frame(now) {
   for (const t of toys) {
     t.x += t.v * dt; if (Math.abs(t.x) > .42) { t.v *= -1; t.x = Math.sign(t.x) * .42; } t.sq = Math.max(0, t.sq - dt * 3); t.drop = Math.min(0, t.drop + dt * 900);
     const ty = (level > .05 ? wy : TUB.y) - A * .05 + Math.sin(now / 400 + t.x * 9) * (level > .05 ? 3 : 0) + t.drop;
-    ctx.save(); ctx.translate(AX + t.x * TUB.w, ty); ctx.scale(t.v > 0 ? -1 : 1, 1); ctx.scale(1 + t.sq * .2, 1 - t.sq * .2);
-    ctx.font = `${A * .28}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(t.e, 0, 0); ctx.restore();
+    ctx.save(); ctx.translate(AX + t.x * TUB.w, ty); ctx.scale((t.v > 0) === !ready(t.e) ? -1 : 1, 1); ctx.scale(1 + t.sq * .2, 1 - t.sq * .2);
+    drawE(ctx, t.e, 0, 0, A * (ready(t.e) ? .34 : .28)); ctx.restore();
   }
   // 浴缸
   ctx.fillStyle = '#ffffff'; rr(ctx, tx, TUB.y, TUB.w, TUB.h, [8, 8, TUB.h * .45, TUB.h * .45]);

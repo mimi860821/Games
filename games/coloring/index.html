@@ -30,6 +30,8 @@ body{position:fixed;inset:0;display:flex;flex-direction:column}
 #grid .box{flex:1;min-height:0;overflow-y:auto;touch-action:pan-y;display:grid;grid-template-columns:repeat(auto-fill,minmax(clamp(96px,13vmin,140px),1fr));gap:clamp(10px,2vmin,18px);align-content:start;padding:8px 16px max(20px,calc(env(safe-area-inset-bottom) + 8px))}
 #grid .page{width:100%;height:auto;aspect-ratio:1;font-size:clamp(56px,9vmin,92px);border-radius:24px;background:#fff;box-shadow:0 5px 0 rgba(0,0,0,.1)}
 #grid .page:active{transform:scale(.95)}
+.page img{width:86%;height:86%;display:block;margin:auto;pointer-events:none;-webkit-user-drag:none}
+#cur img{width:48px;height:48px;display:inline-block;vertical-align:middle}
 .page{flex:none;width:64px;height:56px;border-radius:16px;border:3px solid transparent;background:#fff;box-shadow:0 3px 0 rgba(0,0,0,.12);font-size:34px;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .page.on{border-color:#ff9a3c}
 #wrap{position:relative;flex:1;min-height:0;margin:0 12px}
@@ -92,25 +94,10 @@ COLORS.forEach((c, i) => {
 const curColor = () => color === 'rainbow' ? `hsl(${hue},90%,55%)` : color;
 
 /* ---------- 線稿（座標以 1000×1000 為準） ---------- */
-function ellipse(c, x, y, rx, ry) { c.beginPath(); c.ellipse(x, y, rx, ry, 0, 0, 6.283); c.stroke(); }
-function circle(c, x, y, r) { ellipse(c, x, y, r, r); }
-function poly(c, pts, close = true) { c.beginPath(); c.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) c.lineTo(pts[i], pts[i + 1]); if (close) c.closePath(); c.stroke(); }
 const PAGES = [
   { e: '✏️', draw: null }, // 空白：自由畫
-  { e: '☀️', draw: c => { circle(c, 500, 500, 220); for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283, a1 = a - .13, a2 = a + .13; poly(c, [500 + Math.cos(a1) * 260, 500 + Math.sin(a1) * 260, 500 + Math.cos(a) * 420, 500 + Math.sin(a) * 420, 500 + Math.cos(a2) * 260, 500 + Math.sin(a2) * 260]); }
-      circle(c, 425, 450, 28); circle(c, 575, 450, 28); c.beginPath(); c.arc(500, 530, 90, .2, Math.PI - .2); c.stroke(); } },
-  { e: '🐟', draw: c => { ellipse(c, 450, 500, 300, 190); poly(c, [740, 500, 920, 340, 920, 660]); circle(c, 300, 460, 40); c.beginPath(); c.arc(520, 500, 150, -1.1, 1.1); c.stroke();
-      poly(c, [400, 315, 520, 200, 600, 330], false); ellipse(c, 150, 230, 40, 40); ellipse(c, 110, 120, 28, 28); } },
-  { e: '🌷', draw: c => { c.beginPath(); c.moveTo(500, 520); c.lineTo(500, 950); c.stroke(); ellipse(c, 380, 760, 110, 50); ellipse(c, 620, 700, 110, 50);
-      for (let i = 0; i < 6; i++) { const a = i / 6 * 6.283; ellipse(c, 500 + Math.cos(a) * 150, 330 + Math.sin(a) * 150, 110, 110); } circle(c, 500, 330, 90); } },
-  { e: '🏠', draw: c => { poly(c, [150, 470, 500, 150, 850, 470]); c.strokeRect(220, 470, 560, 430); c.strokeRect(440, 650, 130, 250); c.strokeRect(270, 540, 120, 110); c.strokeRect(630, 540, 120, 110);
-      c.strokeRect(640, 210, 80, 150); circle(c, 140, 140, 70); } },
-  { e: '🚗', draw: c => { poly(c, [100, 620, 100, 480, 280, 460, 380, 300, 640, 300, 760, 460, 900, 490, 900, 620]); poly(c, [400, 330, 400, 460, 300, 460]); poly(c, [430, 330, 620, 330, 720, 460, 430, 460]);
-      circle(c, 280, 640, 100); circle(c, 280, 640, 40); circle(c, 720, 640, 100); circle(c, 720, 640, 40); c.beginPath(); c.moveTo(60, 760); c.lineTo(940, 760); c.stroke(); } },
-  { e: '🦋', draw: c => { ellipse(c, 500, 500, 45, 230); circle(c, 500, 245, 50); c.beginPath(); c.moveTo(480, 205); c.quadraticCurveTo(420, 100, 380, 110); c.moveTo(520, 205); c.quadraticCurveTo(580, 100, 620, 110); c.stroke();
-      ellipse(c, 300, 380, 200, 170); ellipse(c, 700, 380, 200, 170); ellipse(c, 330, 650, 150, 130); ellipse(c, 670, 650, 150, 130); circle(c, 280, 370, 60); circle(c, 720, 370, 60); } },
-  { e: '🐢', draw: c => { ellipse(c, 480, 520, 300, 210); circle(c, 840, 470, 90); circle(c, 870, 450, 14); ellipse(c, 280, 720, 70, 60); ellipse(c, 680, 720, 70, 60); poly(c, [190, 560, 110, 600, 190, 610]);
-      poly(c, [380, 400, 580, 400, 640, 520, 580, 640, 380, 640, 320, 520]); } },
+  // Gemini 畫的線稿（1000×1000、白底黑線），放在 img/ 裡
+  ...['sun', 'fish', 'tulip', 'house', 'car', 'butterfly', 'turtle', 'fire-truck', 'excavator', 'bus', 'train', 'dinosaur', 'cat', 'dog'].map(n => ({ e: '', img: `img/page-${n}.png` })),
 ];
 // Google 的 Noto Emoji 黑白線條字型（OFL 授權，只保留用到的圖，存在 fonts/ 裡，離線也能用）
 const GLYPHS = '🐶 🐱 🐰 🐼 🐘 🐸 🐷 🐮 🐵 🐥 🐳 🐞 🍓 🍦 🎂 🍩 🚌 🚀 ✈ 🚒 ⛵ 🌈 ⭐ 🌸 🌻 🏰 🎈 🧸 ☂ 👕'.split(' ');
@@ -119,20 +106,36 @@ const LINE_FONT = "600 100px 'Noto Emoji Lines'";
 let fontReady = false;
 if (document.fonts && document.fonts.load) document.fonts.load(LINE_FONT, GLYPHS.join('')).then(() => { fontReady = true; drawLines(); }).catch(() => {});
 
+// 線稿圖：白色變透明、黑線留下來，當作填色的邊界
+const ART = {};
+function artOf(p) {
+  if (ART[p.img]) return ART[p.img].c;
+  const im = new Image(); ART[p.img] = { c: null };
+  im.onload = () => {
+    const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight;
+    const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(im, 0, 0);
+    const d = x.getImageData(0, 0, c.width, c.height), a = d.data;
+    for (let i = 0; i < a.length; i += 4) { const v = (a[i] + a[i + 1] + a[i + 2]) / 3; a[i + 3] = 255 - v; a[i] = 34; a[i + 1] = 34; a[i + 2] = 34; }
+    x.putImageData(d, 0, 0); ART[p.img].c = c; if (PAGES[pageIdx] === p) drawLines();
+  };
+  im.src = p.img; return null;
+}
+const thumb = p => p.img ? `<img src="${p.img}" alt="" draggable="false">` : p.e;
+
 let pageIdx = 1;
 const gridEl = $('grid'), gridBox = gridEl.querySelector('.box');
 function goPage(i) {
   pageIdx = (i + PAGES.length) % PAGES.length;
-  $('cur').textContent = '🖼️ ' + PAGES[pageIdx].e;
+  $('cur').innerHTML = '🖼️ ' + thumb(PAGES[pageIdx]);
   gridBox.querySelectorAll('.page').forEach((x, j) => x.classList.toggle('on', j === pageIdx));
   newPage(); tone(523, .12, 'sine', .15); tone(784, .2, 'sine', .15, 0, .1);
 }
 PAGES.forEach((p, i) => {
-  const b = document.createElement('button'); b.className = 'page emoji'; b.textContent = p.e;
+  const b = document.createElement('button'); b.className = 'page emoji'; b.innerHTML = thumb(p);
   b.onclick = () => { initAudio(); gridEl.classList.remove('show'); goPage(i); };
   gridBox.appendChild(b);
 });
-$('cur').textContent = '🖼️ ' + PAGES[pageIdx].e;
+$('cur').innerHTML = '🖼️ ' + thumb(PAGES[pageIdx]);
 $('cur').onclick = () => { initAudio(); gridEl.classList.add('show', 'can-close'); gridBox.scrollTop = 0; };
 $('gridClose').onclick = () => { initAudio(); gridEl.classList.remove('show'); };
 
@@ -164,6 +167,10 @@ function drawLines() {
     const k = Math.min(1, (CH * .9) / h, (CW * .9) / Math.max(1, m.width));
     lc.translate(CW / 2, CH / 2); lc.scale(k, k); lc.fillText(p.glyph, 0, yoff);
     lc.restore(); return;
+  }
+  if (p.img) {
+    const c = artOf(p); if (!c) return;
+    const sz = Math.min(CW, CH) * .94; lc.drawImage(c, (CW - sz) / 2, (CH - sz) / 2, sz, sz); return;
   }
   if (!p.draw) return;
   const s = Math.min(CW, CH) / 1000 * .92;
