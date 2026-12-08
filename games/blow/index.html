@@ -79,9 +79,12 @@ function micLevel() {
   if (!mic) return 0; mic.an.getFloatTimeDomainData(mic.buf);
   // 對著麥克風吹氣，音量（RMS）會比說話大很多；也記住環境噪音，吵的地方門檻跟著提高
   let s = 0; for (const v of mic.buf) s += v * v; const rms = Math.sqrt(s / mic.buf.length);
-  mic.floor += (Math.min(rms, mic.floor * 2) - mic.floor) * .01;
+  // 環境噪音：安靜時跟著走；吹氣時幾乎不動，免得一直吹門檻就變高
+  if (rms < mic.floor * 2.5) mic.floor += (rms - mic.floor) * .03; else mic.floor *= 1.002;
+  mic.floor = Math.max(.003, mic.floor);
   if (performance.now() < muteUntil) return 0; // 自己在講話、唱歌時不算
-  return rms / Math.max(.12, mic.floor * 5) * .3;
+  // 門檻比以前低很多（小朋友離麥克風遠一點、吹小力也可以）
+  return rms / Math.max(.03, mic.floor * 3) * .3;
 }
 $('mic').onclick = () => { asked = false; startMic(); };
 
@@ -102,7 +105,7 @@ function frame(now) {
   requestAnimationFrame(frame); const dt = Math.min(.05, (now - last) / 1000), t = now / 1000; last = now;
   const lv = micLevel(); level += (lv - level) * Math.min(1, dt * 12);
   // 吹氣夠大聲、持續一下下，就吹熄一根（越大聲越快）
-  if (level > .28) { blowT += dt * (level - .2) * 8; wind = Math.max(wind, Math.min(1, (level - .15) * 2.5)); } else blowT = Math.max(0, blowT - dt);
+  if (level > .28) { blowT += dt * (.5 + (level - .2) * 6); wind = Math.max(wind, Math.min(1, (level - .15) * 2.5)); } else blowT = Math.max(0, blowT - dt);
   if (blowT > .5) { blowT = .2; const lit = candles.filter(c => c.lit); if (lit.length) out(K.pick(lit)); }
   wind *= Math.pow(.15, dt);
   g.clearRect(0, 0, W, H);
