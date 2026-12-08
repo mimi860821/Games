@@ -52,11 +52,11 @@
 .night #house .win{background:rgba(255,226,122,.85);box-shadow:0 0 24px #ffe27a}
 #house .peek{line-height:1;animation:peek 1.4s ease-in-out infinite alternate}
 @keyframes peek{from{transform:translateY(25%)}to{transform:translateY(5%)}}
-#house>img,#tree>img,#fire img,#barn>img,#stall>img,#basket>img{position:absolute;left:0;top:0;width:100%;height:100%;display:block;pointer-events:none;-webkit-user-drag:none}
+#house>img,#tree>img,#fire img,#barn>img,#stall>img{position:absolute;left:0;top:0;width:100%;height:100%;display:block;pointer-events:none;-webkit-user-drag:none}
 #house .ho,#house.open .hc{display:none}
 #barn .bo,#barn.open .bc{display:none}
 #house.open .ho,#barn.open .bo{display:block}
-.night #house>img,.night #tree img,.night #fire img,.night #barn>img,.night #stall>img,.night #basket>img{filter:brightness(.75)}
+.night #house>img,.night #tree img,.night #fire img,.night #barn>img,.night #stall>img{filter:brightness(.75)}
 .night #fire img{filter:none}
 /* 穀倉 */
 #hay{border-radius:18px;background:repeating-linear-gradient(0deg,#e9c55a 0 10px,#dbb349 10px 13px);box-shadow:inset 0 -6px 0 rgba(0,0,0,.12)}
@@ -82,9 +82,10 @@
 #bank.bump{animation:bump .4s}
 .flystar{position:fixed;left:0;top:0;z-index:100002;font-size:40px;line-height:1;pointer-events:none;transition:transform .7s cubic-bezier(.4,-.4,.6,1)}
 /* 竹簍 */
-#basket .bin{position:absolute;left:10%;right:10%;top:-8%;height:34%;display:flex;justify-content:center;font-size:.32em;line-height:1}
-#basket .bin img,#basket .bin svg{width:1em;height:1em;display:block}
-#basket .cnt{position:absolute;right:-10%;top:-14%;min-width:1.5em;height:1.5em;border-radius:1em;background:#ff5d73;color:#fff;font:800 .2em/1.5em system-ui,sans-serif;text-align:center;display:none}
+/* 竹簍：可以拖著走，裡面的東西跟著走 */
+.it .bin{position:absolute;left:10%;right:10%;top:-8%;height:34%;display:flex;justify-content:center;font-size:.32em;line-height:1}
+.it .bin img,.it .bin svg{width:1em;height:1em;display:block}
+.it .cnt{position:absolute;right:-10%;top:-14%;min-width:1.5em;height:1.5em;border-radius:1em;background:#ff5d73;color:#fff;font:800 .2em/1.5em system-ui,sans-serif;text-align:center;display:none}
 .it.on>img{animation:fl .2s infinite alternate}
 @keyframes fl{to{filter:brightness(1.08)}}
 .it .sin{position:absolute;left:40%;top:-4%;transform:translateX(-50%);display:flex;gap:2px;font-size:.28em;line-height:1}
@@ -142,7 +143,6 @@
   <div id="hay" class="prop"></div>
   <div id="sack" class="prop"><img src="img/beans.png" alt="" draggable="false"></div>
   <div id="pond" class="prop"></div>
-  <div id="basket" class="prop"><img src="img/fish-basket.png" alt="" draggable="false"><div class="bin"></div><div class="cnt"></div></div>
   <div id="stall" class="prop"><img src="img/market-stall.png" alt="" draggable="false"><div class="goods"></div></div>
   <div id="tree" class="prop"><img src="img/tree.png" alt="" draggable="false"></div>
   <div id="fire" class="prop"><img src="img/campfire-1.png" alt="" draggable="false"></div>
@@ -173,7 +173,7 @@ const DEF = {
   '🐔': { t: 'hen' },
   '🐦': { t: 'bird', say: '小鳥，啾啾' }, '🦉': { t: 'bird', say: '貓頭鷹，咕咕' },
   '🐟': { t: 'fish' }, '🐠': { t: 'fish' }, '🦐': { t: 'fish' },
-  'ROD': { t: 'tool', sz: 2, nf: 1 }, 'NET': { t: 'tool', sz: 1.8, nf: 1 }, 'STOVE': { t: 'stove', sz: 1.6, nf: 1 },
+  'ROD': { t: 'tool', sz: 2, nf: 1 }, 'NET': { t: 'tool', sz: 1.8, nf: 1 }, 'STOVE': { t: 'stove', sz: 1.6, nf: 1 }, 'BASKET': { t: 'basket', sz: 1.5, nf: 1 },
   '🚗': { t: 'car' }, '🚌': { t: 'car' }, '🚒': { t: 'car' }, '🚜': { t: 'car' },
   '🌰': { t: 'seed' }, '☁️': { t: 'cloud', sz: 2.2 }, 'CAN': { t: 'can' }, '🧶': { t: 'thing' },
 };
@@ -186,7 +186,7 @@ const IMG = { '🐕': 'dog', '🐈': 'cat', '🐖': 'pig', '🐑': 'sheep', '�
   '🥧': 'pie', '🍳': 'fried-egg', '🍿': 'popcorn', '🍟': 'fries', '🥣': 'carrot-soup',
   '🐐': 'goat', '🐎': 'horse', '🐇': 'rabbit', '🥛': 'milk', '🧶': 'wool', '🌾': 'wheat', '🌰': 'beans', '🍅': 'tomato', '🥬': 'cabbage', '☁️': 'cloud',
   '🧀': 'cheese', '🍞': 'bread', '🍖': 'meat', '🍫': 'chocolate', '🍪': 'cookie', '🍗': 'drumstick', '☕': 'cocoa', '🥪': 'sandwich', '🍰': 'cake', '🥞': 'pancakes', '🥤': 'smoothie', '🍲': 'stew',
-  '🦐': 'shrimp', '🍤': 'grilled-shrimp', 'GFISH': 'grilled-fish', 'ROD': 'fishing-rod', 'NET': 'fishing-net', 'STOVE': 'stove-cart-off' };
+  '🦐': 'shrimp', '🍤': 'grilled-shrimp', 'GFISH': 'grilled-fish', 'ROD': 'fishing-rod', 'NET': 'fishing-net', 'STOVE': 'stove-cart-off', 'BASKET': 'fish-basket' };
 const imgTag = n => `<img src="img/${n}.png" alt="" draggable="false">`, picHTML = e => IMG[e] ? imgTag(IMG[e]) : SVG[e] ? `<span class="sv">${SVG[e]}</span>` : e;
 [...Object.values(IMG), 'bird-up', 'bird-down', 'owl-up', 'owl-down', 'campfire-2', 'campfire-3', 'moon', 'house-open', 'barn-open', 'stove-cart-on'].forEach(n => { new Image().src = `img/${n}.png`; });
 const COOK = { '🍎': '🥧', '🍓': '🥧', '🍑': '🥧', '🍐': '🥧', '🍊': '🥧', '🥚': '🍳', '🌽': '🍿', '🥔': '🍟', '🥕': '🥣', '🍖': '🍗', '🐟': 'GFISH', '🐠': 'GFISH', '🦐': '🍤' };
@@ -245,7 +245,7 @@ function layout() {
   const hillTop = G0 - H * (port ? .12 : .17); Object.assign($('fhill').style, { left: AW * FISH - AW * .02 + 'px', width: AW * 1.04 + 'px', top: hillTop + 'px', height: G0 - hillTop + 2 + 'px' });
   P = { cx: X(FISH, sp.pond[0]), cy: port ? G0 + B * .14 : G0 + B * .1, rx: AW * (port ? .44 : .36), ry: 0 }; P.ry = P.cy - hillTop - H * .02;
   box($('pond'), P.cx, P.cy + P.ry, P.rx * 2, P.ry * 2, 1); FP.push({ x0: P.cx - P.rx - S * .3, x1: P.cx + P.rx + S * .3, y0: P.cy - P.ry - S * .3, y1: P.cy + P.ry + S * .7 });
-  BASKET = { x: X(FISH, sp.basket[0]), y: Y(sp.basket[1]), w: S * 1.5, h: S * 1.5 }; box($('basket'), BASKET.x, BASKET.y, BASKET.w, BASKET.h, Math.round(BASKET.y)); $('basket').style.fontSize = BASKET.w + 'px'; foot(BASKET);
+  BASKET = { x: X(FISH, sp.basket[0]), y: Y(sp.basket[1]) }; // 竹簍一開始放的地方（之後可以拖走）
   // 廚房
   FRIDGE = { x: X(KIT, sp.fridge[0]), y: KB, w: S * 2, h: Math.min(S * 4, KB - 80) }; box($('fridge'), FRIDGE.x, FRIDGE.y, FRIDGE.w, FRIDGE.h, Math.round(KB)); foot(FRIDGE);
   STOVE = { x: X(KIT, sp.stove[0]), y: KB, w: S * 2.4, h: S * 1.8 }; box($('stove'), STOVE.x, STOVE.y, STOVE.w, STOVE.h, Math.round(KB)); foot(STOVE);
@@ -307,13 +307,13 @@ function add(e, x, y, mode = 'ground') {
   return it;
 }
 function remove(it, poof) { if (poof) K.burst(sx(it.x), it.y - S / 2, ['💨'], 3, 26); it.el.remove(); const i = items.indexOf(it); if (i >= 0) items.splice(i, 1); }
-function setE(it, e) { it.e = e; it.d = def(e); it.pic = !!IMG[e]; it.src = IMG[e]; it.el.classList.toggle('pic', it.pic); const extra = e === 'STOVE' ? '<div class="sin"></div>' : e === 'NET' ? '<div class="nc"></div>' : ''; if (it.pic) it.el.innerHTML = imgTag(IMG[e]) + extra; else if (SVG[e]) it.el.innerHTML = SVG[e] + extra; else it.el.textContent = e; if (WING[e]) it.el.style.setProperty('--wing', WING[e]); }
+function setE(it, e) { it.e = e; it.d = def(e); it.pic = !!IMG[e]; it.src = IMG[e]; it.el.classList.toggle('pic', it.pic); const extra = e === 'STOVE' ? '<div class="sin"></div>' : e === 'NET' ? '<div class="nc"></div>' : e === 'BASKET' ? '<div class="bin"></div><div class="cnt"></div>' : ''; if (it.pic) it.el.innerHTML = imgTag(IMG[e]) + extra; else if (SVG[e]) it.el.innerHTML = SVG[e] + extra; else it.el.textContent = e; if (WING[e]) it.el.style.setProperty('--wing', WING[e]); }
 function pop(e, x, y, a = areaOf(x)) { let sp = freeSpot(a, x, y, S * 2.5); if (!sp.ok) sp = freeSpot(a, x, null, AW); const f = add(e, x, y, 'fall'); throwTo(f, sp.x, sp.y); return f; }
 // 拋物線丟到 (tx,ty)，一定會往上一點再落下
 function throwTo(f, tx, ty) { const g = 2200, vy = -Math.sqrt(2 * g * (Math.max(0, f.y - ty) + S * 1.2)), t = (-vy + Math.sqrt(vy * vy + 2 * g * (ty - f.y))) / g; f.mode = 'fall'; f.vy = vy; f.vx = (tx - f.x) / t; f.ty = ty; }
 function settle(it, quiet) {
   const { x, y } = it, t = it.d.t, outdoor = areaOf(x) < OUT;
-  if (outdoor && inPond(x, y) && (t === 'tool' || t === 'can' || t === 'stove')) { const sp = freeSpot(areaOf(x), x, null, AW); it.x = sp.x; it.y = sp.y; }
+  if (outdoor && inPond(x, y) && (t === 'tool' || t === 'can' || t === 'stove' || t === 'basket')) { const sp = freeSpot(areaOf(x), x, null, AW); it.x = sp.x; it.y = sp.y; }
   else if (outdoor && inPond(x, y)) { it.mode = 'swim'; it.by = y; it.vx = (t === 'fish' || it.d.swim ? K.rand(25, 45) : 0) * K.pick([-1, 1]); if (!quiet) splash(x, y); return; }
   if (t === 'cloud') { it.mode = 'cloud'; it.x = Math.max(S * 1.5, Math.min(AW * OUT - S * 1.5, x)); it.by = Math.max(S * 2.3 + 80, Math.min(G0 * .7, y)); it.vx = it.vx || 18; return; }
   if (t === 'fish') { it.mode = 'flop'; it.timer = 2.5; return; }
@@ -371,14 +371,14 @@ function drop(it) {
     if (an && t !== 'thing') return feed(an, it);
     const st = stoveAt(x, y); if (st) return intoStove(st, it);
     if (a === TOWN && overStall(x, y)) return sell(it);
-    if (t === 'fish' && overBasket(x, y)) return toBasket(it);
+    if (overBasket(x, y)) return toBasket(it);
     if (a === KIT && overPot(x, y)) return intoPot(it);
     if (a === KIT && overPlate(x, y)) return onPlate(it);
     if (a === TOWN && nearFire(x, y)) return cook(it);
   }
-  if (t === 'seed') { const p = plotAt(x, y, S); if (p && p.stage === 0) return plant(p, it); }
+  if (t === 'seed') { const p = plotAt(x, y, S); if (p && p.stage === 0) return plant(p, it); if (overBasket(x, y)) return toBasket(it); }
   if ((t === 'animal' || t === 'hen' || t === 'bird') && a === TOWN && inHouse(x, y)) return goHome(it);
-  if (t !== 'food' && t !== 'car' && t !== 'fish' && t !== 'stove' && (a === TOWN && nearFire(x, y) || a === KIT && overPot(x, y))) { K.tone(900, .15, 'square', .06, 1.5); speak('燙燙！'); it.x += S * 1.5; return fall(it); }
+  if (t !== 'food' && t !== 'car' && t !== 'fish' && t !== 'stove' && t !== 'basket' && (a === TOWN && nearFire(x, y) || a === KIT && overPot(x, y))) { K.tone(900, .15, 'square', .06, 1.5); speak('燙燙！'); it.x += S * 1.5; return fall(it); }
   if (t === 'bird' && a < OUT && y < G0 + S * .3) { it.mode = 'fly'; it.by = Math.min(y, G0 - S * .4); it.vx = K.rand(60, 100) * it.dir; speak('小鳥飛起來了！', 4000); K.tone(1800, .1, 'sine', .08, 1.3); K.tone(2100, .1, 'sine', .08, 1.3, .12); return; }
   if (y < G0 + S * .3) return fall(it);
   settle(it); K.tone(400, .08, 'sine', .08, .8);
@@ -394,6 +394,7 @@ function tapItem(it) {
   else if (t === 'fish') { if (it.mode === 'swim') splash(it.x, it.y); K.noise(.25, 1500, 1, .15); }
   else if (it.e === 'NET') { if (it.catch.length) netEmpty(it); else speak('拿網子到水裡撈魚', 2500); }
   else if (it.e === 'ROD') speak('拿釣竿到水裡釣魚', 2500);
+  else if (t === 'basket') { if (basket.length) { const e = basket.pop(); showBasket(); pop(e, it.x, it.y - S * 1.5); K.noise(.2, 1500, 1, .12); } else speak('把魚放進竹簍', 3000); }
   else if (t === 'stove') { if (it.pot.length) it.potT = 9; else { K.tone(300, .1, 'sine', .1); speak('把食物放到小火爐上', 2500); } }
   else if (t === 'car') { K.tone(440, .18, 'square', .06); K.tone(554, .18, 'square', .05); K.tone(440, .2, 'square', .06, 0, .24); K.tone(554, .2, 'square', .05, 0, .24); if (it.mode !== 'drive' && it.y > R0 - S * .2) settle(it); }
   else if (t === 'cloud') { if (!(it.rain > 0)) { it.rain = 7; speak('下雨囉！', 800); } }
@@ -417,13 +418,14 @@ function hooked(x, y) {
 function showNet(it) { it.el.querySelector('.nc').innerHTML = it.catch.map(picHTML).join(''); }
 function netEmpty(it) {
   const [hx, hy] = netHoop(it), l = it.catch; it.catch = []; showNet(it);
-  if (overBasket(hx, hy) || overBasket(it.x, it.y)) { basket.push(...l); showBasket(); bump('basket'); K.noise(.2, 900, 1, .15); speak('放進竹簍了！', 0); }
+  if (overBasket(hx, hy) || overBasket(it.x, it.y)) { basket.push(...l); showBasket(); bkItem().sq = 1; K.noise(.2, 900, 1, .15); speak('放進竹簍了！', 0); }
   else if (areaOf(hx) < OUT && inPond(hx, hy)) { l.forEach(e => add(e, hx + K.rand(-10, 10), hy)); splash(hx, hy); }
   else l.forEach((e, i) => setTimeout(() => pop(e, hx, hy - S * .2), i * 120));
 }
-function toBasket(it) { remove(it); basket.push(it.e); showBasket(); bump('basket'); K.noise(.2, 900, 1, .15); K.tone(500, .15, 'sine', .1, 1.5); speak('放進竹簍了！', 1500); }
-function showBasket() { const b = $('basket'); b.querySelector('.bin').innerHTML = basket.slice(-3).map(picHTML).join(''); const c = b.querySelector('.cnt'); c.textContent = basket.length; c.style.display = basket.length > 1 ? 'block' : 'none'; }
-const overBasket = (x, y) => areaOf(x) === FISH && Math.abs(x - BASKET.x) < BASKET.w * .7 && y > BASKET.y - BASKET.h - S * .8 && y < BASKET.y + S * .5;
+function toBasket(it) { remove(it); basket.push(it.e); showBasket(); bkItem().sq = 1; K.noise(.2, 900, 1, .15); K.tone(500, .15, 'sine', .1, 1.5); speak('放進竹簍了！', 1500); }
+function showBasket() { const b = bkItem().el; b.querySelector('.bin').innerHTML = basket.slice(-3).map(picHTML).join(''); const c = b.querySelector('.cnt'); c.textContent = basket.length; c.style.display = basket.length > 1 ? 'block' : 'none'; }
+const bkItem = () => items.find(o => o.e === 'BASKET');
+const overBasket = (x, y) => { const b = bkItem(); return b && b.mode !== 'held' && Math.abs(x - b.x) < S * 1.5 * .7 && y > b.y - S * 1.5 - S * .8 && y < b.y + S * .5; };
 /* ---------- 可以拖著走的小火爐 ---------- */
 const stoveAt = (x, y) => items.find(o => o.e === 'STOVE' && o.mode !== 'held' && Math.abs(o.x - x) < S * 1.6 * .6 && y > o.y - S * 1.6 * 1.2 && y < o.y + S * .5);
 function intoStove(st, it) { remove(it); st.pot.push(it.e); st.potT = 0; st.el.classList.add('on'); st.el.firstChild.src = 'img/stove-cart-on.png'; st.el.querySelector('.sin').innerHTML = st.pot.map(picHTML).join(''); K.noise(.25, 700, 1, .15); K.tone(220, .15, 'sine', .1, .7); st.sq = 1; }
@@ -551,7 +553,6 @@ function shakeTree() {
 }
 prop($('tree'), shakeTree);
 prop($('stall'), () => { bump('stall'); K.tone(600, .1, 'sine', .08); speak('把東西放到攤子上換星星', 3000); });
-prop($('basket'), () => { bump('basket'); if (basket.length) { const e = basket.pop(); showBasket(); pop(e, BASKET.x, BASKET.y - BASKET.h); K.noise(.2, 1500, 1, .12); } else speak('把魚放進竹簍', 3000); });
 prop($('fire'), () => { K.noise(.5, 2000, .5, .14); for (let i = 0; i < 5; i++) K.fx('✨', sx(FIRE.x) + K.rand(-20, 20), FIRE.y - FIRE.s * .6, { vx: K.rand(-60, 60), vy: K.rand(-260, -160), g: 0, life: .8, size: 20 }); });
 prop($('pond'), (x, y) => splash(x, y));
 prop($('house'), () => { setDoor(!doorOpen); if (doorOpen && inside.length) speak('大家出來玩囉！', 2000); });
@@ -673,7 +674,7 @@ PLOTS[0].stage = 4; PLOTS[0].crop = '🥕'; PLOTS[1].stage = 2; PLOTS[1].crop = 
 ['🐕', '🐈', '🐖', '🐔', '🥚', '🌽'].forEach(e => spawn(TOWN, e));
 add('🦆', P.cx + P.rx * .5, P.cy - P.ry * .2); add('🐸', P.cx - P.rx * .6, P.cy + P.ry * .3);
 [['🐟', -.3, 0], ['🐠', 0, .3], ['🦐', .25, -.25], ['🐟', .3, .35], ['🦐', -.1, -.4]].forEach(([e, fx, fy]) => add(e, P.cx + P.rx * fx, P.cy + P.ry * fy));
-['ROD', 'NET', 'STOVE'].forEach(e => spawn(FISH, e));
+add('BASKET', BASKET.x, BASKET.y); ['ROD', 'NET', 'STOVE'].forEach(e => spawn(FISH, e));
 for (const o of items) { if (o.e === 'NET') o.catch = []; if (o.e === 'STOVE') { o.pot = []; o.potT = 0; } }
 showBank(); showBasket();
 [['☁️', 1.25, .35, 16], ['🐦', 2.2, .4, 70], ['🦉', 1.5, .6, -55], ['🐦', .5, .5, 60]].forEach(([e, x, y, v]) => { const b = add(e, AW * x, G0 * y); if (e === '☁️') { b.vx = v; settle(b); return; } b.mode = 'fly'; b.by = G0 * y; b.vx = v; });
@@ -681,7 +682,7 @@ showBank(); showBasket();
 ['🥛', '🍫', '🍞', '🧀'].forEach(e => spawn(KIT, e));
 requestAnimationFrame(frame);
 let fireF = 1; setInterval(() => { fireF = fireF % 3 + 1; $('fire').firstChild.src = `img/campfire-${fireF}.png`; }, 150);
-window.__town = { items, PLOTS, pot, TF, basket, P: () => P, STALL: () => STALL, BASKET: () => BASKET, TREE: () => TREE, BARN: () => BARN, bank: () => bank, cam: () => camX, AW: () => AW, S: () => S, go: i => { camGo = null; setCam(i * AW); } };
+window.__town = { items, PLOTS, pot, TF, basket, P: () => P, STALL: () => STALL, BASKET: () => { const b = bkItem(); return { x: b.x, y: b.y, w: S * 1.5, h: S * 1.5 }; }, TREE: () => TREE, BARN: () => BARN, bank: () => bank, cam: () => camX, AW: () => AW, S: () => S, go: i => { camGo = null; setCam(i * AW); } };
 })();
 </script>
 </body>
