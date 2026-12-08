@@ -85,7 +85,7 @@ function stomp(n = 3) { for (let i = 0; i < n; i++) { K.tone(60, .25, 'sine', .5
 /* ---------- 孵恐龍蛋 ---------- */
 const EGG = [['#a8e6a0', '#6cc062'], ['#ffd27a', '#f0a73a'], ['#b9d8ff', '#6fa8f0'], ['#ffc2d6', '#f08fb0'], ['#e2ccff', '#b18af0']];
 // 八種恐龍（圖在 img/：寶寶 baby-*.png、大恐龍 *.png、化石 fossil-*.png，朝右）
-const NAMES = { 'brontosaurus': '長脖子恐龍', 't-rex': '暴龍', 'triceratops': '三角龍', 'stegosaurus': '劍龍', 'ankylosaurus': '甲龍', 'pterodactyl': '翼龍', 'parasaurolophus': '副櫛龍', 'spinosaurus': '棘龍' };
+const NAMES = { 'brontosaurus': '腕龍', 't-rex': '暴龍', 'triceratops': '三角龍', 'stegosaurus': '劍龍', 'ankylosaurus': '甲龍', 'pterodactyl': '翼龍', 'parasaurolophus': '副櫛龍', 'spinosaurus': '棘龍' };
 const KINDS = Object.keys(NAMES), IM = {};
 const img = n => { if (!IM[n]) { IM[n] = new Image(); IM[n].src = `img/${n}.png`; } return IM[n]; };
 KINDS.forEach(k => { img(k); img('baby-' + k); img('fossil-' + k); }); ['egg', 'egg-crack', 'egg-open', 'rock', 'shell'].forEach(img);
