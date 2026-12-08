@@ -80,7 +80,7 @@
 
   // 飛出去的小圖案（星星、愛心…），座標是畫面座標
   function fx(e, x, y, { vx = 0, vy = -150, g = 500, life = 1.2, size = 36, spin = 3 } = {}) {
-    const el = document.createElement('div'); el.className = 'kid-fx'; el.textContent = e; el.style.fontSize = size + 'px';
+    const el = document.createElement('div'); el.className = 'kid-fx'; if (/\.png$/.test(e)) el.innerHTML = `<img src="${e}" alt="" style="width:1em;height:1em;display:block">`; else el.textContent = e; el.style.fontSize = size + 'px';
     document.body.appendChild(el);
     const t0 = performance.now();
     (function step(now) {

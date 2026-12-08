@@ -118,7 +118,7 @@ const vib = p => { try { navigator.vibrate && navigator.vibrate(p); } catch (e) 
 
 /* ---------- 繪本風格圖片（和動物小鎮共用，全部朝右）；沒有圖的仍用 emoji ---------- */
 const PIC = { '🐕': 'dog', '🐈': 'cat', '🐇': 'rabbit', '🐖': 'pig', '🐘': 'elephant', '🐑': 'sheep', '🐢': 'turtle', '🐥': 'chick',
-  '🍖': 'meat', '🦴': 'bone', '🥕': 'carrot', '🐟': 'fish', '🥛': 'milk', '🍤': 'grilled-shrimp', '🥬': 'cabbage', '🍓': 'strawberry',
+  '🍖': 'meat', '🦴': 'bone', '🥕': 'carrot', '🐟': 'fish', '🥛': 'milk', '🥬': 'cabbage', '🍓': 'strawberry',
   '🍎': 'apple', '🍉': 'watermelon', '🥔': 'potato', '🍌': 'banana', '🥜': 'peanuts', '🌿': 'leaves', '🍏': 'green-apple', '🍅': 'tomato',
   '🌽': 'corn', '🍞': 'bread', '🫘': 'beans', '⚽': 'ball', '🫧': 'bubbles', '🛁': 'bathtub', '🧼': 'soap' };
 const pic = e => PIC[e] ? `<img class="pi" src="../town/img/${PIC[e]}.png" alt="" draggable="false">` : e;
