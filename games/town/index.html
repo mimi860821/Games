@@ -52,21 +52,13 @@
 .night #house .win{background:rgba(255,226,122,.85);box-shadow:0 0 24px #ffe27a}
 #house .peek{line-height:1;animation:peek 1.4s ease-in-out infinite alternate}
 @keyframes peek{from{transform:translateY(25%)}to{transform:translateY(5%)}}
-#house>img,#tree>img,#fire img{position:absolute;left:0;top:0;width:100%;height:100%;display:block;pointer-events:none;-webkit-user-drag:none}
+#house>img,#tree>img,#fire img,#barn>img,#stall>img,#basket>img{position:absolute;left:0;top:0;width:100%;height:100%;display:block;pointer-events:none;-webkit-user-drag:none}
 #house .ho,#house.open .hc{display:none}
+#barn .bo,#barn.open .bc{display:none}
 #house.open .ho{display:block}
-.night #house>img,.night #tree img,.night #fire img,.night #stall,.night #basket{filter:brightness(.75)}
+.night #house>img,.night #tree img,.night #fire img,.night #barn>img,.night #stall>img,.night #basket>img{filter:brightness(.75)}
 .night #fire img{filter:none}
 /* 穀倉 */
-#barn .roof{position:absolute;left:-6%;right:-6%;top:0;height:40%;background:#8e2f2a;clip-path:polygon(50% 0,100% 70%,100% 100%,0 100%,0 70%)}
-#barn .body{position:absolute;left:2%;right:2%;top:38%;bottom:0;background:#d9443b;box-shadow:inset 0 0 0 6px #fff,inset 0 -10px 0 rgba(0,0,0,.1)}
-#barn .bdoor{position:absolute;left:30%;right:30%;bottom:0;height:62%;background:#2a1a0e;border:5px solid #fff;border-bottom:0;perspective:300px}
-#barn .bdoor i{position:absolute;top:0;bottom:0;width:50%;background:#b5332c;overflow:hidden;transition:transform .4s;box-shadow:inset 0 0 0 3px #fff}
-#barn .bdoor i.l{left:0;transform-origin:0 50%}#barn .bdoor i.r{right:0;transform-origin:100% 50%}
-#barn .bdoor i::before,#barn .bdoor i::after{content:"";position:absolute;left:50%;top:50%;width:150%;height:4px;background:#fff;transform:translate(-50%,-50%) rotate(62deg)}
-#barn .bdoor i::after{transform:translate(-50%,-50%) rotate(-62deg)}
-#barn.open .bdoor i.l{transform:rotateY(-68deg)}#barn.open .bdoor i.r{transform:rotateY(68deg)}
-#barn .loft{position:absolute;left:41%;right:41%;top:14%;height:16%;background:#3f2616;border:4px solid #fff}
 #hay{border-radius:18px;background:repeating-linear-gradient(0deg,#e9c55a 0 10px,#dbb349 10px 13px);box-shadow:inset 0 -6px 0 rgba(0,0,0,.12)}
 #hay::after{content:"";position:absolute;left:30%;width:8%;top:0;bottom:0;background:#b08a2c;box-shadow:calc(var(--hw) * .32) 0 0 #b08a2c}
 #sack{border-radius:30% 30% 22% 22%/20% 20% 30% 30%;background:#c79a62;box-shadow:inset 0 -8px 0 rgba(0,0,0,.12);display:flex;align-items:center;justify-content:center}
@@ -82,25 +74,19 @@
 #tree.shake .tf{animation:wig .25s 2}
 @keyframes wig{50%{transform:translate(-50%,-40%) rotate(12deg)}}
 /* 攤販 */
-#stall .post{position:absolute;top:18%;bottom:30%;width:6%;background:#a8693b}
-#stall .aw{position:absolute;left:-4%;right:-4%;top:0;height:30%;border-radius:8px 8px 40% 40%/8px 8px 30% 30%;background:repeating-linear-gradient(90deg,#e8473f 0 12.5%,#fff 12.5% 25%);box-shadow:0 4px 0 rgba(0,0,0,.12)}
-#stall .ctr{position:absolute;left:0;right:0;bottom:0;height:32%;background:#c98d52;border-radius:8px;box-shadow:inset 0 -6px 0 rgba(0,0,0,.15),inset 0 8px 0 #dba46b}
-#stall .sign{position:absolute;left:50%;top:40%;transform:translate(-50%,-50%);background:#fff;border-radius:12px;padding:2% 6%;font-size:.3em;line-height:1;box-shadow:0 3px 0 rgba(0,0,0,.12)}
-#stall .goods{position:absolute;left:50%;bottom:26%;width:.34em;height:.34em;transform:translateX(-50%) scale(0);transition:transform .25s}
+#stall .goods{position:absolute;left:50%;bottom:31%;width:.34em;height:.34em;transform:translateX(-50%) scale(0);transition:transform .25s}
 #stall .goods.on{transform:translateX(-50%) scale(1)}
 #stall .goods img,#stall .goods svg{width:100%;height:100%;display:block}
 #bank{position:fixed;right:10px;top:calc(18px + clamp(44px,9vmin,64px));z-index:100000;background:rgba(255,255,255,.8);border-radius:30px;padding:4px 14px 4px 8px;display:flex;align-items:center;gap:4px;font:800 clamp(20px,4.5vmin,30px)/1 system-ui,sans-serif;color:#b8860b;pointer-events:none}
 #bank.bump{animation:bump .4s}
 .flystar{position:fixed;left:0;top:0;z-index:100002;font-size:40px;line-height:1;pointer-events:none;transition:transform .7s cubic-bezier(.4,-.4,.6,1)}
 /* 竹簍 */
-#basket .bb{position:absolute;left:0;right:0;bottom:0;height:78%;border-radius:10% 10% 38% 38%/8% 8% 30% 30%;background:repeating-linear-gradient(0deg,rgba(0,0,0,.12) 0 3px,transparent 3px 12px),repeating-linear-gradient(90deg,#d6a35c 0 10px,#bf8a44 10px 20px);box-shadow:inset 0 -6px 0 rgba(0,0,0,.15)}
-#basket .rim{position:absolute;left:-4%;right:-4%;top:18%;height:12%;border-radius:10px;background:#a8712f}
 #basket .bin{position:absolute;left:10%;right:10%;top:-8%;height:34%;display:flex;justify-content:center;font-size:.32em;line-height:1}
 #basket .bin img,#basket .bin svg{width:1em;height:1em;display:block}
 #basket .cnt{position:absolute;right:-10%;top:-14%;min-width:1.5em;height:1.5em;border-radius:1em;background:#ff5d73;color:#fff;font:800 .2em/1.5em system-ui,sans-serif;text-align:center;display:none}
-.it .fl{opacity:0}.it.on .fl{opacity:1;animation:fl .2s infinite alternate}
-@keyframes fl{to{opacity:.55}}
-.it .sin{position:absolute;left:50%;top:-14%;transform:translateX(-50%);display:flex;gap:2px;font-size:.28em;line-height:1}
+.it.on>img{animation:fl .2s infinite alternate}
+@keyframes fl{to{filter:brightness(1.08)}}
+.it .sin{position:absolute;left:40%;top:-4%;transform:translateX(-50%);display:flex;gap:2px;font-size:.28em;line-height:1}
 .it .nc{position:absolute;left:4%;top:58%;width:44%;display:flex;flex-wrap:wrap;justify-content:center;font-size:.2em;line-height:1}
 .it .sv svg{width:1em;height:1em;display:block}
 /* 廚房的東西 */
@@ -151,12 +137,12 @@
 <div id="world"><div id="scene">
   <div id="sky" class="bg"></div><div id="stars"></div><div id="ground" class="bg"></div><div id="field" class="bg"></div><div id="fence" class="bg"></div><div id="road" class="bg"></div><div id="fhill" class="bg"></div>
   <div id="kwall" class="bg"></div><div id="kfloor" class="bg"></div><div id="kwin" class="prop"></div>
-  <div id="barn" class="prop"><div class="roof"></div><div class="body"><div class="bdoor"><i class="l"></i><i class="r"></i></div></div><div class="loft"></div></div>
+  <div id="barn" class="prop"><img class="bc" src="img/barn-closed.png" alt="" draggable="false"><img class="bo" src="img/barn-open.png" alt="" draggable="false"></div>
   <div id="hay" class="prop"></div>
   <div id="sack" class="prop"><span class="emoji">🌱</span></div>
   <div id="pond" class="prop"></div>
-  <div id="basket" class="prop"><div class="bin"></div><div class="bb"></div><div class="rim"></div><div class="cnt"></div></div>
-  <div id="stall" class="prop"><div class="post" style="left:6%"></div><div class="post" style="right:6%"></div><div class="aw"></div><div class="sign emoji">⭐</div><div class="ctr"></div><div class="goods"></div></div>
+  <div id="basket" class="prop"><img src="img/fish-basket.png" alt="" draggable="false"><div class="bin"></div><div class="cnt"></div></div>
+  <div id="stall" class="prop"><img src="img/market-stall.png" alt="" draggable="false"><div class="goods"></div></div>
   <div id="tree" class="prop"><img src="img/tree.png" alt="" draggable="false"></div>
   <div id="fire" class="prop"><img src="img/campfire-1.png" alt="" draggable="false"></div>
   <div id="house" class="prop"><img class="hc" src="img/house-closed.png" alt="" draggable="false"><img class="ho" src="img/house-open.png" alt="" draggable="false"><div class="win"><span class="peek emoji"></span></div></div>
@@ -192,19 +178,16 @@ const DEF = {
 };
 const SVG = {};
 SVG.CAN = '<svg viewBox="0 0 100 100"><path d="M8 30 L34 52 L40 46 L16 22Z" fill="#3c8de0"/><circle cx="11" cy="25" r="9" fill="#62aef5"/><rect x="34" y="40" width="50" height="50" rx="10" fill="#4ea8ff"/><rect x="34" y="40" width="50" height="10" rx="5" fill="#7cc0ff"/><path d="M50 40 C50 14 86 14 86 44" stroke="#3c8de0" stroke-width="8" fill="none"/></svg>';
-SVG.ROD = '<svg viewBox="0 0 100 100"><path d="M22 8 L15 82" stroke="#555" stroke-width="1.4" fill="none"/><path d="M90 95 L22 8" stroke="#a8693b" stroke-width="5" stroke-linecap="round"/><path d="M90 95 L76 77" stroke="#4a3020" stroke-width="9" stroke-linecap="round"/><circle cx="74" cy="82" r="7" fill="#9aa3ad" stroke="#555" stroke-width="2"/><circle cx="15" cy="87" r="7" fill="#fff" stroke="#333" stroke-width="1.5"/><path d="M8 87 A7 7 0 0 1 22 87Z" fill="#e8473f"/></svg>';
-SVG.NET = '<svg viewBox="0 0 100 100"><defs><pattern id="mesh" width="7" height="7" patternUnits="userSpaceOnUse"><path d="M0 0L7 7M7 0L0 7" stroke="#fff" stroke-width="1.3"/></pattern></defs><path d="M38 64 L95 6" stroke="#a8693b" stroke-width="6" stroke-linecap="round"/><ellipse cx="24" cy="76" rx="21" ry="17" fill="rgba(120,180,220,.25)"/><ellipse cx="24" cy="76" rx="21" ry="17" fill="url(#mesh)" stroke="#2f6fa8" stroke-width="4"/></svg>';
-SVG.STOVE = '<svg viewBox="0 0 100 100"><path d="M86 60 L98 40" stroke="#3a3f47" stroke-width="5" stroke-linecap="round"/><rect x="12" y="52" width="76" height="34" rx="7" fill="#5a6470"/><rect x="24" y="58" width="52" height="20" rx="5" fill="#2a2a30"/><path class="fl" d="M30 78 Q33 64 40 72 Q45 56 51 72 Q57 60 62 72 Q68 64 70 78Z" fill="#ff9a1f"/><path class="fl" d="M40 78 Q44 68 50 74 Q55 66 60 78Z" fill="#ffd54a"/><rect x="8" y="46" width="84" height="8" rx="4" fill="#3a3f47"/><rect x="12" y="34" width="10" height="5" rx="2" fill="#7d8690"/><rect x="78" y="34" width="10" height="5" rx="2" fill="#7d8690"/><path d="M20 26 H80 V40 Q80 47 72 47 H28 Q20 47 20 40Z" fill="#9aa3ad"/><rect x="16" y="22" width="68" height="7" rx="3.5" fill="#c3cbd4"/><circle cx="26" cy="90" r="9" fill="#333"/><circle cx="74" cy="90" r="9" fill="#333"/><circle cx="26" cy="90" r="3.5" fill="#aaa"/><circle cx="74" cy="90" r="3.5" fill="#aaa"/></svg>';
-SVG.GFISH = '<svg viewBox="0 0 100 100"><path d="M80 50 L98 34 L98 66Z" fill="#a86a2a"/><ellipse cx="48" cy="50" rx="36" ry="18" fill="#c8873e"/><path d="M40 35 L34 65 M53 33 L47 67 M66 36 L60 64" stroke="#6b3f17" stroke-width="3.5" stroke-linecap="round"/><circle cx="24" cy="46" r="4.5" fill="#fff"/><circle cx="23" cy="46" r="2.2" fill="#222"/></svg>';
 const WING = { '🐦': '#4aa3e8', '🦉': '#9c6b43' };
 // 繪本風格圖片（全部朝右、靠底對齊）；沒有圖的仍用 emoji（emoji 朝左）
 const IMG = { '🐕': 'dog', '🐈': 'cat', '🐖': 'pig', '🐑': 'sheep', '🐄': 'cow', '🐔': 'hen', '🦆': 'duck', '🐸': 'frog', '🐦': 'bird', '🦉': 'owl', '🐟': 'fish', '🐠': 'tropical-fish',
   '🚗': 'car', '🚌': 'bus', '🚒': 'fire-truck', '🚜': 'tractor', '🍎': 'apple', '🍐': 'pear', '🍑': 'peach', '🍊': 'orange', '🍓': 'strawberry', '🌽': 'corn', '🥔': 'potato', '🥕': 'carrot', '🥚': 'egg',
   '🥧': 'pie', '🍳': 'fried-egg', '🍿': 'popcorn', '🍟': 'fries', '🥣': 'carrot-soup',
   '🐐': 'goat', '🐎': 'horse', '🐇': 'rabbit', '🥛': 'milk', '🧶': 'wool', '🌾': 'wheat', '🌰': 'seed', '🍅': 'tomato', '🥬': 'cabbage', '☁️': 'cloud',
-  '🧀': 'cheese', '🍞': 'bread', '🍖': 'meat', '🍫': 'chocolate', '🍪': 'cookie', '🍗': 'drumstick', '☕': 'cocoa', '🥪': 'sandwich', '🍰': 'cake', '🥞': 'pancakes', '🥤': 'smoothie', '🍲': 'stew' };
+  '🧀': 'cheese', '🍞': 'bread', '🍖': 'meat', '🍫': 'chocolate', '🍪': 'cookie', '🍗': 'drumstick', '☕': 'cocoa', '🥪': 'sandwich', '🍰': 'cake', '🥞': 'pancakes', '🥤': 'smoothie', '🍲': 'stew',
+  '🦐': 'shrimp', '🍤': 'grilled-shrimp', 'GFISH': 'grilled-fish', 'ROD': 'fishing-rod', 'NET': 'fishing-net', 'STOVE': 'stove-cart-off' };
 const imgTag = n => `<img src="img/${n}.png" alt="" draggable="false">`, picHTML = e => IMG[e] ? imgTag(IMG[e]) : SVG[e] ? `<span class="sv">${SVG[e]}</span>` : e;
-[...Object.values(IMG), 'bird-up', 'bird-down', 'owl-up', 'owl-down', 'campfire-2', 'campfire-3', 'moon', 'house-open'].forEach(n => { new Image().src = `img/${n}.png`; });
+[...Object.values(IMG), 'bird-up', 'bird-down', 'owl-up', 'owl-down', 'campfire-2', 'campfire-3', 'moon', 'house-open', 'barn-open', 'stove-cart-on'].forEach(n => { new Image().src = `img/${n}.png`; });
 const COOK = { '🍎': '🥧', '🍓': '🥧', '🍑': '🥧', '🍐': '🥧', '🍊': '🥧', '🥚': '🍳', '🌽': '🍿', '🥔': '🍟', '🥕': '🥣', '🍖': '🍗', '🐟': 'GFISH', '🐠': 'GFISH', '🦐': '🍤' };
 const COOK_SAY = { '🥧': '變成水果派了！', '🍳': '煎蛋好了！', '🍿': '爆米花！', '🍟': '薯條好了！', '🍗': '雞腿烤好了！', '🥣': '紅蘿蔔濃湯好了！', 'GFISH': '烤魚好了！', '🍤': '烤蝦好了！' };
 const FRUIT = '🍎🍓🍑🍐🍊🫐🍌', VEG = '🥕🥔🥬🍅🌽';
@@ -240,7 +223,7 @@ function layout() {
   FP = [];
   const foot = (o, pad = 0) => FP.push({ x0: o.x - o.w / 2 - pad, x1: o.x + o.w / 2 + pad, y0: o.y - o.h, y1: o.y + S * .6 });
   // 牧場
-  let w = port ? AW * .5 : Math.min(AW * .3, H * .45); BARN = { x: X(0, sp.barn[0]), y: Y(sp.barn[1]), w, h: w * .85 }; box($('barn'), BARN.x, BARN.y, w, BARN.h, Math.round(BARN.y)); foot(BARN);
+  let w = port ? AW * .5 : Math.min(AW * .3, H * .45); BARN = { x: X(0, sp.barn[0]), y: Y(sp.barn[1]), w, h: w }; box($('barn'), BARN.x, BARN.y, w, BARN.h, Math.round(BARN.y)); foot(BARN);
   HAY = { x: X(0, sp.hay[0]), y: Y(sp.hay[1]), w: S * 1.9, h: S * 1.2 }; box($('hay'), HAY.x, HAY.y, HAY.w, HAY.h, Math.round(HAY.y)); $('hay').style.setProperty('--hw', HAY.w + 'px'); foot(HAY);
   // 農場
   SACK = { x: X(1, sp.sack[0]), y: Y(sp.sack[1]), w: S * 1.3, h: S * 1.5 }; box($('sack'), SACK.x, SACK.y, SACK.w, SACK.h, Math.round(SACK.y)); $('sack').style.fontSize = S * .6 + 'px'; foot(SACK);
@@ -249,7 +232,7 @@ function layout() {
     Object.assign(p, { x: X(1, fx), y: Y(fy), w: AW * (port ? .26 : .2), h: S * .9 }); box(p.el, p.x, p.y, p.w, p.h, 3); showPlot(p); foot(p, S * .2);
   });
   // 小鎮
-  STALL = { x: X(TOWN, sp.stall[0]), y: Y(sp.stall[1]), w: S * 2.6, h: S * 2.3 }; box($('stall'), STALL.x, STALL.y, STALL.w, STALL.h, Math.round(STALL.y)); $('stall').style.fontSize = STALL.w + 'px'; foot(STALL);
+  STALL = { x: X(TOWN, sp.stall[0]), y: Y(sp.stall[1]), w: S * 2.6, h: S * 2.6 }; box($('stall'), STALL.x, STALL.y, STALL.w, STALL.h, Math.round(STALL.y)); $('stall').style.fontSize = STALL.w + 'px'; foot(STALL);
   const ts = port ? Math.min(AW * .4, B * .5) : Math.min(H * .42, AW * .24); TREE = { x: X(2, sp.tree[0]), y: Y(sp.tree[1]), s: ts, w: ts * .35, h: ts };
   const tr = $('tree'); tr.style.fontSize = ts + 'px'; box(tr, TREE.x, TREE.y + ts * .05, ts, ts, Math.round(TREE.y)); foot(TREE);
   FIRE = { x: X(2, sp.fire[0]), y: Y(sp.fire[1]), s: S * 1.5 }; FIRE.w = FIRE.h = FIRE.s;
@@ -261,7 +244,7 @@ function layout() {
   const hillTop = G0 - H * (port ? .12 : .17); Object.assign($('fhill').style, { left: AW * FISH - AW * .02 + 'px', width: AW * 1.04 + 'px', top: hillTop + 'px', height: G0 - hillTop + 2 + 'px' });
   P = { cx: X(FISH, sp.pond[0]), cy: port ? G0 + B * .14 : G0 + B * .1, rx: AW * (port ? .44 : .36), ry: 0 }; P.ry = P.cy - hillTop - H * .02;
   box($('pond'), P.cx, P.cy + P.ry, P.rx * 2, P.ry * 2, 1); FP.push({ x0: P.cx - P.rx - S * .3, x1: P.cx + P.rx + S * .3, y0: P.cy - P.ry - S * .3, y1: P.cy + P.ry + S * .7 });
-  BASKET = { x: X(FISH, sp.basket[0]), y: Y(sp.basket[1]), w: S * 1.5, h: S * 1.4 }; box($('basket'), BASKET.x, BASKET.y, BASKET.w, BASKET.h, Math.round(BASKET.y)); $('basket').style.fontSize = BASKET.w + 'px'; foot(BASKET);
+  BASKET = { x: X(FISH, sp.basket[0]), y: Y(sp.basket[1]), w: S * 1.5, h: S * 1.5 }; box($('basket'), BASKET.x, BASKET.y, BASKET.w, BASKET.h, Math.round(BASKET.y)); $('basket').style.fontSize = BASKET.w + 'px'; foot(BASKET);
   // 廚房
   FRIDGE = { x: X(KIT, sp.fridge[0]), y: KB, w: S * 2, h: Math.min(S * 4, KB - 80) }; box($('fridge'), FRIDGE.x, FRIDGE.y, FRIDGE.w, FRIDGE.h, Math.round(KB)); foot(FRIDGE);
   STOVE = { x: X(KIT, sp.stove[0]), y: KB, w: S * 2.4, h: S * 1.8 }; box($('stove'), STOVE.x, STOVE.y, STOVE.w, STOVE.h, Math.round(KB)); foot(STOVE);
@@ -323,7 +306,7 @@ function add(e, x, y, mode = 'ground') {
   return it;
 }
 function remove(it, poof) { if (poof) K.burst(sx(it.x), it.y - S / 2, ['💨'], 3, 26); it.el.remove(); const i = items.indexOf(it); if (i >= 0) items.splice(i, 1); }
-function setE(it, e) { it.e = e; it.d = def(e); it.pic = !!IMG[e]; it.src = IMG[e]; it.el.classList.toggle('pic', it.pic); if (SVG[e]) it.el.innerHTML = SVG[e] + (e === 'STOVE' ? '<div class="sin"></div>' : e === 'NET' ? '<div class="nc"></div>' : ''); else if (it.pic) it.el.innerHTML = imgTag(IMG[e]); else it.el.textContent = e; if (WING[e]) it.el.style.setProperty('--wing', WING[e]); }
+function setE(it, e) { it.e = e; it.d = def(e); it.pic = !!IMG[e]; it.src = IMG[e]; it.el.classList.toggle('pic', it.pic); const extra = e === 'STOVE' ? '<div class="sin"></div>' : e === 'NET' ? '<div class="nc"></div>' : ''; if (it.pic) it.el.innerHTML = imgTag(IMG[e]) + extra; else if (SVG[e]) it.el.innerHTML = SVG[e] + extra; else it.el.textContent = e; if (WING[e]) it.el.style.setProperty('--wing', WING[e]); }
 function pop(e, x, y, a = areaOf(x)) { let sp = freeSpot(a, x, y, S * 2.5); if (!sp.ok) sp = freeSpot(a, x, null, AW); const f = add(e, x, y, 'fall'); throwTo(f, sp.x, sp.y); return f; }
 // 拋物線丟到 (tx,ty)，一定會往上一點再落下
 function throwTo(f, tx, ty) { const g = 2200, vy = -Math.sqrt(2 * g * (Math.max(0, f.y - ty) + S * 1.2)), t = (-vy + Math.sqrt(vy * vy + 2 * g * (ty - f.y))) / g; f.mode = 'fall'; f.vy = vy; f.vx = (tx - f.x) / t; f.ty = ty; }
@@ -442,9 +425,9 @@ function showBasket() { const b = $('basket'); b.querySelector('.bin').innerHTML
 const overBasket = (x, y) => areaOf(x) === FISH && Math.abs(x - BASKET.x) < BASKET.w * .7 && y > BASKET.y - BASKET.h - S * .8 && y < BASKET.y + S * .5;
 /* ---------- 可以拖著走的小火爐 ---------- */
 const stoveAt = (x, y) => items.find(o => o.e === 'STOVE' && o.mode !== 'held' && Math.abs(o.x - x) < S * 1.6 * .6 && y > o.y - S * 1.6 * 1.2 && y < o.y + S * .5);
-function intoStove(st, it) { remove(it); st.pot.push(it.e); st.potT = 0; st.el.classList.add('on'); st.el.querySelector('.sin').innerHTML = st.pot.map(picHTML).join(''); K.noise(.25, 700, 1, .15); K.tone(220, .15, 'sine', .1, .7); st.sq = 1; }
+function intoStove(st, it) { remove(it); st.pot.push(it.e); st.potT = 0; st.el.classList.add('on'); st.el.firstChild.src = 'img/stove-cart-on.png'; st.el.querySelector('.sin').innerHTML = st.pot.map(picHTML).join(''); K.noise(.25, 700, 1, .15); K.tone(220, .15, 'sine', .1, .7); st.sq = 1; }
 function stoveDone(st) {
-  const [out, say] = recipe(st.pot); st.pot = []; st.el.classList.remove('on'); st.el.querySelector('.sin').innerHTML = '';
+  const [out, say] = recipe(st.pot); st.pot = []; st.el.classList.remove('on'); st.el.firstChild.src = 'img/stove-cart-off.png'; st.el.querySelector('.sin').innerHTML = '';
   pop(out, st.x, st.y - S * 1.3); K.cheer(); K.burst(sx(st.x), st.y - S * 1.3, ['✨', '⭐'], 6, 30); speak(say, 0);
 }
 /* ---------- 攤販：東西放上去換星星 ---------- */
