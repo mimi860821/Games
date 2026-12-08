@@ -53,6 +53,10 @@
 #house .door.open{transform:rotateY(-80deg)}
 .it{position:absolute;left:0;top:0;line-height:1;transform-origin:50% 100%;touch-action:none;-webkit-tap-highlight-color:transparent;will-change:transform}
 .night .it{filter:brightness(.85)}
+/* 飛的時候加上會拍動的翅膀（emoji 的鳥沒有張開的翅膀） */
+.it.fly::before,.it.fly::after{content:"";position:absolute;left:32%;top:8%;width:42%;height:46%;border-radius:50% 50% 45% 45%/65% 65% 35% 35%;background:var(--wing,#fff);transform-origin:50% 95%;animation:flap .22s ease-in-out infinite alternate;box-shadow:inset 0 -4px 0 rgba(0,0,0,.15)}
+.it.fly::before{z-index:-1;filter:brightness(.8);animation-delay:-.11s}
+@keyframes flap{from{transform:rotate(-38deg) scaleY(1.05)}to{transform:rotate(18deg) scaleY(.45)}}
 .top{position:fixed;left:0;right:0;top:0;z-index:100000;pointer-events:none}
 .top .round{pointer-events:auto}
 #hand{position:fixed;font-size:clamp(44px,8vmin,70px);pointer-events:none;z-index:100001;display:none;left:0;top:0}
@@ -85,6 +89,7 @@ const DEF = {
   '🐟': { t: 'fish' }, '🐠': { t: 'fish' },
   '🚗': { t: 'car' }, '🚌': { t: 'car' }, '🚒': { t: 'car' }, '🚜': { t: 'car' },
 };
+const WING = { '🐦': '#4aa3e8' };
 const COOK = { '🍎': '🥧', '🍓': '🥧', '🍑': '🥧', '🍐': '🥧', '🍊': '🥧', '🥚': '🍳', '🌽': '🍿', '🥔': '🍟' };
 const COOK_SAY = { '🥧': '變成水果派了！', '🍳': '煎蛋好了！', '🍿': '爆米花！', '🍟': '薯條好了！' };
 const def = e => DEF[e] || { t: 'food' };
@@ -147,6 +152,7 @@ function speak(t, gap = 1200) { const n = performance.now(); if (n - lastSay < g
 /* ---------- 物件 ---------- */
 function add(e, x, y, mode = 'ground') {
   const el = document.createElement('div'); el.className = 'it emoji'; el.textContent = e; el.style.fontSize = S + 'px'; world.appendChild(el);
+  if (WING[e]) el.style.setProperty('--wing', WING[e]);
   const it = { e, d: def(e), el, x, y, vx: 0, vy: 0, mode, dir: 1, t: Math.random() * 9, hop: 0, sq: 0 };
   items.push(it);
   el.addEventListener('pointerdown', ev => grab(ev, it));
@@ -309,6 +315,7 @@ function frame(now) {
     const sx = (1 + it.sq * .18 + (it.chew ? Math.sin(it.t * 30) * .06 : 0)) * lift, sy = (1 - it.sq * .18) * flap * lift;
     // 表情符號原本大多面向左邊，往右走就翻過來
     it.el.style.transform = `translate(${it.x - s / 2}px,${it.y - s + hy + bob}px) rotate(${rot}rad) scale(${sx * (it.dir > 0 ? -1 : 1)},${sy})`;
+    it.el.classList.toggle('fly', it.mode === 'fly' && !!WING[it.e]);
     it.el.style.zIndex = it.mode === 'held' ? 99999 : it.mode === 'swim' ? 2 : it.mode === 'cook' ? Math.round(FIRE.y) + 1 : Math.round(it.y);
   }
   // 很久沒動：示範把蘋果拖到火上
