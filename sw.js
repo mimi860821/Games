@@ -1,5 +1,5 @@
 // 離線快取：先用平板裡存好的版本（打開很快、沒網路也能玩），同時在背景更新。新增遊戲時把路徑加進 FILES，並把 CACHE 版本加一。
-const CACHE = 'games-v63';
+const CACHE = 'games-v64';
 const FILES = [
   './',
   './index.html',
@@ -853,6 +853,15 @@ async function precache() {
     done++; } };
   await Promise.all([worker(), worker(), worker(), worker()]);
 }
+// 首頁的 🔄 按鈕：把所有檔案重新跟網路確認一次（有改過才會重新下載），抓不到的保留舊的
+let refreshing = false;
+async function refresh() {
+  refreshing = true; done = 0; const c = await caches.open(CACHE); let i = 0;
+  const worker = async () => { while (i < FILES.length) { const f = FILES[i++];
+    try { const r = await fetch(new Request(f, { cache: 'no-cache' })); if (r.ok) await c.put(f, r); } catch (e) {}
+    done++; } };
+  await Promise.all([worker(), worker(), worker(), worker(), worker(), worker()]); refreshing = false;
+}
 self.addEventListener('install', e => { e.waitUntil(precache().then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys()
@@ -860,14 +869,15 @@ self.addEventListener('activate', e => {
     .then(() => self.clients.claim()));
 });
 // 選單頁問：存好幾個了？
-self.addEventListener('message', async e => {
+self.addEventListener('message', e => {
+  if (e.data === 'refresh') { e.waitUntil(refresh().then(() => e.source.postMessage({ type: 'refreshed' }))); return; }
   if (e.data !== 'status') return;
-  const c = await caches.open(CACHE); const keys = await c.keys();
-  e.source.postMessage({ type: 'status', have: Math.max(done, keys.length), total: FILES.length });
+  e.waitUntil((async () => { const c = await caches.open(CACHE); const keys = await c.keys();
+    e.source.postMessage({ type: 'status', refreshing, have: refreshing ? done : Math.max(done, keys.length), total: FILES.length }); })());
 });
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
-  if (e.request.method !== 'GET' || u.origin !== location.origin) return;
+  if (e.request.method !== 'GET' || u.origin !== location.origin || u.searchParams.has('check')) return; // ?check= 是首頁確認有沒有網路，不能用存好的
   e.respondWith((async () => {
     const c = await caches.open(CACHE);
     const hit = await c.match(e.request, { ignoreSearch: true });
