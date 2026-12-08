@@ -1,5 +1,5 @@
 // 離線快取：先用平板裡存好的版本（打開很快、沒網路也能玩），同時在背景更新。新增遊戲時把路徑加進 FILES，並把 CACHE 版本加一。
-const CACHE = 'games-v60';
+const CACHE = 'games-v61';
 const FILES = [
   './',
   './index.html',
@@ -744,6 +744,8 @@ const FILES = [
   './games/road/',
   './games/cake/',
   './games/park/',
+  './games/dress/',
+  './games/town-simple/',
   './games/mama/',
   './games/blow/',
   './games/animals/',
