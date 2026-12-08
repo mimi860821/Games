@@ -26,7 +26,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
 </head>
 <body>
 <canvas id="c"></canvas>
-<button id="btn"><span class="emoji">🚦</span>按按鈕</button>
+<button id="btn"><img src="img/button.png" alt="" style="height:1.6em;vertical-align:middle;margin:-.2em .15em 0 -.2em">按按鈕</button>
 <div class="top"><a class="round emoji" href="../../" aria-label="回到遊戲選單">🏠</a></div>
 <div id="msg"></div>
 <script src="../../common/kid.js"></script>
@@ -42,6 +42,15 @@ const FONT = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif
 function rr(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, y, w, h, r) : ctx.rect(x, y, w, h); ctx.fill(); }
 const COLORS = ['#ff4b4b', '#2f7bff', '#ffc928', '#5cc96b', '#ff8c1a', '#9b6bff', '#ff8fb0', '#f4f6fb'];
 const ANIMALS = ['🐶', '🐱', '🐰', '🐻', '🐼', '🐷', '🐸', '🐵', '🦊', '🐯', '🐨', '🐔', '🐧', '🐹', '🦆'];
+const PIC = { '🐶': 'dog', '🐱': 'cat', '🐰': 'rabbit', '🐻': 'bear', '🐼': 'panda', '🐷': 'pig', '🐸': 'frog', '🐵': 'monkey', '🦊': 'fox', '🐯': 'tiger', '🐨': 'koala', '🐔': 'hen', '🐧': 'penguin', '🐹': 'hamster', '🦆': 'duck' };
+const IM = {}; const load = (k, src) => { const im = new Image(); im.src = src; IM[k] = im; };
+for (const e in PIC) load(e, `../town/img/${PIC[e]}.png`);
+['car-top-red', 'car-top-blue', 'car-top-yellow', 'car-top-green', 'bus-top', 'truck-top', 'taxi-top', 'light-red', 'light-yellow', 'light-green', 'walk-red', 'walk-green-1', 'walk-green-2'].forEach(n => load(n, `img/${n}.png`));
+const ok = im => im && im.complete && im.naturalWidth;
+// 圖的實際範圍（512 畫布裡）
+const BOX = { car: [33, 209, 446, 286], bus: [19, 203, 474, 292], truck: [25, 212, 462, 283], taxi: [33, 209, 446, 286], light: [168, 33, 176, 462], walk: [112, 33, 288, 462] };
+const KLEN = { car: 1, taxi: 1, truck: 1.12, bus: 1.3 };
+function pickKind() { const r = Math.random(); return r < .18 ? 'bus' : r < .34 ? 'truck' : r < .48 ? 'taxi' : 'car'; }
 
 /* light：車子的燈 green / yellow / red；行人燈跟它相反 */
 let light = 'green', lightT = 0, cars = [], walkers = [], spawnT = 0, phaseEnd = 0;
@@ -51,7 +60,7 @@ function carLen() { return 17 * U; }
 function spawnCar(dir) {
   const L = carLen(), x = dir > 0 ? -L : W + L;
   if (cars.some(c => c.dir === dir && Math.abs(c.x - x) < L * 1.6)) return;
-  cars.push({ x, dir, v: 0, c: K.pick(COLORS), kind: Math.random() < .2 ? 'bus' : 'car', bounce: 0 });
+  cars.push({ x, dir, v: 0, c: K.pick(COLORS), kind: pickKind(), img: K.pick(['car-top-red', 'car-top-blue', 'car-top-yellow', 'car-top-green']), bounce: 0 });
 }
 function newWalkers() {
   const n = 2 + ((Math.random() * 2) | 0), list = K.shuffle(ANIMALS).slice(0, n);
@@ -77,7 +86,7 @@ cv.addEventListener('pointerdown', e => {
   e.preventDefault(); K.audio();
   const x = e.clientX, y = e.clientY;
   // 點車子：叭叭
-  for (const c of cars) { const L = c.kind === 'bus' ? carLen() * 1.5 : carLen(); if (Math.abs(x - c.x) < L / 2 && Math.abs(y - lanes()[c.dir > 0 ? 1 : 0].y) < 6 * U) { c.bounce = 1; K.tone(420, .18, 'square', .1); K.tone(530, .18, 'square', .08); return; } }
+  for (const c of cars) { const L = carLen() * KLEN[c.kind]; if (Math.abs(x - c.x) < L / 2 && Math.abs(y - lanes()[c.dir > 0 ? 1 : 0].y) < 6 * U) { c.bounce = 1; K.tone(420, .18, 'square', .1); K.tone(530, .18, 'square', .08); return; } }
   const waiting = walkers.filter(w => w.st === 'wait');
   if (!waiting.length) return;
   let w = waiting.find(w => Math.hypot(w.x - x, w.y - y) < 9 * U) || (y > R1 ? waiting[0] : null);
@@ -85,12 +94,19 @@ cv.addEventListener('pointerdown', e => {
   if (light === 'red' && !cars.some(c => inCross(c))) { w.st = 'walk'; K.tone(600, .15, 'sine', .12, 1.5); K.say(K.pick(['左看右看，過馬路', '走斑馬線'])); }
   else { w.shake = 1; K.buzz(); K.say('紅燈，等一等'); }
 });
-function inCross(c) { const L = c.kind === 'bus' ? carLen() * 1.5 : carLen(); return Math.abs(c.x - CX) < CW / 2 + L / 2; }
+function inCross(c) { const L = carLen() * KLEN[c.kind]; return Math.abs(c.x - CX) < CW / 2 + L / 2; }
 
 /* ---------- 畫 ---------- */
 function drawCar(c, y) {
-  const L = c.kind === 'bus' ? carLen() * 1.5 : carLen(), Wd = 9 * U, b = Math.sin(c.bounce * 9) * c.bounce * U;
+  const L = carLen() * KLEN[c.kind], Wd = 9 * U, b = Math.sin(c.bounce * 9) * c.bounce * U;
   ctx.save(); ctx.translate(c.x, y + b); if (c.dir < 0) ctx.scale(-1, 1);
+  const im = IM[c.kind === 'car' ? c.img : c.kind + '-top'];
+  if (ok(im)) {
+    const [bx, by, bw, bh] = BOX[c.kind], h = L * bh / bw;
+    ctx.drawImage(im, bx, by, bw, bh, -L / 2, -h / 2, L, h);
+    if (c.v < 5 && light !== 'green') { ctx.fillStyle = 'rgba(255,40,40,.85)'; ctx.beginPath(); ctx.arc(-L / 2 + .6 * U, -h * .34, .9 * U, 0, 6.283); ctx.arc(-L / 2 + .6 * U, h * .34, .9 * U, 0, 6.283); ctx.fill(); }
+    ctx.restore(); return;
+  }
   ctx.fillStyle = '#222'; for (const [dx, dy] of [[-.3, -1], [.3, -1], [-.3, 1], [.3, 1]]) rr(dx * L - 2 * U, dy * Wd / 2 - 1.2 * U, 4 * U, 2.4 * U, U);
   ctx.fillStyle = c.kind === 'bus' ? '#2fb36b' : c.c; rr(-L / 2, -Wd / 2, L, Wd, 2.5 * U);
   ctx.fillStyle = '#bfe8ff'; if (c.kind === 'bus') { for (let i = 0; i < 4; i++) rr(-L / 2 + 2 * U + i * L * .2, -Wd / 2 + U, L * .14, 1.4 * U, .6 * U); rr(L / 2 - 4 * U, -Wd / 2 + 1.2 * U, 2.6 * U, Wd - 2.4 * U, U); }
@@ -109,6 +125,13 @@ function walkerFigure(x, y, s, col, step) {
 function drawLights(now) {
   // 車子的紅綠燈（直的三顆）
   const y = R0 - 2 * U, s = Math.max(14, Math.min(6 * U, (y - 78) / 5.5)), x = CX - CW / 2 - 9 * U;
+  if (ok(IM['light-red']) && ok(IM['walk-red'])) {
+    const pic = (k, bx, cx, a) => { const [ix, iy, iw, ih] = BOX[bx], h = s * 5.8, w = h * iw / ih; ctx.globalAlpha = a; ctx.drawImage(IM[k], ix, iy, iw, ih, cx - w / 2, y - h, w, h); ctx.globalAlpha = 1; };
+    pic('light-' + light, 'light', x, 1);
+    const px = CX + CW / 2 + 9 * U, walk = light === 'red', flash = walk && phaseEnd - now < 4000 && Math.sin(now / 120) < 0;
+    pic(walk ? 'walk-green-' + (1 + Math.floor(now / 300) % 2) : 'walk-red', 'walk', px, flash ? .35 : 1);
+    return;
+  }
   ctx.fillStyle = '#666'; ctx.fillRect(x - s * .15, y - s * 2, s * .3, s * 2);
   ctx.fillStyle = '#333'; rr(x - s * .75, y - s * 5.5, s * 1.5, s * 3.8, s * .4);
   const on = { red: light === 'red', yellow: light === 'yellow' && Math.sin(now / 150) > -.3, green: light === 'green' };
@@ -131,11 +154,11 @@ function frame(now) {
   // 車子移動（遇紅黃燈在停止線前停下，跟前車保持距離）
   const VMAX = W * .22;
   for (const c of cars) {
-    const L = c.kind === 'bus' ? carLen() * 1.5 : carLen(), front = c.x + c.dir * L / 2;
+    const L = carLen() * KLEN[c.kind], front = c.x + c.dir * L / 2;
     let limit = Infinity;
     const sl = stopLine(c.dir), before = c.dir > 0 ? front <= sl + 2 : front >= sl - 2;
     if ((light !== 'green' || walkers.some(w => w.st === 'walk')) && before) limit = Math.abs(sl - front);
-    for (const o of cars) if (o !== c && o.dir === c.dir && (o.x - c.x) * c.dir > 0) { const OL = o.kind === 'bus' ? carLen() * 1.5 : carLen(); limit = Math.min(limit, Math.abs(o.x - c.x) - L / 2 - OL / 2 - 3 * U); }
+    for (const o of cars) if (o !== c && o.dir === c.dir && (o.x - c.x) * c.dir > 0) { const OL = carLen() * KLEN[o.kind]; limit = Math.min(limit, Math.abs(o.x - c.x) - L / 2 - OL / 2 - 3 * U); }
     const ACC = W * .5, want = Math.min(VMAX, Math.sqrt(2 * ACC * Math.max(0, limit)));
     c.v = Math.min(want, c.v + ACC * dt); c.x += c.dir * Math.min(c.v * dt, Math.max(0, limit)); c.bounce = Math.max(0, c.bounce - dt * 2);
   }
@@ -162,7 +185,7 @@ function frame(now) {
   for (const c of cars) drawCar(c, ls[c.dir > 0 ? 1 : 0].y);
   for (const w of walkers) {
     const bob = w.st === 'walk' ? Math.abs(Math.sin(now / 130 + w.i)) * 1.5 * U : 0, sx = Math.sin(w.shake * 20) * w.shake * 2 * U;
-    ctx.globalAlpha = w.fade == null ? 1 : Math.max(0, w.fade); ctx.font = `${9 * U}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(w.e, w.x + sx, w.y - bob); ctx.globalAlpha = 1;
+    ctx.globalAlpha = w.fade == null ? 1 : Math.max(0, w.fade); ctx.font = `${9 * U}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; const im = IM[w.e]; if (ok(im)) { const D = 11 * U; ctx.drawImage(im, w.x + sx - D / 2, w.y - bob + 4.5 * U - D, D, D); } else ctx.fillText(w.e, w.x + sx, w.y - bob); ctx.globalAlpha = 1;
   }
   drawLights(now);
 }

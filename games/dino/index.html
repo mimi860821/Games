@@ -12,39 +12,41 @@
 <link rel="stylesheet" href="../../common/kid.css">
 <title>恐龍樂園</title>
 <style>
-:root{--bg:#cfeec0;--accent:#ff8c1a;--u:min(1vw,1.3vh)}
+:root{--bg:#cfeec0;--accent:#ff8c1a;--u:min(1.4vw,1.3vh)}
 .stage{background:linear-gradient(#a8e0ff,#e6f7ff 52%,#9ed77a 52%)}
 body.shake .stage{animation:shake .4s}
 @keyframes shake{20%{transform:translate(-6px,3px)}40%{transform:translate(6px,-3px)}60%{transform:translate(-4px,2px)}80%{transform:translate(3px,-1px)}}
 /* 背景 */
-#volcano{position:absolute;left:4%;top:20%;width:calc(var(--u)*30);height:calc(var(--u)*22);background:#8a6a5a;clip-path:polygon(0 100%,38% 8%,62% 8%,100% 100%)}
-#volcano::after{content:'';position:absolute;left:38%;right:38%;top:8%;height:16%;background:#ff7a3c;clip-path:polygon(0 0,100% 0,80% 100%,55% 40%,35% 100%,20% 40%)}
+#volcano{position:absolute;left:2%;top:6%;width:calc(var(--u)*36);pointer-events:none}
+#palm{position:absolute;right:2%;top:4%;width:calc(var(--u)*30);pointer-events:none}
 .deco{position:absolute;font-size:calc(var(--u)*11);line-height:1;pointer-events:none}
 /* 孵蛋 */
 #hatch{position:absolute;inset:0}
-#nest{position:absolute;left:50%;top:62%;transform:translate(-50%,-50%);width:calc(var(--u)*62);height:calc(var(--u)*22);display:flex;justify-content:center;align-items:flex-end;gap:calc(var(--u)*3);padding-bottom:calc(var(--u)*5)}
-#nest::before{content:'';position:absolute;left:0;right:0;bottom:0;height:calc(var(--u)*11);border-radius:50%;background:repeating-linear-gradient(35deg,#b5834e 0 6px,#8f6236 6px 11px);box-shadow:inset 0 calc(var(--u)*2) 0 rgba(0,0,0,.15)}
-.egg{position:relative;width:calc(var(--u)*14);height:calc(var(--u)*18);cursor:pointer;-webkit-tap-highlight-color:transparent;z-index:1}
-.egg .shell{position:absolute;inset:0;border-radius:50% 50% 46% 46%/60% 60% 40% 40%;background:var(--c);box-shadow:inset calc(var(--u)*-1.5) calc(var(--u)*-1.5) 0 rgba(0,0,0,.12),inset calc(var(--u)*1.2) calc(var(--u)*1.2) 0 rgba(255,255,255,.35);overflow:hidden;transition:transform .5s}
-.egg .shell::before,.egg .shell::after{content:'';position:absolute;border-radius:50%;background:var(--d)}
-.egg .shell::before{left:20%;top:30%;width:22%;height:16%}.egg .shell::after{right:18%;top:58%;width:28%;height:18%}
-.egg svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-.egg svg path{stroke:#5a3b22;stroke-width:3;fill:none;stroke-linecap:round;stroke-linejoin:round;opacity:0;transition:opacity .2s}
-.egg.c1 .k1,.egg.c2 .k1,.egg.c2 .k2,.egg.c3 .k1,.egg.c3 .k2,.egg.c3 .k3{opacity:1}
+#nest{position:absolute;left:50%;top:60%;transform:translate(-50%,-50%);width:calc(var(--u)*62);height:calc(var(--u)*22);display:flex;justify-content:center;align-items:flex-end;gap:0;padding-bottom:calc(var(--u)*3)}
+#nest .bed{position:absolute;left:50%;bottom:calc(var(--u)*-12);width:calc(var(--u)*76);transform:translateX(-50%);pointer-events:none}
+.egg{position:relative;width:calc(var(--u)*21);height:calc(var(--u)*21);cursor:pointer;-webkit-tap-highlight-color:transparent;z-index:1}
+.egg img,.egg .tint{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.egg .tint{background:var(--c);mix-blend-mode:multiply;-webkit-mask:var(--m) center/100% 100% no-repeat;mask:var(--m) center/100% 100% no-repeat}
+.egg .shell{position:absolute;inset:0;transform-origin:50% 90%}
+.egg .shell .ck,.egg.c2 .shell .whole,.egg.c3 .shell .whole{display:none}
+.egg.c2 .shell .ck,.egg.c3 .shell .ck{display:block}
 .egg.wob{animation:wob .45s}
+.egg.c3.wob{animation:wob .3s 2}
 @keyframes wob{25%{transform:rotate(-12deg)}75%{transform:rotate(12deg)}}
-.egg.open .shell{transform:translateY(-140%) rotate(-40deg);opacity:0;transition:transform .6s,opacity .6s}
-.egg .baby{position:absolute;left:50%;bottom:0;transform:translateX(-50%) scale(0);font-size:calc(var(--u)*15);line-height:1;transition:transform .5s cubic-bezier(.3,1.6,.5,1);transform-origin:50% 100%}
+.egg.open .shell{transform:translateY(-120%) rotate(-40deg);opacity:0;transition:transform .6s,opacity .6s}
+.egg .baby{position:absolute;inset:auto;left:50%;bottom:calc(var(--u)*5);width:calc(var(--u)*30);height:auto;transform:translateX(-50%) scale(0);transition:transform .5s cubic-bezier(.3,1.6,.5,1);transform-origin:50% 100%}
 .egg.open .baby{transform:translateX(-50%) scale(1)}
 .egg.open.hop .baby{animation:hop .5s}
 @keyframes hop{50%{transform:translateX(-50%) translateY(-30%) scale(1)}}
-.egg .bottom{position:absolute;left:-4%;right:-4%;bottom:-2%;height:42%;border-radius:0 0 50% 50%/0 0 90% 90%;background:var(--c);clip-path:polygon(0 30%,12% 0,26% 30%,40% 0,54% 30%,68% 0,82% 30%,100% 0,100% 100%,0 100%);display:none;z-index:2}
+.egg .bottom{position:absolute;inset:0;display:none;z-index:2}
 .egg.open .bottom{display:block}
-#mama{position:absolute;bottom:14%;font-size:calc(var(--u)*34);line-height:1;transition:left 2.4s ease-in-out;left:110%;transform:scaleX(-1);pointer-events:none;z-index:0}
+#mama{position:absolute;bottom:4%;width:calc(var(--u)*46);transition:left 2.4s ease-in-out;left:110%;transform:scaleX(-1);pointer-events:none;z-index:3}
+#mama.walk{animation:walk .45s ease-in-out infinite}
+@keyframes walk{50%{transform:scaleX(-1) translateY(-4%) rotate(-3deg)}}
 /* 挖化石 */
 #dig{position:absolute;inset:0;display:none}
 #dig canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
-#brush{position:fixed;font-size:56px;pointer-events:none;z-index:9;display:none;transform:translate(-30%,-80%) rotate(-30deg)}
+#brush{position:fixed;width:96px;pointer-events:none;z-index:9;display:none;transform:translate(-14%,-86%)}
 #again{position:absolute;left:50%;bottom:max(14px,env(safe-area-inset-bottom));transform:translateX(-50%);height:70px;font-size:26px;padding:0 24px;display:none;z-index:9}
 #again .emoji{font-size:38px}
 #msg{position:absolute;left:50%;top:8px;transform:translateX(-50%);background:#fff;border-radius:24px;padding:10px 20px;font-size:clamp(18px,3vmin,26px);font-weight:800;box-shadow:0 4px 0 rgba(0,0,0,.08);white-space:nowrap;z-index:8;pointer-events:none}
@@ -57,14 +59,14 @@ body.shake .stage{animation:shake .4s}
   <span style="width:56px"></span>
 </div>
 <div class="stage" id="stage">
-  <div id="volcano"></div>
-  <div class="deco emoji" style="right:4%;top:24%">🌴</div><div class="deco emoji" style="left:30%;top:32%;font-size:calc(var(--u)*7)">🌿</div>
-  <div id="hatch"><div id="mama" class="emoji">🦕</div><div id="nest"></div></div>
+  <img id="volcano" src="img/volcano.png" alt="">
+  <img id="palm" src="img/palm-tree.png" alt=""><div class="deco emoji" style="left:34%;top:34%;font-size:calc(var(--u)*7)">🌿</div>
+  <div id="hatch"><img id="mama" src="img/brontosaurus.png" alt=""><div id="nest"></div></div>
   <div id="dig"><canvas id="fossil"></canvas><canvas id="sand"></canvas></div>
   <div id="msg"></div>
   <button class="pill" id="again"><span class="emoji">🥚</span>再來一次</button>
 </div>
-<div id="brush" class="emoji">🖌️</div>
+<img id="brush" src="img/brush.png" alt="">
 <script src="../../common/kid.js"></script>
 <script>
 (() => {
@@ -82,16 +84,22 @@ function stomp(n = 3) { for (let i = 0; i < n; i++) { K.tone(60, .25, 'sine', .5
 
 /* ---------- 孵恐龍蛋 ---------- */
 const EGG = [['#a8e6a0', '#6cc062'], ['#ffd27a', '#f0a73a'], ['#b9d8ff', '#6fa8f0'], ['#ffc2d6', '#f08fb0'], ['#e2ccff', '#b18af0']];
-const BABY = [['🦕', 0], ['🦖', 0], ['🦕', 140], ['🦖', 200], ['🦕', 280], ['🦖', 90]]; // emoji, 色相（變出不同顏色的寶寶）
-const NAMES = { '🦕': '長脖子恐龍', '🦖': '暴龍' };
-let hatched = 0;
+// 八種恐龍（圖在 img/：寶寶 baby-*.png、大恐龍 *.png、化石 fossil-*.png，朝右）
+const NAMES = { 'brontosaurus': '長脖子恐龍', 't-rex': '暴龍', 'triceratops': '三角龍', 'stegosaurus': '劍龍', 'ankylosaurus': '甲龍', 'pterodactyl': '翼龍', 'parasaurolophus': '副櫛龍', 'spinosaurus': '棘龍' };
+const KINDS = Object.keys(NAMES), IM = {};
+const img = n => { if (!IM[n]) { IM[n] = new Image(); IM[n].src = `img/${n}.png`; } return IM[n]; };
+KINDS.forEach(k => { img(k); img('baby-' + k); img('fossil-' + k); }); ['egg', 'egg-crack', 'egg-open', 'rock', 'shell'].forEach(img);
+let bag = [];
+const nextKind = () => { if (!bag.length) bag = K.shuffle(KINDS); return bag.pop(); };
+let hatched = 0, kind = 'brontosaurus';
 function startHatch() {
-  gen++; mode = 'hatch'; hatched = 0; $('again').style.display = 'none'; $('mama').style.left = '110%';
-  const nest = $('nest'); nest.innerHTML = '';
+  gen++; mode = 'hatch'; hatched = 0; kind = nextKind(); $('again').style.display = 'none';
+  const m = $('mama'); m.style.transition = 'none'; m.style.left = '110%'; m.classList.remove('walk'); m.src = `img/${kind}.png`; void m.offsetWidth; m.style.transition = '';
+  const nest = $('nest'); nest.innerHTML = '<img class="bed" src="img/nest.png" alt="">';
   K.shuffle(EGG).slice(0, 3).forEach((c, i) => {
-    const [e, h] = K.pick(BABY);
-    const el = document.createElement('div'); el.className = 'egg'; el.style.setProperty('--c', c[0]); el.style.setProperty('--d', c[1]);
-    el.innerHTML = `<div class="baby emoji" style="filter:hue-rotate(${h}deg)">${e}</div><div class="shell"><svg viewBox="0 0 100 130"><path class="k1" d="M18 60 L32 52 L40 64 L52 54"/><path class="k2" d="M52 54 L62 66 L72 56 L84 62"/><path class="k3" d="M40 64 L44 80 M62 66 L58 84"/></svg></div><div class="bottom"></div>`;
+    const e = kind;
+    const el = document.createElement('div'); el.className = 'egg'; el.style.setProperty('--c', c[0]);
+    el.innerHTML = `<img class="baby" src="img/baby-${e}.png" alt=""><div class="shell"><img class="whole" src="img/egg.png" alt=""><img class="ck" src="img/egg-crack.png" alt=""><div class="tint" style="--m:url(img/egg.png)"></div></div><div class="bottom"><img src="img/egg-open.png" alt=""><div class="tint" style="--m:url(img/egg-open.png)"></div></div>`;
     const egg = { el, n: 0, e };
     el.addEventListener('pointerdown', ev => { ev.preventDefault(); K.audio(); tapEgg(egg); });
     nest.appendChild(el);
@@ -114,30 +122,25 @@ function tapEgg(egg) {
 }
 function mamaComes() {
   const my = gen; msg('恐龍媽媽來了！咚、咚、咚');
-  $('mama').style.left = '56%'; stomp(4);
-  setTimeout(() => { if (gen !== my) return; roar(true); K.say('恐龍媽媽來了！寶寶都出來了'); K.cheer(.8); K.party(); msg('恐龍寶寶都出來了！🦕'); }, 2000);
+  const m = $('mama'); m.classList.add('walk'); m.style.left = 'calc(100% - var(--u) * 47)'; stomp(4); setTimeout(() => m.classList.remove('walk'), 2400);
+  setTimeout(() => { if (gen !== my) return; roar(true); K.say('恐龍媽媽來了！寶寶都出來了'); K.cheer(.8); K.party(); msg(`${NAMES[kind]}媽媽來了！🦕`); }, 2000);
   setTimeout(() => { if (gen === my) { $('again').innerHTML = '<span class="emoji">🥚</span>再孵一次'; $('again').style.display = 'flex'; } }, 4000);
 }
 
 /* ---------- 挖化石 ---------- */
 const fc = $('fossil'), sc = $('sand'), fx = fc.getContext('2d'), sx = sc.getContext('2d');
-let W, H, DPR, pts = [], dug = false, which = '🦖', flipF = false, liveT = 0;
+let W, H, DPR, pts = [], dug = false, which = 't-rex', flipF = false, liveT = 0;
 function sizeDig() { const r = stage.getBoundingClientRect(); W = r.width; H = r.height; DPR = Math.min(devicePixelRatio || 1, 2); for (const c of [fc, sc]) { c.width = W * DPR; c.height = H * DPR; c.getContext('2d').setTransform(DPR, 0, 0, DPR, 0, 0); } }
 function drawFossil(alive) {
   fx.clearRect(0, 0, W, H);
   // 地層
   const g = fx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#c9a46e'); g.addColorStop(1, '#a8834f'); fx.fillStyle = g; fx.fillRect(0, 0, W, H);
   fx.fillStyle = 'rgba(0,0,0,.06)'; for (let y = H * .2; y < H; y += H * .16) fx.fillRect(0, y, W, 6);
-  // 用恐龍 emoji 的輪廓做出化石：骨頭色＋一條條肋骨
-  const size = Math.min(W * .52, H * .6), cx = W / 2, cy = H * .55;
-  const o = document.createElement('canvas'); o.width = o.height = Math.ceil(size * 1.2); const ox = o.getContext('2d');
-  ox.font = `${size}px ${EF}`; ox.textAlign = 'center'; ox.textBaseline = 'middle';
-  ox.save(); if (flipF) { ox.translate(o.width, 0); ox.scale(-1, 1); } ox.fillText(which, o.width / 2, o.height / 2); ox.restore();
-  if (!alive) {
-    ox.globalCompositeOperation = 'source-in'; ox.fillStyle = '#f4e8cc'; ox.fillRect(0, 0, o.width, o.height);
-    ox.globalCompositeOperation = 'source-atop'; ox.strokeStyle = 'rgba(150,120,80,.35)'; ox.lineWidth = size * .018;
-    for (let x = 0; x < o.width; x += size * .07) { ox.beginPath(); ox.moveTo(x, 0); ox.lineTo(x + size * .05, o.height); ox.stroke(); }
-  }
+  // 化石圖（骨頭）；活過來時換成恐龍圖
+  const size = Math.min(W * .62, H * .7), cx = W / 2, cy = H * .55;
+  const o = document.createElement('canvas'); o.width = o.height = Math.ceil(size); const ox = o.getContext('2d');
+  const pic = img((alive ? '' : 'fossil-') + which);
+  ox.save(); if (flipF) { ox.translate(o.width, 0); ox.scale(-1, 1); } if (pic.complete && pic.naturalWidth) ox.drawImage(pic, 0, 0, o.width, o.height); ox.restore();
   fx.save(); fx.shadowColor = 'rgba(80,50,20,.6)'; fx.shadowBlur = alive ? 18 : 0; fx.shadowOffsetX = 4; fx.shadowOffsetY = 4; fx.drawImage(o, cx - o.width / 2, cy - o.height / 2); fx.restore();
   // 化石上的取樣點（判斷挖了多少）
   const d = ox.getImageData(0, 0, o.width, o.height).data; pts = [];
@@ -148,12 +151,13 @@ function drawFossil(alive) {
 function fillSand() {
   sx.globalCompositeOperation = 'source-over'; sx.fillStyle = '#e6cc94'; sx.fillRect(0, 0, W, H);
   for (let i = 0; i < 600; i++) { sx.fillStyle = K.pick(['#d9b97a', '#f0dcae', '#cfae6e', '#ead5a2']); sx.beginPath(); sx.arc(Math.random() * W, Math.random() * H, K.rand(2, 7), 0, 6.283); sx.fill(); }
-  sx.font = `${Math.min(W, H) * .07}px ${EF}`; for (let i = 0; i < 6; i++) sx.fillText(K.pick(['🪨', '🐚', '🪨']), Math.random() * W, H * .2 + Math.random() * H * .8);
+  const z = Math.min(W, H) * .12; for (let i = 0; i < 6; i++) { const p = img(K.pick(['rock', 'shell', 'rock'])); if (p.complete && p.naturalWidth) sx.drawImage(p, Math.random() * (W - z), H * .15 + Math.random() * (H * .85 - z), z, z); }
 }
 function startDig() {
   gen++; mode = 'dig'; dug = false; $('again').style.display = 'none';
-  sizeDig(); which = K.pick(['🦖', '🦕']); flipF = Math.random() < .5;
-  drawFossil(false); fillSand(); sc.getAnimations().forEach(a => a.cancel()); sc.style.opacity = 1; // 上一次淡出的動畫會一直蓋著，要取消
+  sizeDig(); which = nextKind(); flipF = Math.random() < .5;
+  drawFossil(false); fillSand();
+  const fp = img('fossil-' + which), my = gen; if (!fp.complete) fp.addEventListener('load', () => { if (gen === my && !dug) drawFossil(false); }, { once: true }); sc.getAnimations().forEach(a => a.cancel()); sc.style.opacity = 1; // 上一次淡出的動畫會一直蓋著，要取消
   msg('用刷子刷刷沙子，下面藏著什麼？🖌️');
 }
 // 不讀畫布像素（平板上很慢），直接記錄刷過的取樣點
