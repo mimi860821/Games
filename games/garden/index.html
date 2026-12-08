@@ -108,7 +108,7 @@ function tapPlot(p) {
     const r = p.el.getBoundingClientRect();
     for (let i = 0; i < 3; i++) K.noise(.1, 700, 1, .25, i * .15);
     K.fx('🟤', r.left + r.width * .4, r.top + r.height * .5, { vx: -120, vy: -260, size: 18 }); K.fx('🟤', r.left + r.width * .6, r.top + r.height * .5, { vx: 120, vy: -260, size: 18 });
-    K.fx('../town/img/seed.png', r.left + r.width / 2, r.top - 20, { vx: 0, vy: 80, g: 600, life: .5, size: 40, spin: 0 });
+    K.fx('../town/img/beans.png', r.left + r.width / 2, r.top - 20, { vx: 0, vy: 80, g: 600, life: .5, size: 40, spin: 0 });
     K.pluck(660, 'xylo', .3, .4); K.say(plots.every(q => q.st > 0) ? '種好了！來澆水' : '放種子');
     hint();
   } else if (p.st === 5) {

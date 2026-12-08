@@ -140,7 +140,7 @@
   <div id="kwall" class="bg"></div><div id="kfloor" class="bg"></div><div id="kwin" class="prop"></div>
   <div id="barn" class="prop"><img class="bc" src="img/barn-closed.png" alt="" draggable="false"><img class="bo" src="img/barn-open.png" alt="" draggable="false"></div>
   <div id="hay" class="prop"></div>
-  <div id="sack" class="prop"><img src="img/seed.png" alt="" draggable="false"></div>
+  <div id="sack" class="prop"><img src="img/beans.png" alt="" draggable="false"></div>
   <div id="pond" class="prop"></div>
   <div id="basket" class="prop"><img src="img/fish-basket.png" alt="" draggable="false"><div class="bin"></div><div class="cnt"></div></div>
   <div id="stall" class="prop"><img src="img/market-stall.png" alt="" draggable="false"><div class="goods"></div></div>
@@ -184,9 +184,9 @@ const WING = { '🐦': '#4aa3e8', '🦉': '#9c6b43' };
 const IMG = { '🐕': 'dog', '🐈': 'cat', '🐖': 'pig', '🐑': 'sheep', '🐄': 'cow', '🐔': 'hen', '🦆': 'duck', '🐸': 'frog', '🐦': 'bird', '🦉': 'owl', '🐟': 'fish', '🐠': 'tropical-fish',
   '🚗': 'car', '🚌': 'bus', '🚒': 'fire-truck', '🚜': 'tractor', '🍎': 'apple', '🍐': 'pear', '🍑': 'peach', '🍊': 'orange', '🍓': 'strawberry', '🌽': 'corn', '🥔': 'potato', '🥕': 'carrot', '🥚': 'egg',
   '🥧': 'pie', '🍳': 'fried-egg', '🍿': 'popcorn', '🍟': 'fries', '🥣': 'carrot-soup',
-  '🐐': 'goat', '🐎': 'horse', '🐇': 'rabbit', '🥛': 'milk', '🧶': 'wool', '🌾': 'wheat', '🌰': 'seed', '🍅': 'tomato', '🥬': 'cabbage', '☁️': 'cloud',
+  '🐐': 'goat', '🐎': 'horse', '🐇': 'rabbit', '🥛': 'milk', '🧶': 'wool', '🌾': 'wheat', '🌰': 'beans', '🍅': 'tomato', '🥬': 'cabbage', '☁️': 'cloud',
   '🧀': 'cheese', '🍞': 'bread', '🍖': 'meat', '🍫': 'chocolate', '🍪': 'cookie', '🍗': 'drumstick', '☕': 'cocoa', '🥪': 'sandwich', '🍰': 'cake', '🥞': 'pancakes', '🥤': 'smoothie', '🍲': 'stew',
-  '🦐': 'shrimp', 'GFISH': 'grilled-fish', 'ROD': 'fishing-rod', 'NET': 'fishing-net', 'STOVE': 'stove-cart-off' };
+  '🦐': 'shrimp', '🍤': 'grilled-shrimp', 'GFISH': 'grilled-fish', 'ROD': 'fishing-rod', 'NET': 'fishing-net', 'STOVE': 'stove-cart-off' };
 const imgTag = n => `<img src="img/${n}.png" alt="" draggable="false">`, picHTML = e => IMG[e] ? imgTag(IMG[e]) : SVG[e] ? `<span class="sv">${SVG[e]}</span>` : e;
 [...Object.values(IMG), 'bird-up', 'bird-down', 'owl-up', 'owl-down', 'campfire-2', 'campfire-3', 'moon', 'house-open', 'barn-open', 'stove-cart-on'].forEach(n => { new Image().src = `img/${n}.png`; });
 const COOK = { '🍎': '🥧', '🍓': '🥧', '🍑': '🥧', '🍐': '🥧', '🍊': '🥧', '🥚': '🍳', '🌽': '🍿', '🥔': '🍟', '🥕': '🥣', '🍖': '🍗', '🐟': 'GFISH', '🐠': 'GFISH', '🦐': '🍤' };
