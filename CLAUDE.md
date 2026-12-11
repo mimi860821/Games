@@ -3,7 +3,7 @@
 給一位 2 歲多、很愛車子的小朋友玩的**無廣告**網頁小遊戲合集。
 - 網站：https://mimi860821.github.io/Games/ （GitHub Pages，main 分支直接上線）
 - 主要裝置：**iPad 橫向**，其次 iPhone；加到主畫面當 App 用（PWA，可離線）
-- 目前 55 個遊戲，清單和玩法在 `README.md`，首頁卡片在 `index.html`
+- 目前 56 個遊戲，清單和玩法在 `README.md`，首頁卡片在 `index.html`
 
 ## 使用者偏好（一定要遵守）
 - **一律用繁體中文回覆**（使用者看不懂英文）；遊戲文字、語音也都是台灣用語
@@ -21,7 +21,7 @@
   - `common/voice.js` + `common/voice/list.js` + `common/voice/*.mp3`：預錄配音，`Kid.say(字串)` 會自動找
   - `common/vehicles.js`：舊的程式畫車子（fire、carwash、road、construction、buzz 還在用）
 - 共用圖庫 `games/town/img/`（約 150 張：動物、車子、食物…），其他遊戲用 `../town/img/xxx.png` 引用
-- `sw.js`：離線快取。**FILES 要逐一列出每個檔案（含每張 png、mp3）**，少列會離線缺圖；列了不存在的檔案會讓整個快取安裝失敗。**每次改任何檔案都要把 `CACHE = 'games-vNN'` 加一**（目前 v73）
+- `sw.js`：離線快取。**FILES 要逐一列出每個檔案（含每張 png、mp3）**，少列會離線缺圖；列了不存在的檔案會讓整個快取安裝失敗。**每次改任何檔案都要把 `CACHE = 'games-vNN'` 加一**（目前 v74）
 - 首頁 🔄 按鈕可以強制更新快取（使用者看到舊版時請他按）
 
 ## 新增遊戲的清單
@@ -39,7 +39,7 @@
 ### Gemini 合作流程
 - Gemini **讀不到 Claude 的暫存資料夾**。繪圖清單要寫成 `docs/gemini-artN.md` 推到 main，**同時把清單貼在對話裡**
 - Gemini 會開 `gemini/artN` 分支、只加圖片。使用者說「推送好了」→ `git checkout origin/gemini/artN -- <路徑>` 把圖拿進來，先拼成縮圖總覽看一遍品質，再接進遊戲
-- 已完成到 art7（`docs/gemini-art6.md`、`gemini-art7.md` 可當範本），下一批是 **art8**
+- 已完成到 art7（`docs/gemini-art6.md`、`gemini-art7.md` 可當範本）；art8（隧道山 `games/tunnel/img/tunnel.png`）已發出、等 Gemini 畫，下一批是 **art9**
 
 ## 測試方式
 - 本機：`python3 -m http.server 8765`（在 repo 根目錄），Playwright（容器已裝好，`require('playwright')`）
@@ -57,12 +57,12 @@
 
 ## 目前狀態與待辦（2026-12）
 - 最近完成：擠牛奶／紅綠燈／嘟嘟車（26 種車）／恐龍樂園（18 種）換成 Gemini 圖；吹蠟燭麥克風調靈敏；動物小鎮修煮東西閃爍、果實摘了馬上補
-- 🌟 **使用者正在挑新遊戲**，我提過的點子（還沒決定）：
-  1. 🚇 隧道猜猜看：聽車聲猜是哪台車（可直接用嘟嘟車 26 台的圖和聲音，不用畫圖）← 最推薦
-  2. 🏗️ 港口大吊車：吊彩色貨櫃上貨輪（要畫圖）
-  3. 🚀 火箭上太空：加燃料、倒數發射、太空探險（要畫圖）
-  4. 🚜 拖吊車救援：把卡在泥巴的車拉出來
-  5. 🍦 冰淇淋車：照動物要的口味疊冰淇淋
-  6. ☔ 下雨天踩水窪
+- 🚇 隧道猜猜看（`games/tunnel/`）已上線；隧道山目前是暫代的 `img/tunnel.svg`，Gemini 畫好 `tunnel.png` 後把程式裡的 src 換掉、sw.js 改列 png
+- 其他還沒做的新遊戲點子：
+  1. 🏗️ 港口大吊車：吊彩色貨櫃上貨輪（要畫圖）
+  2. 🚀 火箭上太空：加燃料、倒數發射、太空探險（要畫圖）
+  3. 🚜 拖吊車救援：把卡在泥巴的車拉出來
+  4. 🍦 冰淇淋車：照動物要的口味疊冰淇淋
+  5. ☔ 下雨天踩水窪
 - 還在用程式畫的：fire、carwash、road、construction、buzz 的車子；嘟嘟車路上的紅綠燈
 - 穿衣服（`games/dress/`）還在等新繪圖
