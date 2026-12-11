@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 512" width="1024" height="512">
+<!-- 暫代圖：等 Gemini 畫好 tunnel.png 就換掉 -->
+<g stroke="#4a2e1a" stroke-width="10" stroke-linejoin="round">
+<path d="M6 506 L6 300 C6 110 210 30 512 30 C814 30 1018 110 1018 300 L1018 506 Z" fill="#7cc95a"/>
+<path d="M120 200 C150 140 230 120 280 150" fill="none" stroke="#a6e07f" stroke-width="16" stroke-linecap="round"/>
+<path d="M6 506 L6 300 C6 250 40 220 130 220 C220 220 250 250 250 300 L250 506 Z" fill="#b9a487"/>
+<path d="M30 506 L30 310 C30 270 60 250 128 250 C196 250 226 270 226 310 L226 506 Z" fill="#2d2a33"/>
+<path d="M1018 506 L1018 300 C1018 250 984 220 894 220 C804 220 774 250 774 300 L774 506 Z" fill="#b9a487"/>
+<path d="M994 506 L994 310 C994 270 964 250 896 250 C828 250 798 270 798 310 L798 506 Z" fill="#2d2a33"/>
+</g>
+<g font-size="70" text-anchor="middle"><text x="390" y="200">🌳</text><text x="640" y="170">🌲</text><text x="520" y="330">🌼</text></g>
+</svg>

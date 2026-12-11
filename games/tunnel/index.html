@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#9fdcff">
+<link rel="manifest" href="../../manifest.webmanifest">
+<link rel="apple-touch-icon" href="../../icons/icon-180.png">
+<link rel="stylesheet" href="../../common/kid.css">
+<title>隧道猜猜看</title>
+<style>
+:root{--bg:#9fdcff;--accent:#ff8c1a}
+.top{position:absolute;left:0;right:0;top:0}
+.stage{position:absolute;inset:0;background:linear-gradient(#7fcbff,#dff4ff 60%)}
+#scene{position:absolute;left:0;right:0;top:0;overflow:hidden}
+#sun{position:absolute;right:6%;top:14%;font-size:min(12vh,12vw);pointer-events:none}
+.cloud{position:absolute;width:18vmin;height:7vmin;background:#fff;border-radius:7vmin;opacity:.9;pointer-events:none;animation:drift 60s linear infinite}
+.cloud::before,.cloud::after{content:"";position:absolute;background:#fff;border-radius:50%}
+.cloud::before{width:8vmin;height:8vmin;left:3vmin;top:-4vmin}.cloud::after{width:10vmin;height:10vmin;left:7vmin;top:-5.5vmin}
+@keyframes drift{from{transform:translateX(0)}to{transform:translateX(30vw)}}
+#hills{position:absolute;left:0;right:0;background:#a6e07f;border-radius:50% 50% 0 0/100% 100% 0 0;pointer-events:none}
+#grass{position:absolute;left:0;right:0;background:#7cc95a;pointer-events:none}
+#road{position:absolute;left:0;right:0;background:#5b5f66;pointer-events:none}
+#road::after{content:"";position:absolute;left:0;right:0;top:46%;height:6%;background:repeating-linear-gradient(90deg,#fff 0 6vw,transparent 6vw 12vw)}
+#tunnelWrap{position:absolute;z-index:3;cursor:pointer;-webkit-tap-highlight-color:transparent}
+#tunnelWrap.shake{animation:shake .25s linear infinite}
+@keyframes shake{25%{transform:translate(-2px,1px)}50%{transform:translate(2px,-1px)}75%{transform:translate(-1px,-1px)}}
+#tunnel{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.glow{position:absolute;border-radius:50%;background:radial-gradient(#fff6a8 0,#ffd84a 30%,rgba(255,216,74,0) 70%);opacity:0;transition:opacity .3s;pointer-events:none}
+#tunnelWrap.lit .glow{opacity:1;animation:blink .5s ease-in-out infinite alternate}
+@keyframes blink{from{transform:scale(.8)}to{transform:scale(1.1)}}
+.veh{position:absolute;overflow:hidden;pointer-events:none}
+.veh img{position:absolute;max-width:none;pointer-events:none}
+#car{position:absolute;left:0;top:0;z-index:2;cursor:pointer;-webkit-tap-highlight-color:transparent}
+#car .inner{position:relative;transform-origin:50% 100%}
+#car.hop .inner{animation:hop .5s}
+#car.drive .inner{animation:bump .18s linear infinite}
+@keyframes hop{40%{transform:translateY(-22%)}}
+@keyframes bump{50%{transform:translateY(-2%)}}
+#choices{position:absolute;left:0;right:0;bottom:0;display:flex;justify-content:center;align-items:center;gap:3vw;padding:0 3vw max(12px,env(safe-area-inset-bottom));z-index:6}
+.ch{position:relative;flex:none;border:0;border-radius:28px;background:#fff;box-shadow:0 8px 0 rgba(0,0,0,.15);cursor:pointer;-webkit-tap-highlight-color:transparent;display:flex;align-items:center;justify-content:center;transition:opacity .3s,transform .3s}
+.ch.in{animation:pop .4s cubic-bezier(.3,1.6,.5,1) both}
+@keyframes pop{from{transform:scale(0)}}
+.ch.no{animation:no .45s;opacity:.35}
+@keyframes no{20%{transform:translateX(-12px) rotate(-4deg)}40%{transform:translateX(12px) rotate(4deg)}60%{transform:translateX(-8px)}80%{transform:translateX(6px)}}
+.ch.yes{box-shadow:0 0 0 8px #ffd34d,0 8px 0 rgba(0,0,0,.15);transform:scale(1.08)}
+.ch.gone{opacity:0;transform:scale(.6);pointer-events:none}
+.ch:active{transform:translateY(4px)}
+#msg{position:absolute;left:50%;transform:translateX(-50%);top:max(14px,env(safe-area-inset-top));background:#fff;border-radius:24px;padding:10px 22px;font-size:clamp(18px,3.2vmin,28px);font-weight:800;box-shadow:0 4px 0 rgba(0,0,0,.08);white-space:nowrap;z-index:8;pointer-events:none;transition:opacity .3s}
+#stars{position:absolute;right:max(84px,calc(env(safe-area-inset-right) + 76px));top:max(12px,env(safe-area-inset-top));height:56px;padding:0 16px;border-radius:18px;background:rgba(255,255,255,.85);font-size:24px;font-weight:800;display:flex;align-items:center;gap:4px;z-index:8;box-shadow:0 3px 0 rgba(0,0,0,.12)}
+#again{position:absolute;right:max(12px,env(safe-area-inset-right));top:max(12px,env(safe-area-inset-top));z-index:8}
+#again.pulse{animation:pulse 1s ease-in-out infinite}
+@keyframes pulse{50%{transform:scale(1.15)}}
+#home{position:absolute;left:max(12px,env(safe-area-inset-left));top:max(12px,env(safe-area-inset-top));z-index:8}
+#start{position:absolute;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.25)}
+#start button{border:0;border-radius:40px;background:#ff8c1a;color:#fff;font-size:clamp(30px,6vmin,54px);font-weight:900;padding:4vmin 7vmin;box-shadow:0 10px 0 #c8650a;cursor:pointer;font-family:inherit;animation:pulse 1.4s ease-in-out infinite;-webkit-tap-highlight-color:transparent}
+.hide{display:none!important}
+@media (max-width:600px){#msg{top:calc(max(12px,env(safe-area-inset-top)) + 66px)}}
+</style>
+</head>
+<body>
+<div class="stage">
+  <div id="scene">
+    <div class="cloud" style="left:6%;top:12%"></div><div class="cloud" style="left:38%;top:6%;animation-duration:80s"></div>
+    <div id="sun" class="emoji">☀️</div>
+    <div id="hills"></div><div id="grass"></div><div id="road"></div>
+    <div id="car"><div class="inner"></div></div>
+    <div id="tunnelWrap" aria-label="再聽一次"><img id="tunnel" src="img/tunnel.svg" alt=""><div class="glow" id="glowL"></div><div class="glow" id="glowR"></div></div>
+  </div>
+  <div id="choices"></div>
+</div>
+<a class="round emoji" id="home" href="../../" aria-label="回到遊戲選單">🏠</a>
+<div id="msg">隧道裡面是誰呢？</div>
+<div id="stars"><span class="emoji">⭐</span><span id="starN">0</span></div>
+<button class="round emoji" id="again" aria-label="再聽一次">👂</button>
+<div id="start"><button><span class="emoji">🚇</span> 開始玩</button></div>
+<script src="../../common/kid.js"></script>
+<script>
+(() => {
+const $ = id => document.getElementById(id);
+const { tone, noise } = Kid;
+const later = []; const wait = (ms, f) => later.push(setTimeout(f, ms));
+const clearLater = () => { later.forEach(clearTimeout); later.length = 0; };
+
+/* ---------- 車子：圖在共用圖庫 games/town/img/，車頭朝右；BB = 圖在 512 畫布裡的範圍 [x, y, 寬, 高] ---------- */
+const BB = {'car': [33, 210, 446, 283], 'taxi': [27, 150, 458, 345], 'police-car': [27, 171, 458, 324], 'ambulance': [23, 135, 466, 360], 'fire-truck': [33, 193, 446, 300], 'bus': [33, 206, 446, 287], 'school-bus': [23, 147, 466, 348], 'double-decker': [23, 102, 466, 393], 'garbage-truck': [23, 145, 466, 350], 'mail-truck': [23, 163, 466, 332], 'ice-cream-truck': [29, 29, 454, 466], 'camper-van': [23, 133, 466, 362], 'jeep': [23, 167, 466, 328], 'race-car': [27, 248, 457, 247], 'motorcycle': [22, 33, 467, 462], 'bicycle': [24, 38, 464, 456], 'tractor': [33, 81, 448, 412], 'excavator': [22, 117, 467, 379], 'bulldozer': [22, 133, 467, 363], 'road-roller': [22, 143, 467, 352], 'dump-truck': [23, 169, 466, 326], 'cement-mixer': [23, 164, 466, 331], 'crane-truck': [23, 106, 466, 389], 'tow-truck': [23, 143, 466, 352], 'tanker-truck': [23, 132, 466, 363], 'train': [23, 53, 466, 442]};
+// 喇叭聲和嘟嘟車一樣；g = 聲音很像的放同一組，選項不會同時出現；e = 引擎聲（big 大車、small 小車、0 沒有）
+const siren = (a, b, n, d, ty = 'sine') => () => { for (let i = 0; i < n; i++) tone(i % 2 ? b : a, d, ty, .13, 0, i * d); };
+const V = (id, name, g, e, horn) => ({ id, name, g, e, horn });
+const VEHICLES = [
+  V('car', '小汽車', 'beep', 'small', () => { tone(420, .18, 'square', .1); tone(530, .18, 'square', .08); tone(420, .25, 'square', .1, 0, .25); tone(530, .25, 'square', .08, 0, .25); }),
+  V('taxi', '計程車', 'beep', 'small', () => { tone(480, .15, 'square', .1); tone(480, .15, 'square', .1, 0, .2); }),
+  V('police-car', '警車', 'siren', 'small', () => { tone(700, .7, 'sine', .14, 1.6); tone(1120, .7, 'sine', .14, .62, .7); tone(700, .7, 'sine', .14, 1.6, 1.4); tone(1120, .7, 'sine', .14, .62, 2.1); }),
+  V('ambulance', '救護車', 'siren', 'small', siren(960, 770, 6, .4)),
+  V('fire-truck', '消防車', 'siren', 'big', siren(880, 660, 6, .35, 'sawtooth')),
+  V('bus', '公車', 'low', 'big', () => { tone(230, .5, 'sawtooth', .1); tone(290, .5, 'sawtooth', .08); }),
+  V('school-bus', '校車', 'arp', 'big', () => { [523, 659, 784, 1047].forEach((f, i) => tone(f, .2, 'triangle', .14, 0, i * .16)); }),
+  V('double-decker', '雙層巴士', 'low', 'big', () => { tone(196, .45, 'sawtooth', .1); tone(247, .45, 'sawtooth', .08); tone(196, .5, 'sawtooth', .1, 0, .55); tone(247, .5, 'sawtooth', .08, 0, .55); }),
+  V('garbage-truck', '垃圾車', 'elise', 'big', () => { [659, 622, 659, 622, 659, 494, 587, 523, 440].forEach((f, i) => tone(f, .26, 'triangle', .14, 0, i * .22)); }), // 給愛麗絲
+  V('mail-truck', '郵務車', 'mail', 'small', () => { tone(1320, .5, 'sine', .14); tone(990, .7, 'sine', .14, 0, .3); }),
+  V('ice-cream-truck', '冰淇淋車', 'ice', 'small', () => { [784, 659, 784, 880, 784, 659, 523].forEach((f, i) => tone(f, .18, 'sine', .16, 0, i * .17)); }),
+  V('camper-van', '露營車', 'arp', 'small', () => { [392, 523, 659].forEach((f, i) => tone(f, .25, 'triangle', .14, 0, i * .2)); }),
+  V('jeep', '吉普車', 'beep', 'small', () => { tone(330, .12, 'square', .1); tone(330, .3, 'square', .1, 0, .18); }),
+  V('race-car', '賽車', 'race', 0, () => { tone(220, .9, 'sawtooth', .1, 4); tone(220, .9, 'sawtooth', .1, 4, 1); }),
+  V('motorcycle', '摩托車', 'moto', 0, () => { for (let i = 0; i < 6; i++) tone(90, .1, 'sawtooth', .12, 1.3, i * .1); tone(620, .12, 'square', .08, 0, .7); tone(620, .12, 'square', .08, 0, .86); }),
+  V('bicycle', '腳踏車', 'bell', 0, () => { for (let i = 0; i < 2; i++) { tone(2100, .25, 'sine', .1, 0, i * .22); tone(2650, .2, 'sine', .06, 0, i * .22); } }),
+  V('tractor', '拖拉機', 'putt', 'big', () => { for (let i = 0; i < 6; i++) tone(150, .15, 'square', .12, .8, i * .18); }),
+  V('excavator', '挖土機', 'back', 'big', () => { for (let i = 0; i < 4; i++) tone(1000, .2, 'square', .07, 0, i * .35); }),
+  V('bulldozer', '推土機', 'putt', 'big', () => { for (let i = 0; i < 4; i++) tone(120, .22, 'sawtooth', .12, .7, i * .26); }),
+  V('road-roller', '壓路機', 'back', 'big', () => { for (let i = 0; i < 5; i++) tone(900, .12, 'square', .07, 0, i * .25); }),
+  V('dump-truck', '砂石車', 'low', 'big', () => { tone(175, .6, 'sawtooth', .12); tone(220, .6, 'sawtooth', .09); }),
+  V('cement-mixer', '水泥車', 'low', 'big', () => { tone(200, .5, 'sawtooth', .1); tone(250, .5, 'sawtooth', .08); }),
+  V('crane-truck', '吊車', 'crane', 'big', () => { tone(260, .4, 'square', .09, 1.5); tone(390, .4, 'square', .09, .67, .45); }),
+  V('tow-truck', '拖吊車', 'siren', 'big', siren(600, 800, 8, .2, 'square')),
+  V('tanker-truck', '油罐車', 'low', 'big', () => { tone(147, .7, 'sawtooth', .12); tone(185, .7, 'sawtooth', .1); }),
+  V('train', '小火車', 'train', 'train', () => { tone(587, .55, 'sine', .12); tone(740, .55, 'sine', .1); tone(880, .55, 'sine', .08); tone(587, .7, 'sine', .12, 0, .65); tone(740, .7, 'sine', .1, 0, .65); tone(880, .7, 'sine', .08, 0, .65); }),
+];
+const byId = Object.fromEntries(VEHICLES.map(v => [v.id, v]));
+// 一開始先猜比較熟、聲音最好認的車，答對多了再全部出現
+const EASY = ['police-car', 'fire-truck', 'garbage-truck', 'ice-cream-truck', 'train', 'bicycle', 'race-car', 'excavator', 'motorcycle', 'school-bus'];
+
+// 引擎聲（從隧道裡傳出來，所以悶悶的）
+function engine(kind, d = 1.3) {
+  if (!kind) return;
+  if (kind === 'train') { for (let i = 0; i < 6; i++) noise(.16, 900, .8, .35, i * .22, 'bandpass'); return; }
+  const big = kind === 'big';
+  noise(d, big ? 160 : 260, 1, big ? .5 : .32, 0, 'lowpass');
+  tone(big ? 48 : 70, d, 'sawtooth', big ? .08 : .05);
+}
+// 依照喇叭有多長，算出大約幾秒（用來排下一句話）
+const HORN_LEN = { 'police-car': 2.9, ambulance: 2.5, 'fire-truck': 2.2, 'garbage-truck': 2.1, 'ice-cream-truck': 1.3, 'tow-truck': 1.7, 'race-car': 2, motorcycle: 1.1, 'road-roller': 1.2, excavator: 1.3, tractor: 1.1, bulldozer: 1.1, train: 1.4 };
+
+/* 剪掉留白的車子圖 */
+function vehBox(id, maxW, maxH) {
+  const [x, y, w, h] = BB[id], k = Math.min(maxW / w, maxH / h);
+  const box = document.createElement('div'); box.className = 'veh';
+  box.style.width = w * k + 'px'; box.style.height = h * k + 'px';
+  const im = document.createElement('img'); im.src = `../town/img/${id}.png`; im.alt = ''; im.draggable = false;
+  im.style.width = im.style.height = 512 * k + 'px'; im.style.left = -x * k + 'px'; im.style.top = -y * k + 'px';
+  box.appendChild(im); return box;
+}
+
+/* ---------- 版面 ---------- */
+const scene = $('scene'), tw = $('tunnelWrap'), carEl = $('car'), choicesEl = $('choices');
+// 隧道圖（1024×512）裡左右洞口的位置（比例）：中心 x、洞口高度
+const PORTAL = { lx: 128 / 1024, rx: 896 / 1024, w: 196 / 1024, top: 250 / 512 };
+let L = {};
+function layout() {
+  const W = innerWidth, H = innerHeight;
+  const sceneH = H * .62, roadH = sceneH * .2, roadY = sceneH - roadH * .35; // roadY：車子和隧道站的地面
+  const TW = Math.min(W * .62, (roadY - 70) * 2 * .95), TH = TW / 2;
+  const tx = W * .4 - TW / 2;
+  L = { W, H, sceneH, roadY, TW, TH, tx, ty: roadY - TH, right: tx + TW, VH: TH * (1 - PORTAL.top) * .85 };
+  scene.style.height = sceneH + 'px';
+  Object.assign($('road').style, { top: sceneH - roadH + 'px', height: roadH + 'px' });
+  Object.assign($('grass').style, { top: sceneH - roadH - sceneH * .06 + 'px', height: sceneH * .06 + 'px' });
+  Object.assign($('hills').style, { top: sceneH * .55 + 'px', height: sceneH * .45 + 'px', left: -W * .1 + 'px', right: -W * .1 + 'px' });
+  Object.assign(tw.style, { left: tx + 'px', top: L.ty + 'px', width: TW + 'px', height: TH + 'px' });
+  for (const [g, cx] of [['glowL', PORTAL.lx], ['glowR', PORTAL.rx]]) { const s = TW * PORTAL.w * 1.1; Object.assign($(g).style, { width: s + 'px', height: s * .7 + 'px', left: TW * cx - s / 2 + 'px', top: TH * (1 - (1 - PORTAL.top) * .7) - s * .35 + 'px' }); }
+  choicesEl.style.height = H - sceneH + 'px';
+  if (cur) { buildCar(); placeCar(carPos, 0); renderChoices(false); }
+}
+
+/* ---------- 遊戲 ---------- */
+let cur = null, opts = [], peek = 0, busy = true, stars = Kid.store.get('tunnel-stars', 0), lastId = null, carPos = 'hide';
+$('starN').textContent = stars;
+const msg = t => { $('msg').textContent = t; };
+
+function buildCar() {
+  const inner = carEl.querySelector('.inner'); inner.innerHTML = '';
+  const b = vehBox(cur.id, L.VH * 1.9, L.VH); inner.appendChild(b);
+  L.cw = parseFloat(b.style.width); L.ch = parseFloat(b.style.height);
+}
+// 車子位置：hide 在隧道裡、peek1/peek2 車頭露出來、out 開出來停在右邊、gone 開走
+function carX(pos) {
+  const { right, W, cw, tx, TW } = L;
+  if (pos === 'hide') return tx + TW / 2 - cw / 2;
+  if (pos === 'peek1') return right - cw * .72;
+  if (pos === 'peek2') return right - cw * .45;
+  if (pos === 'out') return Math.min(W - cw - 10, right + (W - right - cw) / 2);
+  return W + 40;
+}
+function placeCar(pos, sec) {
+  carPos = pos;
+  carEl.style.transition = sec ? `transform ${sec}s ease-in-out` : 'none';
+  carEl.style.transform = `translate(${carX(pos)}px,${L.roadY - L.ch}px)`;
+}
+
+function pickRound() {
+  const n = stars < 4 ? 2 : 3;
+  const pool = stars < 8 ? EASY : VEHICLES.map(v => v.id);
+  const cand = pool.filter(id => id !== lastId);
+  cur = byId[Kid.pick(cand)]; lastId = cur.id;
+  const others = Kid.shuffle(VEHICLES.filter(v => v.g !== cur.g && (stars < 8 ? EASY.includes(v.id) : true)));
+  const chosen = [cur];
+  for (const v of others) { if (chosen.length >= n) break; if (!chosen.some(c => c.g === v.g)) chosen.push(v); }
+  opts = Kid.shuffle(chosen).map(v => ({ v, no: false }));
+}
+function renderChoices(anim) {
+  choicesEl.innerHTML = '';
+  const n = opts.length, bh = (L.H - L.sceneH) * .78, bw = Math.min(bh * 1.45, (L.W * .9) / n - 24);
+  opts.forEach((o, i) => {
+    const b = document.createElement('button'); b.className = 'ch' + (anim ? ' in' : '') + (o.no ? ' no' : '');
+    b.style.width = bw + 'px'; b.style.height = bh + 'px'; if (anim) b.style.animationDelay = i * .12 + 's';
+    b.setAttribute('aria-label', o.v.name); b.appendChild(vehBox(o.v.id, bw * .8, bh * .74));
+    b.addEventListener('pointerdown', e => { e.preventDefault(); choose(i, b); });
+    o.el = b; choicesEl.appendChild(b);
+  });
+}
+
+function listen(afterVoice = 0) {
+  const v = cur; if (!v) return;
+  tw.classList.add('shake', 'lit'); $('again').classList.remove('pulse');
+  const t0 = afterVoice;
+  wait(t0 * 1000, () => {
+    engine(v.e);
+    wait(v.e ? 600 : 0, () => {
+      v.horn();
+      const r = tw.getBoundingClientRect();
+      for (let i = 0; i < 3; i++) wait(i * 350, () => Kid.fx(Kid.pick(['🎵', '🎶', '❓']), r.left + r.width * Kid.pick([PORTAL.lx, PORTAL.rx]), r.top + r.height * .7, { vx: Kid.rand(-60, 60), vy: -260, g: 120, life: 1.6, size: 44 }));
+      wait(((HORN_LEN[v.id] || .9) + .3) * 1000, () => { tw.classList.remove('shake', 'lit'); if (!busy) $('again').classList.add('pulse'); });
+    });
+  });
+}
+
+function newRound() {
+  clearLater();
+  pickRound(); peek = 0; busy = false;
+  buildCar(); placeCar('hide', 0); carEl.classList.remove('drive', 'hop');
+  renderChoices(true);
+  msg('隧道裡面是誰呢？'); Kid.say('隧道裡面是誰呢？聽聽看！');
+  listen(2.4);
+}
+
+function choose(i, el) {
+  if (busy) return;
+  const o = opts[i]; if (o.no) return;
+  clearLater(); tw.classList.remove('shake', 'lit'); $('again').classList.remove('pulse');
+  if (o.v === cur) return win(el);
+  o.no = true; el.classList.remove('in'); void el.offsetWidth; el.classList.add('no');
+  tone(330, .25, 'sine', .14, .6); Kid.vib(30);
+  peek = Math.min(2, peek + 1);
+  placeCar('peek' + peek, .8); carEl.classList.add('drive'); wait(800, () => carEl.classList.remove('drive'));
+  msg('再聽聽看'); Kid.say('不是喔，再聽聽看');
+  listen(1.8);
+  // 只剩一個沒選過的就是答案了
+}
+
+function win(el) {
+  busy = true;
+  el.classList.add('yes'); opts.forEach(o => { if (o.el !== el) o.el.classList.add('gone'); });
+  Kid.bingo(); Kid.vib([10, 30, 10]);
+  engine(cur.e, 1.4);
+  carEl.classList.add('drive'); placeCar('out', 1.4);
+  stars++; Kid.store.set('tunnel-stars', stars);
+  wait(1400, () => {
+    carEl.classList.remove('drive'); carEl.classList.remove('hop'); void carEl.offsetWidth; carEl.classList.add('hop');
+    msg(`是${cur.name}！`); Kid.say(cur.name);
+    const r = carEl.getBoundingClientRect(); Kid.burst(r.left + r.width / 2, r.top + r.height * .4, ['⭐', '✨', '💖'], 8, 44);
+    $('starN').textContent = stars;
+    wait(1300, () => cur.horn());
+    const hl = (HORN_LEN[cur.id] || .9) * 1000;
+    if (stars % 5 === 0) wait(1600 + hl, () => { Kid.party(); Kid.say('好棒！'); });
+    wait(2300 + hl + (stars % 5 === 0 ? 1600 : 0), () => {
+      engine(cur.e, 1.2); carEl.classList.add('drive'); placeCar('gone', 1.3);
+      wait(1500, newRound);
+    });
+  });
+}
+
+// 點隧道或耳朵：再聽一次；車子開出來時點它會按喇叭
+const again = e => { e.preventDefault(); if (busy || !cur) return; clearLater(); listen(0); };
+tw.addEventListener('pointerdown', again); $('again').addEventListener('pointerdown', again);
+carEl.addEventListener('pointerdown', () => { if (carPos === 'out' && cur) { cur.horn(); carEl.classList.remove('hop'); void carEl.offsetWidth; carEl.classList.add('hop'); } });
+$('start').addEventListener('pointerdown', e => { e.preventDefault(); Kid.audio(); $('start').classList.add('hide'); newRound(); });
+
+addEventListener('resize', layout); layout();
+window.__tunnel = { get cur() { return cur; }, get opts() { return opts; }, get busy() { return busy; }, get stars() { return stars; }, get carPos() { return carPos; } };
+})();
+</script>
+</body>
+</html>
