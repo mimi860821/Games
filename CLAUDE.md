@@ -21,7 +21,7 @@
   - `common/voice.js` + `common/voice/list.js` + `common/voice/*.mp3`：預錄配音，`Kid.say(字串)` 會自動找
   - `common/vehicles.js`：舊的程式畫車子（fire、carwash、road、construction、buzz 還在用）
 - 共用圖庫 `games/town/img/`（約 150 張：動物、車子、食物…），其他遊戲用 `../town/img/xxx.png` 引用
-- `sw.js`：離線快取。**FILES 要逐一列出每個檔案（含每張 png、mp3）**，少列會離線缺圖；列了不存在的檔案會讓整個快取安裝失敗。**每次改任何檔案都要把 `CACHE = 'games-vNN'` 加一**（目前 v75）
+- `sw.js`：離線快取。**FILES 要逐一列出每個檔案（含每張 png、mp3）**，少列會離線缺圖；列了不存在的檔案會讓整個快取安裝失敗。**每次改任何檔案都要把 `CACHE = 'games-vNN'` 加一**（目前 v76）
 - 首頁 🔄 按鈕可以強制更新快取（使用者看到舊版時請他按）
 
 ## 新增遊戲的清單
@@ -39,7 +39,7 @@
 ### Gemini 合作流程
 - Gemini **讀不到 Claude 的暫存資料夾**。繪圖清單要寫成 `docs/gemini-artN.md` 推到 main，**同時把清單貼在對話裡**
 - Gemini 會開 `gemini/artN` 分支、只加圖片。使用者說「推送好了」→ `git checkout origin/gemini/artN -- <路徑>` 把圖拿進來，先拼成縮圖總覽看一遍品質，再接進遊戲
-- 已完成到 art7（`docs/gemini-art6.md`、`gemini-art7.md` 可當範本）；art8（隧道山 `games/tunnel/img/tunnel.png`）已發出、等 Gemini 畫，下一批是 **art9**
+- 已完成到 art7（`docs/gemini-art6.md`、`gemini-art7.md` 可當範本）；art8（隧道山 `games/tunnel/img/tunnel.png`）、art9（恐龍 10 種，`games/dino/` 裡的 `WAITING` 清單）已發出、等 Gemini 畫，下一批是 **art10**
 
 ## 測試方式
 - 本機：`python3 -m http.server 8765`（在 repo 根目錄），Playwright（容器已裝好，`require('playwright')`）

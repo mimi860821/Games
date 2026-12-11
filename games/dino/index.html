@@ -84,11 +84,15 @@ function stomp(n = 3) { for (let i = 0; i < n; i++) { K.tone(60, .25, 'sine', .5
 
 /* ---------- 孵恐龍蛋 ---------- */
 const EGG = [['#a8e6a0', '#6cc062'], ['#ffd27a', '#f0a73a'], ['#b9d8ff', '#6fa8f0'], ['#ffc2d6', '#f08fb0'], ['#e2ccff', '#b18af0']];
-// 八種恐龍（圖在 img/：寶寶 baby-*.png、大恐龍 *.png、化石 fossil-*.png，朝右）
-const NAMES = { 'brontosaurus': '腕龍', 't-rex': '暴龍', 'triceratops': '三角龍', 'stegosaurus': '劍龍', 'ankylosaurus': '甲龍', 'pterodactyl': '翼龍', 'parasaurolophus': '副櫛龍', 'spinosaurus': '棘龍',
+// 各種恐龍（圖在 img/：寶寶 baby-*.png、大恐龍 *.png、化石 fossil-*.png，朝右）
+const NAMES = { 'brontosaurus': '腕龍', 't-rex': '暴龍', 'triceratops': '三角龍', 'stegosaurus': '劍龍', 'ankylosaurus': '甲龍', 'pterodactyl': '翼手龍', 'parasaurolophus': '副櫛龍', 'spinosaurus': '棘龍',
   'velociraptor': '迅猛龍', 'pachycephalosaurus': '腫頭龍', 'styracosaurus': '戟龍', 'dilophosaurus': '雙冠龍', 'iguanodon': '禽龍',
-  'maiasaura': '慈母龍', 'oviraptor': '竊蛋龍', 'therizinosaurus': '鐮刀龍', 'gallimimus': '似鳥龍', 'diplodocus': '梁龍' };
-const KINDS = Object.keys(NAMES), IM = {};
+  'maiasaura': '慈母龍', 'oviraptor': '竊蛋龍', 'therizinosaurus': '鐮刀龍', 'gallimimus': '似鳥龍', 'diplodocus': '梁龍',
+  'plesiosaurus': '蛇頸龍', 'apatosaurus': '雷龍', 'psittacosaurus': '鸚鵡龍', 'guanlong': '冠龍', 'tuojiangosaurus': '沱江龍',
+  'dimetrodon': '異齒龍', 'allosaurus': '異特龍', 'giganotosaurus': '巨大龍', 'torosaurus': '牛角龍', 'protoceratops': '原角龍' };
+// 還在等 Gemini 畫圖的恐龍（圖放進 img/ 之後從這裡拿掉，並把圖加進 sw.js）
+const WAITING = ['plesiosaurus', 'apatosaurus', 'psittacosaurus', 'guanlong', 'tuojiangosaurus', 'dimetrodon', 'allosaurus', 'giganotosaurus', 'torosaurus', 'protoceratops'];
+const KINDS = Object.keys(NAMES).filter(k => !WAITING.includes(k)), IM = {};
 const img = n => { if (!IM[n]) { IM[n] = new Image(); IM[n].src = `img/${n}.png`; } return IM[n]; };
 KINDS.forEach(k => { img(k); img('baby-' + k); img('fossil-' + k); }); ['egg', 'egg-crack', 'egg-open', 'rock', 'shell'].forEach(img);
 let bag = [];
