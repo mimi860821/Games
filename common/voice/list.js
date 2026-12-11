@@ -664,5 +664,7 @@ window.KID_VOICE_LIST = {
 "似鳥龍寶寶出生了！": "d-baby-gallimimus",
 "找到似鳥龍的化石了！": "d-fossil-gallimimus",
 "梁龍寶寶出生了！": "d-baby-diplodocus",
-"找到梁龍的化石了！": "d-fossil-diplodocus"
+"找到梁龍的化石了！": "d-fossil-diplodocus",
+"隧道裡面是誰呢？聽聽看！": "tunnel-01",
+"不是喔，再聽聽看": "tunnel-02"
 };
