@@ -91,7 +91,7 @@ const NAMES = { 'brontosaurus': '腕龍', 't-rex': '暴龍', 'triceratops': '三
   'plesiosaurus': '蛇頸龍', 'apatosaurus': '雷龍', 'psittacosaurus': '鸚鵡龍', 'guanlong': '冠龍', 'tuojiangosaurus': '沱江龍',
   'dimetrodon': '異齒龍', 'allosaurus': '異特龍', 'giganotosaurus': '巨大龍', 'torosaurus': '牛角龍', 'protoceratops': '原角龍' };
 // 還在等 Gemini 畫圖的恐龍（圖放進 img/ 之後從這裡拿掉，並把圖加進 sw.js）
-const WAITING = ['plesiosaurus', 'apatosaurus', 'psittacosaurus', 'guanlong', 'tuojiangosaurus', 'dimetrodon', 'allosaurus', 'giganotosaurus', 'torosaurus', 'protoceratops'];
+const WAITING = ['torosaurus'];
 const KINDS = Object.keys(NAMES).filter(k => !WAITING.includes(k)), IM = {};
 const img = n => { if (!IM[n]) { IM[n] = new Image(); IM[n].src = `img/${n}.png`; } return IM[n]; };
 KINDS.forEach(k => { img(k); img('baby-' + k); img('fossil-' + k); }); ['egg', 'egg-crack', 'egg-open', 'rock', 'shell'].forEach(img);
