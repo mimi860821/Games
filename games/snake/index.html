@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#9ee07a">
+<link rel="manifest" href="../../manifest.webmanifest">
+<link rel="apple-touch-icon" href="../../icons/icon-180.png">
+<link rel="stylesheet" href="../../common/kid.css">
+<title>小蛇吃水果</title>
+<style>
+:root{--accent:#ff8c1a}
+html,body{margin:0;height:100%;overflow:hidden;background:#9ee07a}
+#cv{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
+#home{position:absolute;left:max(12px,env(safe-area-inset-left));top:max(12px,env(safe-area-inset-top));z-index:8}
+#len{position:absolute;right:max(12px,env(safe-area-inset-right));top:max(12px,env(safe-area-inset-top));height:56px;padding:0 16px;border-radius:18px;background:rgba(255,255,255,.85);font-size:24px;font-weight:800;display:flex;align-items:center;gap:6px;z-index:8;box-shadow:0 3px 0 rgba(0,0,0,.12);color:#3b3355}
+#msg{position:absolute;left:50%;transform:translateX(-50%);top:max(14px,env(safe-area-inset-top));background:#fff;border-radius:24px;padding:10px 22px;font-size:clamp(18px,3.2vmin,28px);font-weight:800;box-shadow:0 4px 0 rgba(0,0,0,.08);white-space:nowrap;z-index:8;pointer-events:none;color:#3b3355}
+#start{position:absolute;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.25)}
+#start button{border:0;border-radius:40px;background:#ff8c1a;color:#fff;font-size:clamp(30px,6vmin,54px);font-weight:900;padding:4vmin 7vmin;box-shadow:0 10px 0 #c8650a;cursor:pointer;font-family:inherit;animation:pulse 1.4s ease-in-out infinite;-webkit-tap-highlight-color:transparent}
+@keyframes pulse{50%{transform:scale(1.08)}}
+.hide{display:none!important}
+@media (max-width:600px){#msg{top:calc(max(12px,env(safe-area-inset-top)) + 66px)}}
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<a class="round emoji" id="home" href="../../" aria-label="回到遊戲選單">🏠</a>
+<div id="msg">點一點，帶小蛇去吃水果</div>
+<div id="len"><span class="emoji">🐍</span><span id="lenN">3</span></div>
+<div id="start"><button><span class="emoji">🐍</span> 開始</button></div>
+<script src="../../common/kid.js"></script>
+<script>
+(() => {
+'use strict';
+const $ = id => document.getElementById(id);
+const cv = $('cv'), cx = cv.getContext('2d');
+// 水果：圖、名字、蛇身顏色
+const FRUITS = [
+  ['apple', '蘋果', '#ef4d3c'], ['banana', '香蕉', '#ffd23f'], ['strawberry', '草莓', '#ff5f7e'], ['watermelon', '西瓜', '#4cbf56'],
+  ['orange', '橘子', '#ff9a1f'], ['pear', '梨子', '#c9dc4a'], ['peach', '桃子', '#ffa3a3'], ['green-apple', '青蘋果', '#7ad151'],
+].map(([id, n, c]) => { const im = new Image(); im.src = `../town/img/${id}.png`; return { id, n, c, im }; });
+const GOAL = 12, START = 3;
+let W, H, DPR, cols, rows, cell, ox, oy;
+let snake = [], prev = [], dir = { x: 1, y: 0 }, nextDir = null, food = null, colorsOf = [], stepMs = 520, last = 0, running = false, lastTap = 0, eating = 0, celebrate = false;
+
+function layout() {
+  DPR = Math.min(2, window.devicePixelRatio || 1);
+  W = innerWidth; H = innerHeight; cv.width = W * DPR; cv.height = H * DPR; cx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  const top = W <= 600 ? 136 : 80, pad = 12;
+  const aw = W - pad * 2, ah = H - top - pad;
+  if (!cols) { if (aw >= ah) { cols = 12; rows = 7; } else { cols = 7; rows = 11; } }
+  cell = Math.floor(Math.min(aw / cols, ah / rows));
+  ox = Math.round((W - cell * cols) / 2); oy = Math.round(top + (ah - cell * rows) / 2);
+}
+
+function reset() {
+  const y = Math.floor(rows / 2);
+  snake = []; for (let i = 0; i < START; i++) snake.push({ x: 2 - i + 1, y });
+  prev = snake.map(p => ({ ...p })); colorsOf = snake.map(() => '#5cc85a');
+  dir = { x: 1, y: 0 }; nextDir = null; stepMs = 520; placeFood(); updLen();
+}
+function updLen() { $('lenN').textContent = snake.length; }
+
+function placeFood() {
+  const free = [];
+  for (let x = 0; x < cols; x++) for (let y = 0; y < rows; y++) if (!snake.some(p => p.x === x && p.y === y) && Math.abs(x - snake[0].x) + Math.abs(y - snake[0].y) > 2) free.push({ x, y });
+  const f = Kid.pick(FRUITS.filter(f => !food || f !== food.f));
+  food = { ...Kid.pick(free), f, born: performance.now() };
+}
+
+function setDir(d) {
+  const cur = nextDir || dir;
+  if (d.x === -cur.x && d.y === -cur.y && snake.length > 1) return false;   // 不能直接掉頭
+  nextDir = d; return true;
+}
+
+function step() {
+  if (nextDir) { dir = nextDir; nextDir = null; }
+  else if (performance.now() - lastTap > 4500 && food) autoSteer();      // 一陣子沒點：自己慢慢找水果
+  prev = snake.map(p => ({ ...p }));
+  const h = snake[0], n = { x: (h.x + dir.x + cols) % cols, y: (h.y + dir.y + rows) % rows };
+  snake.unshift(n);
+  if (food && n.x === food.x && n.y === food.y) eat();
+  else snake.pop();
+  if (prev.length < snake.length) prev.push({ ...prev[prev.length - 1] });
+  // 每一步輕輕的腳步聲
+  Kid.tone(260 + (snake.length % 4) * 30, .04, 'sine', .03);
+}
+
+function autoSteer() {
+  const h = snake[0];
+  const wrap = (d, n) => { d = ((d % n) + n) % n; return d > n / 2 ? d - n : d; };
+  const dx = wrap(food.x - h.x, cols), dy = wrap(food.y - h.y, rows);
+  const opts = [];
+  if (dx) opts.push({ x: Math.sign(dx), y: 0 });
+  if (dy) opts.push({ x: 0, y: Math.sign(dy) });
+  for (const o of opts) if (!(o.x === -dir.x && o.y === -dir.y)) { if (o.x !== dir.x || o.y !== dir.y) { dir = o; } return; }
+}
+
+function eat() {
+  const f = food.f, px = ox + (food.x + .5) * cell, py = oy + (food.y + .5) * cell;
+  colorsOf.unshift(f.c);
+  Kid.bingo(); Kid.vib(20); Kid.say(f.n);
+  Kid.burst(px, py, ['✨', '⭐', '💖'], 6, 34);
+  $('msg').textContent = `好吃！${f.n}`;
+  eating = performance.now(); updLen();
+  stepMs = Math.max(380, 520 - (snake.length - START) * 12);
+  food = null;
+  if (snake.length >= GOAL) return win();
+  setTimeout(placeFood, 400);
+}
+
+function win() {
+  celebrate = true; running = false;
+  $('msg').textContent = '小蛇變好長喔！好棒！';
+  Kid.say('小蛇變好長喔！好棒！'); Kid.party();
+  let k = 0;
+  const shrink = () => {
+    if (snake.length > START) {
+      const t = snake.pop(); prev.pop(); colorsOf.pop(); updLen();
+      Kid.burst(ox + (t.x + .5) * cell, oy + (t.y + .5) * cell, ['⭐'], 2, 26); Kid.tone(700 + k++ * 40, .06, 'triangle', .06);
+      setTimeout(shrink, 160);
+    } else {
+      setTimeout(() => { celebrate = false; running = true; last = performance.now(); placeFood(); $('msg').textContent = '再吃水果吧！'; }, 900);
+    }
+  };
+  setTimeout(shrink, 2600);
+}
+
+// ---------- 繪圖 ----------
+function cellCenter(p) { return { x: ox + (p.x + .5) * cell, y: oy + (p.y + .5) * cell }; }
+function lerpPos(i, t) {
+  const a = prev[i] || snake[i], b = snake[i];
+  if (Math.abs(a.x - b.x) > 1 || Math.abs(a.y - b.y) > 1) return cellCenter(b);   // 穿牆：直接跳
+  return { x: ox + ((a.x + (b.x - a.x) * t) + .5) * cell, y: oy + ((a.y + (b.y - a.y) * t) + .5) * cell };
+}
+
+function draw(now) {
+  if (running && now - last >= stepMs) { last = now; step(); }
+  const t = running ? Math.min(1, (now - last) / stepMs) : 1;
+  cx.fillStyle = '#9ee07a'; cx.fillRect(0, 0, W, H);
+  // 草地格子
+  for (let x = 0; x < cols; x++) for (let y = 0; y < rows; y++) {
+    cx.fillStyle = (x + y) % 2 ? '#b6ea8f' : '#a8e47f';
+    cx.fillRect(ox + x * cell, oy + y * cell, cell, cell);
+  }
+  cx.strokeStyle = '#6fb34c'; cx.lineWidth = 4; cx.strokeRect(ox - 2, oy - 2, cols * cell + 4, rows * cell + 4);
+
+  // 水果
+  if (food) {
+    const c = cellCenter(food), age = (now - food.born) / 300, s = Math.max(.01, Math.min(1, age)) * (1 + Math.sin(now / 250) * .06);
+    cx.fillStyle = 'rgba(0,0,0,.12)'; cx.beginPath(); cx.ellipse(c.x, c.y + cell * .36, cell * .32 * s, cell * .1 * s, 0, 0, 7); cx.fill();
+    const im = food.f.im, z = cell * 1.1 * s;
+    if (im.complete && im.naturalWidth) cx.drawImage(im, c.x - z / 2, c.y - z / 2 - cell * .04, z, z);
+  }
+
+  // 蛇（從尾巴畫到頭）
+  const r = cell * .4, pts = snake.map((_, i) => lerpPos(i, t));
+  // 身體之間的連接（穿牆的地方不連）
+  cx.lineCap = 'round';
+  for (let i = snake.length - 1; i > 0; i--) {
+    const a = pts[i], b = pts[i - 1]; if (Math.hypot(a.x - b.x, a.y - b.y) > cell * 1.5) continue;
+    cx.strokeStyle = '#4a3423'; cx.lineWidth = r * 1.25 + Math.max(4, cell * .1); cx.beginPath(); cx.moveTo(a.x, a.y); cx.lineTo(b.x, b.y); cx.stroke();
+  }
+  for (let i = snake.length - 1; i > 0; i--) {
+    const a = pts[i], b = pts[i - 1]; if (Math.hypot(a.x - b.x, a.y - b.y) > cell * 1.5) continue;
+    cx.strokeStyle = colorsOf[i] || '#5cc85a'; cx.lineWidth = r * 1.25; cx.beginPath(); cx.moveTo(a.x, a.y); cx.lineTo(b.x, b.y); cx.stroke();
+  }
+  for (let i = snake.length - 1; i >= 0; i--) {
+    const p = lerpPos(i, t), col = colorsOf[i] || '#5cc85a', rr = i === 0 ? r * 1.12 : r * (1 - i / (snake.length * 3));
+    cx.fillStyle = col; cx.strokeStyle = '#4a3423'; cx.lineWidth = Math.max(2, cell * .05);
+    cx.beginPath(); cx.arc(p.x, p.y, rr, 0, 7); cx.fill(); cx.stroke();
+    if (i > 0) { cx.fillStyle = 'rgba(255,255,255,.35)'; cx.beginPath(); cx.arc(p.x - rr * .3, p.y - rr * .3, rr * .28, 0, 7); cx.fill(); }
+  }
+  // 頭：眼睛、舌頭、臉紅
+  if (snake.length) {
+    const h = lerpPos(0, t), d = dir, rr = r * 1.12;
+    const ex = -d.y, ey = d.x; // 垂直方向
+    const eat = now - eating < 300;
+    if (!eat && Math.floor(now / 700) % 3 === 0) {
+      cx.strokeStyle = '#e8483b'; cx.lineWidth = Math.max(2, cell * .05); cx.beginPath();
+      const tx = h.x + d.x * rr, ty = h.y + d.y * rr; cx.moveTo(tx, ty); cx.lineTo(tx + d.x * rr * .5, ty + d.y * rr * .5);
+      cx.lineTo(tx + d.x * rr * .7 + ex * rr * .15, ty + d.y * rr * .7 + ey * rr * .15); cx.moveTo(tx + d.x * rr * .5, ty + d.y * rr * .5);
+      cx.lineTo(tx + d.x * rr * .7 - ex * rr * .15, ty + d.y * rr * .7 - ey * rr * .15); cx.stroke();
+    }
+    for (const s of [-1, 1]) {
+      const x = h.x + d.x * rr * .3 + ex * rr * .42 * s, y = h.y + d.y * rr * .3 + ey * rr * .42 * s;
+      cx.fillStyle = '#fff'; cx.beginPath(); cx.arc(x, y, rr * .3, 0, 7); cx.fill(); cx.strokeStyle = '#4a3423'; cx.lineWidth = 2; cx.stroke();
+      cx.fillStyle = '#2b2233'; cx.beginPath();
+      if (eat || celebrate) { cx.arc(x, y + rr * .05, rr * .16, Math.PI, 0); cx.lineWidth = 3; cx.stroke(); }
+      else { cx.arc(x + d.x * rr * .1, y + d.y * rr * .1, rr * .15, 0, 7); cx.fill(); }
+    }
+    cx.fillStyle = 'rgba(255,120,140,.5)';
+    for (const s of [-1, 1]) { cx.beginPath(); cx.arc(h.x - d.x * rr * .2 + ex * rr * .68 * s, h.y - d.y * rr * .2 + ey * rr * .68 * s, rr * .14, 0, 7); cx.fill(); }
+  }
+  requestAnimationFrame(draw);
+}
+
+// ---------- 操作：點畫面，小蛇往那邊轉 ----------
+cv.addEventListener('pointerdown', e => {
+  e.preventDefault(); if (!running || !snake.length) return;
+  lastTap = performance.now();
+  const h = cellCenter(snake[0]), dx = e.clientX - h.x, dy = e.clientY - h.y;
+  if (Math.abs(dx) < cell * .3 && Math.abs(dy) < cell * .3) return;
+  const horiz = { x: Math.sign(dx), y: 0 }, vert = { x: 0, y: Math.sign(dy) };
+  const first = Math.abs(dx) >= Math.abs(dy) ? horiz : vert, second = first === horiz ? vert : horiz;
+  if (!setDir(first) && (second.x || second.y)) setDir(second);
+  Kid.tone(600, .05, 'triangle', .05);
+});
+addEventListener('keydown', e => {
+  const m = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.key];
+  if (m && running) { lastTap = performance.now(); setDir({ x: m[0], y: m[1] }); }
+});
+addEventListener('resize', layout);
+$('start').addEventListener('pointerdown', e => {
+  e.preventDefault(); Kid.audio(); $('start').classList.add('hide');
+  Kid.say('點一點，帶小蛇去吃水果'); lastTap = performance.now();
+  running = true; last = performance.now();
+});
+
+layout(); reset(); requestAnimationFrame(draw);
+window.__snake = { get snake() { return snake; }, get food() { return food; }, get running() { return running; }, get cell() { return cell; }, get origin() { return { ox, oy }; }, get dir() { return dir; } };
+})();
+</script>
+</body>
+</html>

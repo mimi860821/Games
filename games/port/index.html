@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#8fd3ff">
+<link rel="manifest" href="../../manifest.webmanifest">
+<link rel="apple-touch-icon" href="../../icons/icon-180.png">
+<link rel="stylesheet" href="../../common/kid.css">
+<title>港口大吊車</title>
+<style>
+:root{--accent:#ff8c1a}
+html,body{margin:0;height:100%;overflow:hidden;background:#8fd3ff}
+#cv{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
+#home{position:absolute;left:max(12px,env(safe-area-inset-left));top:max(12px,env(safe-area-inset-top));z-index:8}
+#msg{position:absolute;left:50%;transform:translateX(-50%);top:max(14px,env(safe-area-inset-top));background:#fff;border-radius:24px;padding:10px 22px;font-size:clamp(18px,3.2vmin,28px);font-weight:800;box-shadow:0 4px 0 rgba(0,0,0,.08);white-space:nowrap;z-index:8;pointer-events:none;display:flex;align-items:center;gap:10px;color:#3b3355}
+#msg i{display:inline-block;width:1.6em;height:.9em;border-radius:4px;border:3px solid #4a3423}
+#ships{position:absolute;right:max(12px,env(safe-area-inset-right));top:max(12px,env(safe-area-inset-top));height:56px;padding:0 16px;border-radius:18px;background:rgba(255,255,255,.85);font-size:24px;font-weight:800;display:flex;align-items:center;gap:4px;z-index:8;box-shadow:0 3px 0 rgba(0,0,0,.12)}
+#start{position:absolute;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.25)}
+#start button{border:0;border-radius:40px;background:#ff8c1a;color:#fff;font-size:clamp(30px,6vmin,54px);font-weight:900;padding:4vmin 7vmin;box-shadow:0 10px 0 #c8650a;cursor:pointer;font-family:inherit;animation:pulse 1.4s ease-in-out infinite;-webkit-tap-highlight-color:transparent}
+@keyframes pulse{50%{transform:scale(1.08)}}
+.hide{display:none!important}
+@media (max-width:600px){#msg{top:calc(max(12px,env(safe-area-inset-top)) + 66px)}}
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<a class="round emoji" id="home" href="../../" aria-label="回到遊戲選單">🏠</a>
+<div id="msg"><span>點點貨櫃</span></div>
+<div id="ships"><span class="emoji">🚢</span><span id="shipN">0</span></div>
+<div id="start"><button><span class="emoji">🏗️</span> 開始吊貨櫃</button></div>
+<script src="../../common/kid.js"></script>
+<script>
+(() => {
+'use strict';
+const $ = id => document.getElementById(id);
+const cv = $('cv'), cx = cv.getContext('2d');
+const COLORS = [
+  { n: '紅色', c: '#e8483b', d: '#b8302a', e: '🟥' },
+  { n: '黃色', c: '#ffcf33', d: '#d9a514', e: '🟨' },
+  { n: '藍色', c: '#3b82e8', d: '#2a5fb0', e: '🟦' },
+  { n: '綠色', c: '#4cbf56', d: '#338a3b', e: '🟩' },
+  { n: '橘色', c: '#ff8c1a', d: '#c8650a', e: '🟧' },
+  { n: '紫色', c: '#9b5de5', d: '#6f3eb0', e: '🟪' },
+];
+const LINE = '#4a3423';
+let W = 0, H = 0, DPR = 1, S = {};          // S：場景座標
+let dock = [], ship = null, crane = null, busy = true, ships = Kid.store.get('port-ships', 0), t0 = performance.now(), wobble = null;
+$('shipN').textContent = ships;
+
+function layout() {
+  DPR = Math.min(2, window.devicePixelRatio || 1);
+  W = innerWidth; H = innerHeight; cv.width = W * DPR; cv.height = H * DPR; cx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  // 場景框：最多 4:3 高，貼在畫面底部
+  const sw = W, sh = Math.min(H, W * .78), oy = H - sh;
+  const cw = Math.min(sw * .105, sh * .17), ch = cw * .56;
+  S = { sw, sh, oy, cw, ch,
+    ground: oy + sh * .68, water: oy + sh * .72,
+    beam: oy + Math.max(sh * .14, 88), legL: sw * .05, legR: sw * .41, beamL: sw * .02, beamR: sw * .98,
+    hullL: sw * .48, hullR: sw * .97, deck: oy + sh * .66 };
+  S.dockX = [sw * .12, sw * .23, sw * .34].map(x => x);
+  S.slotX = [0, 1, 2].map(i => S.hullL + cw * .8 + i * cw * 1.08);
+  if (crane) { crane.x = Math.min(Math.max(crane.x, S.beamL + cw), S.beamR - cw); crane.y = S.beam + cw * .9; }
+}
+
+const reach = () => dock.map((d, i) => i).filter(i => !dock[i].gone && (i >= 3 || dock[i + 3].gone));
+// 貨櫃在碼頭的位置（第 i 個：3 欄 × 2 層）
+const dockPos = i => ({ x: S.dockX[i % 3], y: S.ground - S.ch * (Math.floor(i / 3) + 1) });
+const slotPos = i => ({ x: S.slotX[i % 3], y: S.deck - S.ch * (Math.floor(i / 3) + 1) });
+const bob = () => ship ? Math.sin((performance.now() - t0) / 700) * S.ch * .06 : 0;
+
+function newShip(first) {
+  // 前幾艘只用 2～3 種顏色，之後最多 4 種
+  const nc = ships < 2 ? 2 : ships < 5 ? 3 : 4;
+  const cols = Kid.shuffle(COLORS.map((_, i) => i)).slice(0, nc);
+  const slots = []; for (let i = 0; i < 6; i++) slots.push(cols[i % nc]);
+  ship = { want: null, filled: [], x: S.sw * 1.1, hull: Kid.pick(['#d84a3a', '#2f6fb8', '#3a9a5b']), leaving: false };
+  dock = Kid.shuffle(slots).map(c => ({ c, s: 0, gone: false }));
+  busy = true;
+  tween(ship.x, 0, first ? 1200 : 2200, v => ship.x = v).then(() => {
+    dock.forEach((d, i) => setTimeout(() => { tween(0, 1, 350, v => d.s = v, 'back'); Kid.tone(500 + i * 60, .08, 'square', .05); }, i * 120));
+    setTimeout(() => { busy = false; ask(); }, 900);
+  });
+  if (!first) Kid.say('新的大船來囉！');
+}
+
+function ask() {
+  if (ship.filled.length >= 6) return;
+  // 從「拿得到」（上面沒壓東西）的貨櫃裡挑一個顏色，盡量和上一次不同
+  const ok = [...new Set(reach().map(i => dock[i].c))];
+  const pick = ok.filter(c => c !== ship.last); ship.want = Kid.pick(pick.length ? pick : ok); ship.last = ship.want;
+  const c = COLORS[ship.want];
+  $('msg').innerHTML = `<i style="background:${c.c}"></i><span>吊${c.n}的貨櫃</span>`;
+  Kid.say(`把${c.n}的貨櫃吊上船`);
+}
+
+// 簡單補間
+function tween(a, b, ms, set, ease) {
+  return new Promise(res => {
+    const s = performance.now();
+    const f = now => {
+      let p = Math.min(1, (now - s) / ms);
+      const e = ease === 'back' ? 1 + 2.2 * Math.pow(p - 1, 3) + 1.2 * Math.pow(p - 1, 2) : p < .5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+      set(a + (b - a) * e); p < 1 ? requestAnimationFrame(f) : res();
+    };
+    requestAnimationFrame(f);
+  });
+}
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+let hum = null;
+function motor(on) {
+  if (on && !hum) { hum = setInterval(() => Kid.tone(70 + Math.random() * 10, .12, 'sawtooth', .025), 110); }
+  if (!on && hum) { clearInterval(hum); hum = null; }
+}
+
+async function lift(i) {
+  busy = true; const d = dock[i], k = ship.filled.length;
+  const from = dockPos(i), to = slotPos(k), top = S.beam + S.cw * .9;
+  Kid.bingo(); Kid.vib(20);
+  motor(true);
+  await tween(crane.x, from.x, 500 + Math.abs(crane.x - from.x) * 1.2, v => crane.x = v);
+  await tween(crane.y, from.y - S.ch * .02, 550, v => crane.y = v);
+  motor(false); Kid.tone(900, .06, 'square', .08); Kid.tone(1200, .06, 'square', .08, 0, .07);
+  crane.box = d.c; d.gone = true; motor(true);
+  await tween(crane.y, top + S.ch, 650, v => crane.y = v);
+  await tween(crane.x, to.x, 600 + Math.abs(crane.x - to.x) * 1.2, v => crane.x = v);
+  crane.toShip = true;
+  await tween(crane.y, to.y, 650, v => crane.y = v);
+  motor(false); Kid.tone(180, .15, 'square', .12); Kid.noise(.12, 400, 1, .2);
+  ship.filled.push(crane.box); crane.box = null; crane.toShip = false; ship.want = null;
+  const p = { x: to.x, y: to.y + bob() };
+  Kid.burst(p.x, p.y - S.ch / 2, ['⭐', '✨'], 6, 34);
+  motor(true);
+  await tween(crane.y, top, 600, v => crane.y = v);
+  motor(false);
+  if (ship.filled.length >= 6) return sail();
+  busy = false; ask();
+}
+
+async function sail() {
+  ships++; Kid.store.set('port-ships', ships); $('shipN').textContent = ships;
+  $('msg').innerHTML = '<span>裝滿了！大船出發囉！</span>';
+  Kid.say('裝滿了！大船出發囉！');
+  await sleep(1300);
+  horn(); Kid.party();
+  ship.leaving = true;
+  await tween(0, S.sw * .7, 3200, v => ship.x = -v);
+  await sleep(300);
+  newShip(false);
+}
+
+function horn() { Kid.tone(110, 1.1, 'sawtooth', .12); Kid.tone(147, 1.1, 'sawtooth', .08); Kid.vib(80); }
+
+// ---------- 繪圖 ----------
+function rr(x, y, w, h, r) { cx.beginPath(); cx.moveTo(x + r, y); cx.arcTo(x + w, y, x + w, y + h, r); cx.arcTo(x + w, y + h, x, y + h, r); cx.arcTo(x, y + h, x, y, r); cx.arcTo(x, y, x + w, y, r); cx.closePath(); }
+function box(x, yb, ci, sc = 1, rot = 0) {
+  // x：中心，yb：底部
+  const c = COLORS[ci], w = S.cw * sc, h = S.ch * sc;
+  cx.save(); cx.translate(x, yb - h / 2); cx.rotate(rot);
+  cx.lineWidth = Math.max(2, S.cw * .04); cx.strokeStyle = LINE; cx.fillStyle = c.c;
+  rr(-w / 2, -h / 2, w, h, w * .05); cx.fill();
+  cx.strokeStyle = c.d; cx.lineWidth = Math.max(1.5, w * .022);
+  for (let i = 1; i < 8; i++) { const lx = -w / 2 + w * i / 8; cx.beginPath(); cx.moveTo(lx, -h * .36); cx.lineTo(lx, h * .36); cx.stroke(); }
+  cx.fillStyle = 'rgba(255,255,255,.25)'; cx.fillRect(-w / 2 + w * .04, -h / 2 + h * .08, w * .92, h * .1);
+  cx.strokeStyle = LINE; cx.lineWidth = Math.max(2, S.cw * .04); rr(-w / 2, -h / 2, w, h, w * .05); cx.stroke();
+  cx.restore();
+}
+function slotOutline(x, yb, ci, blink) {
+  const c = ci < 0 ? { c: '#ffffff' } : COLORS[ci], w = S.cw, h = S.ch;
+  cx.save(); cx.setLineDash([w * .08, w * .06]); cx.lineWidth = Math.max(2, w * .04);
+  cx.strokeStyle = c.c; cx.globalAlpha = blink ? .55 + .45 * Math.sin(performance.now() / 160) : .5;
+  cx.fillStyle = c.c + '33'; rr(x - w / 2, yb - h, w, h, w * .05); cx.fill(); cx.stroke(); cx.restore();
+}
+
+function draw() {
+  const now = performance.now();
+  // 天空
+  let g = cx.createLinearGradient(0, 0, 0, S.water); g.addColorStop(0, '#79c6ff'); g.addColorStop(1, '#d9f1ff');
+  cx.fillStyle = g; cx.fillRect(0, 0, W, H);
+  // 太陽、雲
+  cx.font = `${S.sh * .12}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`; cx.textAlign = 'center'; cx.textBaseline = 'middle';
+  cx.fillText('☀️', S.sw * .62, S.oy + S.sh * .3);
+  cx.fillStyle = '#fff';
+  for (let i = 0; i < 3; i++) {
+    const x = ((now / 90 + i * S.sw * .4) % (S.sw * 1.3)) - S.sw * .15, y = S.oy + S.sh * (.06 + i * .06);
+    cx.beginPath(); cx.ellipse(x, y, S.cw * .7, S.cw * .25, 0, 0, 7); cx.ellipse(x - S.cw * .3, y - S.cw * .12, S.cw * .3, S.cw * .25, 0, 0, 7); cx.ellipse(x + S.cw * .2, y - S.cw * .18, S.cw * .35, S.cw * .3, 0, 0, 7); cx.fill();
+  }
+  // 遠方城市
+  cx.fillStyle = '#b6d9ef';
+  for (let i = 0; i < 9; i++) { const bw = S.sw * .05, bh = S.sh * (.08 + ((i * 37) % 7) / 50); cx.fillRect(S.sw * .45 + i * bw * 1.15, S.water - bh, bw, bh); }
+  // 海
+  g = cx.createLinearGradient(0, S.water, 0, H); g.addColorStop(0, '#2f9be0'); g.addColorStop(1, '#1d6fb3');
+  cx.fillStyle = g; cx.fillRect(0, S.water, W, H - S.water);
+
+  // 船（在海浪前面畫一部分）
+  if (ship) drawShip(now);
+
+  // 海浪
+  cx.strokeStyle = 'rgba(255,255,255,.6)'; cx.lineWidth = Math.max(2, S.cw * .03);
+  for (let r = 0; r < 3; r++) {
+    const y = S.water + (H - S.water) * (.25 + r * .28);
+    cx.beginPath();
+    for (let x = -40; x < W + 40; x += 8) { const yy = y + Math.sin(x / 30 + now / 500 + r) * 4; x === -40 ? cx.moveTo(x, yy) : cx.lineTo(x, yy); }
+    cx.stroke();
+  }
+
+  // 碼頭
+  cx.fillStyle = '#9aa1a8'; cx.fillRect(0, S.ground, S.sw * .45, H - S.ground);
+  cx.fillStyle = '#7d848b'; cx.fillRect(0, S.ground, S.sw * .45, S.ch * .18);
+  cx.strokeStyle = LINE; cx.lineWidth = 3; cx.strokeRect(-4, S.ground, S.sw * .45 + 4, H - S.ground + 4);
+  cx.fillStyle = '#ffd34d'; for (let x = S.sw * .02; x < S.sw * .44; x += S.cw * .5) cx.fillRect(x, S.ground + S.ch * .35, S.cw * .25, S.ch * .1);
+  // 繫船柱
+  cx.fillStyle = '#4a4f55'; rr(S.sw * .43, S.ground - S.ch * .25, S.cw * .14, S.ch * .3, 4); cx.fill();
+
+  // 碼頭上的貨櫃
+  dock.forEach((d, i) => {
+    if (d.gone || d.s <= 0) return;
+    const p = dockPos(i); let rot = 0, dx = 0;
+    if (wobble && wobble.i === i) { const k = (now - wobble.t) / 450; if (k < 1) { rot = Math.sin(k * 20) * .12 * (1 - k); } else wobble = null; }
+    box(p.x + dx, p.y + S.ch, d.c, d.s, rot);
+  });
+
+  drawCrane(now);
+  requestAnimationFrame(draw);
+}
+
+function drawShip(now) {
+  const b = bob(), ox = ship.x, L = S.hullL + ox, R = S.hullR + ox, top = S.deck + b, bot = S.water + S.ch * .55 + b;
+  // 船身
+  cx.lineWidth = Math.max(3, S.cw * .045); cx.strokeStyle = LINE;
+  cx.beginPath(); cx.moveTo(L - S.cw * .25, top); cx.lineTo(R + S.cw * .1, top); cx.lineTo(R - S.cw * .25, bot); cx.lineTo(L + S.cw * .15, bot); cx.closePath();
+  cx.fillStyle = ship.hull; cx.fill(); cx.stroke();
+  cx.fillStyle = '#fff'; cx.fillRect(L - S.cw * .15, top + S.ch * .12, R - L + S.cw * .15, S.ch * .14);
+  // 船窗
+  cx.fillStyle = '#fff'; for (let i = 0; i < 5; i++) { cx.beginPath(); cx.arc(L + S.cw * .5 + i * (R - L - S.cw) / 4.5, top + S.ch * .65, S.ch * .1, 0, 7); cx.fill(); cx.stroke(); }
+  // 船橋
+  const bx = S.slotX[2] + S.cw * .72 + ox, bw = R - bx - S.cw * .1, bh = S.ch * 2.3;
+  cx.fillStyle = '#fff'; rr(bx, top - bh, bw, bh, 6); cx.fill(); cx.stroke();
+  cx.fillStyle = '#7fd0ff'; for (let r = 0; r < 2; r++) { rr(bx + bw * .15, top - bh + S.ch * (.3 + r * .9), bw * .7, S.ch * .45, 4); cx.fill(); cx.stroke(); }
+  // 煙囪
+  cx.fillStyle = '#e8483b'; rr(bx + bw * .3, top - bh - S.ch * .7, bw * .4, S.ch * .75, 4); cx.fill(); cx.stroke();
+  if (ship.leaving) { cx.font = `${S.ch}px "Apple Color Emoji",sans-serif`; cx.fillText('💨', bx + bw * .5 + Math.sin(now / 100) * 4, top - bh - S.ch * 1.3); }
+  // 貨位 + 已裝的貨櫃
+  if (!ship.leaving) for (let i = 0; i < 6; i++) if (i >= ship.filled.length) { const p = slotPos(i), cur = i === ship.filled.length && ship.want != null && !busy; slotOutline(p.x + ox, p.y + S.ch + b, cur ? ship.want : -1, cur); }
+  ship.filled.forEach((c, i) => { const p = slotPos(i); box(p.x + ox, p.y + S.ch + b, c); });
+}
+
+function drawCrane(now) {
+  const lw = Math.max(3, S.cw * .045), Y = S.beam, bh = S.cw * .32;
+  cx.lineWidth = lw; cx.strokeStyle = LINE;
+  // 腳
+  cx.fillStyle = '#f5b31a';
+  for (const x of [S.legL, S.legR]) { cx.fillRect(x - S.cw * .1, Y, S.cw * .2, S.ground - Y); cx.strokeRect(x - S.cw * .1, Y, S.cw * .2, S.ground - Y); }
+  cx.beginPath(); cx.moveTo(S.legL, S.ground - S.ch * 2.4); cx.lineTo(S.legR, S.ground - S.ch * 2.4); cx.stroke();
+  // 橫樑（桁架）
+  cx.fillStyle = '#ffc933'; cx.fillRect(S.beamL, Y - bh, S.beamR - S.beamL, bh); cx.strokeRect(S.beamL, Y - bh, S.beamR - S.beamL, bh);
+  cx.beginPath(); for (let x = S.beamL; x < S.beamR - bh; x += bh) { cx.moveTo(x, Y); cx.lineTo(x + bh, Y - bh); cx.moveTo(x + bh, Y - bh); cx.lineTo(x + bh, Y); } cx.stroke();
+  // 斜拉索
+  cx.lineWidth = lw * .6; cx.beginPath(); cx.moveTo(S.legR, Y - bh * 2.6); cx.lineTo(S.beamR - S.cw * .2, Y - bh); cx.moveTo(S.legR, Y - bh * 2.6); cx.lineTo(S.legL, Y - bh); cx.stroke();
+  cx.fillStyle = '#f5b31a'; cx.lineWidth = lw; cx.fillRect(S.legR - S.cw * .08, Y - bh * 2.7, S.cw * .16, bh * 1.7); cx.strokeRect(S.legR - S.cw * .08, Y - bh * 2.7, S.cw * .16, bh * 1.7);
+  // 台車 + 駕駛室
+  const x = crane.x, tw = S.cw * .7;
+  cx.fillStyle = '#e8483b'; rr(x - tw / 2, Y - bh * .3, tw, bh * .9, 6); cx.fill(); cx.stroke();
+  cx.fillStyle = '#fff'; rr(x - tw * .32, Y + bh * .6, tw * .64, bh * 1.2, 6); cx.fill(); cx.stroke();
+  cx.fillStyle = '#7fd0ff'; rr(x - tw * .22, Y + bh * .75, tw * .44, bh * .6, 4); cx.fill(); cx.stroke();
+  // 吊索
+  let hy = crane.y; if (crane.toShip) hy += bob();
+  cx.lineWidth = Math.max(2, lw * .5);
+  cx.beginPath(); cx.moveTo(x - S.cw * .15, Y + bh * 1.8); cx.lineTo(x - S.cw * .15, hy - S.ch * .2); cx.moveTo(x + S.cw * .15, Y + bh * 1.8); cx.lineTo(x + S.cw * .15, hy - S.ch * .2); cx.stroke();
+  // 吊具（夾子）
+  cx.lineWidth = lw; cx.fillStyle = '#f5b31a';
+  rr(x - S.cw * .55, hy - S.ch * .22, S.cw * 1.1, S.ch * .22, 4); cx.fill(); cx.stroke();
+  if (crane.box != null) box(x, hy + S.ch, crane.box);
+  // 吊具燈
+  cx.fillStyle = busy && hum ? (Math.floor(now / 200) % 2 ? '#ffec5c' : '#ff9a3c') : '#ffec5c';
+  cx.beginPath(); cx.arc(x, Y - bh * .55, S.cw * .07, 0, 7); cx.fill(); cx.stroke();
+}
+
+// ---------- 點擊 ----------
+function hit(px, py) {
+  for (let i = dock.length - 1; i >= 0; i--) {
+    const d = dock[i]; if (d.gone) continue;
+    const p = dockPos(i), pad = S.cw * .12;
+    if (px > p.x - S.cw / 2 - pad && px < p.x + S.cw / 2 + pad && py > p.y - pad && py < p.y + S.ch + pad) {
+      // 上面還有貨櫃壓著：選上面那個
+      if (i < 3 && dock[i + 3] && !dock[i + 3].gone) return i + 3;
+      return i;
+    }
+  }
+  return -1;
+}
+cv.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  if (!ship) return;
+  const px = e.clientX, py = e.clientY;
+  // 點大船：鳴笛
+  if (px > S.hullL + ship.x && px < S.hullR + ship.x && py > S.deck - S.ch * 3 && py < S.water + S.ch) {
+    if (hit(px, py) < 0) { horn(); return; }
+  }
+  if (busy) return;
+  const i = hit(px, py); if (i < 0) return;
+  const want = ship.want;
+  if (dock[i].c === want) { lift(i); return; }
+  // 顏色不對
+  wobble = { i, t: performance.now() };
+  Kid.tone(330, .25, 'sine', .14, .6); Kid.vib(30);
+  Kid.say(`不是喔，找${COLORS[want].n}的貨櫃`);
+});
+
+window.addEventListener('resize', layout);
+$('start').addEventListener('pointerdown', e => {
+  e.preventDefault(); Kid.audio(); $('start').classList.add('hide');
+  Kid.say('點點貨櫃，用大吊車吊上船！');
+  setTimeout(() => newShip(true), 400);
+});
+
+layout();
+crane = { x: S.sw * .25, y: S.beam + S.cw * .9, box: null, toShip: false };
+requestAnimationFrame(draw);
+
+// 測試用
+window.__port = { get ship() { return ship; }, get dock() { return dock; }, get busy() { return busy; }, get S() { return S; }, dockPos, slotPos };
+})();
+</script>
+</body>
+</html>
