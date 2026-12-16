@@ -172,6 +172,7 @@ const FILES = [
   './common/voice/shop-05.mp3',
   './common/voice/snake-01.mp3',
   './common/voice/snake-02.mp3',
+  './common/voice/snake-03.mp3',
   './common/voice/teeth-01.mp3',
   './common/voice/teeth-02.mp3',
   './common/voice/teeth-03.mp3',
