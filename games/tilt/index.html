@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#7ccfa0">
+<link rel="manifest" href="../../manifest.webmanifest">
+<link rel="apple-touch-icon" href="../../icons/icon-180.png">
+<link rel="stylesheet" href="../../common/kid.css">
+<title>歪歪滾球</title>
+<style>
+:root{--accent:#ff8c1a}
+html,body{margin:0;height:100%;overflow:hidden;background:#7ccfa0}
+#cv{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
+#home{position:absolute;left:max(12px,env(safe-area-inset-left));top:max(12px,env(safe-area-inset-top));z-index:8}
+#msg{position:absolute;left:50%;transform:translateX(-50%);top:max(14px,env(safe-area-inset-top));background:#fff;border-radius:24px;padding:10px 22px;font-size:clamp(18px,3.2vmin,28px);font-weight:800;box-shadow:0 4px 0 rgba(0,0,0,.08);white-space:nowrap;z-index:8;pointer-events:none;color:#3b3355}
+#stars{position:absolute;right:max(12px,env(safe-area-inset-right));top:max(12px,env(safe-area-inset-top));height:56px;padding:0 16px;border-radius:18px;background:rgba(255,255,255,.85);font-size:24px;font-weight:800;display:flex;align-items:center;gap:4px;z-index:8;box-shadow:0 3px 0 rgba(0,0,0,.12);color:#3b3355}
+#start{position:absolute;inset:0;z-index:20;display:flex;flex-direction:column;gap:18px;align-items:center;justify-content:center;background:rgba(255,255,255,.3)}
+#start button{border:0;border-radius:40px;background:#ff8c1a;color:#fff;font-size:clamp(30px,6vmin,54px);font-weight:900;padding:4vmin 7vmin;box-shadow:0 10px 0 #c8650a;cursor:pointer;font-family:inherit;animation:pulse 1.4s ease-in-out infinite;-webkit-tap-highlight-color:transparent}
+#start p{margin:0;background:rgba(255,255,255,.9);border-radius:16px;padding:8px 16px;font-size:clamp(15px,2.4vmin,20px);color:#3b3355;font-weight:700;text-align:center}
+@keyframes pulse{50%{transform:scale(1.08)}}
+.hide{display:none!important}
+@media (max-width:600px){#msg{top:calc(max(12px,env(safe-area-inset-top)) + 66px)}}
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<a class="round emoji" id="home" href="../../" aria-label="回到遊戲選單">🏠</a>
+<div id="msg">把平板歪一歪</div>
+<div id="stars"><span class="emoji">⭐</span><span id="starN">0</span></div>
+<div id="start"><button><span class="emoji">⚽</span> 開始</button><p>拿著平板往左右前後歪一歪，球就會滾<br>（不能歪的話，用手指在畫面上按著，球會往手指滾）</p></div>
+<script src="../../common/kid.js"></script>
+<script>
+(() => {
+'use strict';
+const $ = id => document.getElementById(id);
+const cv = $('cv'), cx = cv.getContext('2d');
+let W, H, DPR, A = {}, ball, stars = [], walls = [], goal, lvl = 0, total = Kid.store.get('tilt-stars', 0), state = 'idle';
+let tilt = { x: 0, y: 0 }, neutral = null, gotTilt = false, finger = null, lastBump = 0, rollT = 0, spin = 0;
+$('starN').textContent = total;
+
+function layout() {
+  DPR = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight;
+  cv.width = W * DPR; cv.height = H * DPR; cx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  const top = W <= 600 ? 140 : 84, pad = 14;
+  A = { x: pad, y: top, w: W - pad * 2, h: H - top - pad };
+  A.u = Math.min(A.w, A.h) / 8;
+}
+// 關卡座標都用 0～1（相對遊戲板）
+const P = (fx, fy) => ({ x: A.x + fx * A.w, y: A.y + fy * A.h });
+const WALLS = [
+  [],
+  [[.45, .2, .1, .6]],
+  [[.3, 0, .07, .6], [.63, .4, .07, .6]],
+  [[.2, .45, .35, .08], [.55, .15, .08, .4], [.7, .6, .3, .08]],
+  [[.25, .2, .5, .08], [.25, .72, .5, .08]],
+  [[.15, .3, .08, .7], [.42, 0, .08, .6], [.7, .35, .08, .65]],
+];
+
+function newLevel() {
+  const wl = WALLS[lvl < WALLS.length ? lvl : 1 + Math.floor(Math.random() * (WALLS.length - 1))];
+  walls = wl.map(([x, y, w, h]) => ({ x, y, w, h }));
+  const n = Math.min(3 + Math.floor(lvl / 2), 6);
+  const R = A.u * .45;
+  const free = (fx, fy, m) => !walls.some(w => fx > w.x - m && fx < w.x + w.w + m && fy > w.y - m && fy < w.y + w.h + m);
+  const pts = [];
+  const tryPick = () => { for (let k = 0; k < 200; k++) { const fx = .08 + Math.random() * .84, fy = .1 + Math.random() * .8; if (free(fx, fy, .09) && pts.every(p => Math.hypot((p.fx - fx) * A.w, (p.fy - fy) * A.h) > A.u * 1.6)) { pts.push({ fx, fy }); return { fx, fy }; } } return { fx: Math.random(), fy: Math.random() }; };
+  const b = tryPick(); ball = { fx: b.fx, fy: b.fy, vx: 0, vy: 0, r: R, s: 1 };
+  ball.x = P(b.fx, b.fy).x; ball.y = P(b.fx, b.fy).y;
+  stars = []; for (let i = 0; i < n; i++) { const p = tryPick(); stars.push({ ...p, got: false, t: Math.random() * 6 }); }
+  const g = tryPick(); goal = { ...g, open: false };
+  state = 'play';
+  $('msg').textContent = '把星星都吃掉';
+}
+
+// ---------- 感應器 ----------
+function onOri(e) {
+  if (e.beta == null) return;
+  const ang = ((screen.orientation && screen.orientation.angle) ?? window.orientation ?? 0) | 0;
+  let x = e.gamma, y = e.beta;
+  if (ang === 90) { x = e.beta; y = -e.gamma; } else if (ang === -90 || ang === 270) { x = -e.beta; y = e.gamma; } else if (ang === 180) { x = -e.gamma; y = -e.beta; }
+  if (!neutral) neutral = { x: 0, y };       // 拿平板的角度當作「平的」（左右不校正）
+  tilt.x = Math.max(-1, Math.min(1, x / 25));
+  tilt.y = Math.max(-1, Math.min(1, (y - neutral.y) / 25));
+  gotTilt = true;
+}
+async function askSensor() {
+  try {
+    if (window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === 'function') {
+      const r = await DeviceOrientationEvent.requestPermission(); if (r !== 'granted') return;
+    }
+    addEventListener('deviceorientation', onOri);
+  } catch (_) {}
+}
+
+// ---------- 物理 ----------
+function step(dt) {
+  if (state !== 'play') return;
+  let gx = 0, gy = 0;
+  if (finger) { const dx = finger.x - ball.x, dy = finger.y - ball.y, d = Math.hypot(dx, dy) || 1; const k = Math.min(1, d / (A.u * 2)); gx = dx / d * k; gy = dy / d * k; }
+  else if (gotTilt) { gx = tilt.x; gy = tilt.y; }
+  const acc = A.u * 9;
+  ball.vx += gx * acc * dt; ball.vy += gy * acc * dt;
+  const damp = Math.pow(.35, dt); ball.vx *= damp; ball.vy *= damp;
+  const mx = A.u * 7, sp = Math.hypot(ball.vx, ball.vy); if (sp > mx) { ball.vx *= mx / sp; ball.vy *= mx / sp; }
+  ball.x += ball.vx * dt; ball.y += ball.vy * dt;
+  spin += sp * dt / ball.r * (ball.vx >= 0 ? 1 : -1);
+  const r = ball.r; let hit = 0;
+  // 邊框
+  if (ball.x < A.x + r) { ball.x = A.x + r; hit = Math.max(hit, Math.abs(ball.vx)); ball.vx *= -.45; }
+  if (ball.x > A.x + A.w - r) { ball.x = A.x + A.w - r; hit = Math.max(hit, Math.abs(ball.vx)); ball.vx *= -.45; }
+  if (ball.y < A.y + r) { ball.y = A.y + r; hit = Math.max(hit, Math.abs(ball.vy)); ball.vy *= -.45; }
+  if (ball.y > A.y + A.h - r) { ball.y = A.y + A.h - r; hit = Math.max(hit, Math.abs(ball.vy)); ball.vy *= -.45; }
+  // 牆（圓和長方形碰撞）
+  for (const w of walls) {
+    const x0 = A.x + w.x * A.w, y0 = A.y + w.y * A.h, x1 = x0 + w.w * A.w, y1 = y0 + w.h * A.h;
+    const qx = Math.max(x0, Math.min(x1, ball.x)), qy = Math.max(y0, Math.min(y1, ball.y));
+    const dx = ball.x - qx, dy = ball.y - qy, d = Math.hypot(dx, dy);
+    if (d < r) {
+      let nx, ny;
+      if (d > 0.001) { nx = dx / d; ny = dy / d; } else { const l = ball.x - x0, rr = x1 - ball.x, t = ball.y - y0, b = y1 - ball.y, m = Math.min(l, rr, t, b); nx = m === l ? -1 : m === rr ? 1 : 0; ny = m === t ? -1 : m === b ? 1 : 0; }
+      ball.x = qx + nx * r; ball.y = qy + ny * r;
+      const vn = ball.vx * nx + ball.vy * ny;
+      if (vn < 0) { ball.vx -= 1.45 * vn * nx; ball.vy -= 1.45 * vn * ny; hit = Math.max(hit, -vn); }
+    }
+  }
+  const now = performance.now();
+  if (hit > A.u * 1.2 && now - lastBump > 120) { lastBump = now; Kid.tone(180 + Math.random() * 40, .08, 'triangle', Math.min(.16, hit / (A.u * 30))); Kid.vib(10); }
+  // 滾動聲
+  if (sp > A.u * .8 && now - rollT > 140) { rollT = now; Kid.noise(.12, 300 + sp / A.u * 40, 1.5, Math.min(.05, sp / (A.u * 140))); }
+  // 吃星星
+  for (const s of stars) {
+    if (s.got) continue; const p = P(s.fx, s.fy);
+    if (Math.hypot(p.x - ball.x, p.y - ball.y) < r + A.u * .35) {
+      s.got = true; s.gt = now; total++; Kid.store.set('tilt-stars', total); $('starN').textContent = total;
+      const left = stars.filter(t => !t.got).length;
+      Kid.pluck([784, 880, 1047, 1175, 1319, 1568][Math.min(5, stars.length - left - 1)], 'bell', .25); Kid.vib(20);
+      Kid.burst(p.x, p.y, ['⭐', '✨'], 5, 32);
+      if (!left) { goal.open = true; goal.ot = now; $('msg').textContent = '滾進洞洞裡！'; Kid.say('滾進洞洞裡！'); Kid.tone(523, .2, 'triangle', .12); Kid.tone(784, .3, 'triangle', .12, 0, .15); }
+    }
+  }
+  // 進洞
+  if (goal.open) {
+    const g = P(goal.fx, goal.fy), d = Math.hypot(g.x - ball.x, g.y - ball.y);
+    if (d < A.u * .45) win(g);
+    else if (d < A.u * 1.1) { ball.vx += (g.x - ball.x) * dt * 6; ball.vy += (g.y - ball.y) * dt * 6; }  // 洞口附近被吸一點點
+  }
+}
+
+function win(g) {
+  state = 'win';
+  const t0 = performance.now(), sx = ball.x, sy = ball.y;
+  const f = now => { const k = Math.min(1, (now - t0) / 500); ball.x = sx + (g.x - sx) * k; ball.y = sy + (g.y - sy) * k; ball.s = 1 - k * .8; if (k < 1) requestAnimationFrame(f); };
+  requestAnimationFrame(f);
+  [659, 587, 523, 392].forEach((fq, i) => Kid.tone(fq, .14, 'triangle', .12, 0, i * .09));
+  setTimeout(() => { Kid.cheer(); Kid.party(); Kid.say('進洞了！好棒！'); $('msg').textContent = '進洞了！好棒！'; }, 500);
+  setTimeout(() => { lvl++; newLevel(); }, 3200);
+}
+
+// ---------- 繪圖 ----------
+function rr(x, y, w, h, r) { cx.beginPath(); cx.moveTo(x + r, y); cx.arcTo(x + w, y, x + w, y + h, r); cx.arcTo(x + w, y + h, x, y + h, r); cx.arcTo(x, y + h, x, y, r); cx.arcTo(x, y, x + w, y, r); cx.closePath(); }
+function star(x, y, r, rot) { cx.beginPath(); for (let i = 0; i < 10; i++) { const a = rot + i * Math.PI / 5 - Math.PI / 2, rad = i % 2 ? r * .45 : r; cx.lineTo(x + Math.cos(a) * rad, y + Math.sin(a) * rad); } cx.closePath(); }
+let lastT = 0;
+function draw(now) {
+  const dt = Math.min(.033, (now - lastT) / 1000 || 0); lastT = now;
+  step(dt);
+  cx.fillStyle = '#7ccfa0'; cx.fillRect(0, 0, W, H);
+  // 木頭托盤
+  cx.fillStyle = '#c8955a'; rr(A.x - 8, A.y - 8, A.w + 16, A.h + 16, 26); cx.fill();
+  cx.fillStyle = '#f7e7c6'; rr(A.x, A.y, A.w, A.h, 18); cx.fill();
+  cx.strokeStyle = 'rgba(160,110,60,.12)'; cx.lineWidth = 2;
+  for (let y = A.y + 30; y < A.y + A.h; y += 34) { cx.beginPath(); cx.moveTo(A.x + 10, y); cx.lineTo(A.x + A.w - 10, y); cx.stroke(); }
+  if (!ball) { requestAnimationFrame(draw); return; }
+  // 洞
+  const g = P(goal.fx, goal.fy), gr = A.u * .55;
+  cx.fillStyle = goal.open ? '#3b2a1f' : 'rgba(59,42,31,.25)';
+  cx.beginPath(); cx.ellipse(g.x, g.y, gr, gr * .9, 0, 0, 7); cx.fill();
+  cx.strokeStyle = goal.open ? '#ffd34d' : 'rgba(255,211,77,.4)'; cx.lineWidth = 6; cx.stroke();
+  if (goal.open) { const k = (now / 600) % 1; cx.strokeStyle = `rgba(255,211,77,${1 - k})`; cx.lineWidth = 4; cx.beginPath(); cx.arc(g.x, g.y, gr * (1 + k * .8), 0, 7); cx.stroke(); }
+  cx.font = `${gr * 1.1}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`; cx.textAlign = 'center'; cx.textBaseline = 'bottom';
+  cx.fillText(goal.open ? '🚩' : '🔒', g.x + gr * .6, g.y - gr * .3);
+  // 牆
+  for (const w of walls) {
+    const x = A.x + w.x * A.w, y = A.y + w.y * A.h, ww = w.w * A.w, hh = w.h * A.h;
+    cx.fillStyle = 'rgba(0,0,0,.12)'; rr(x + 4, y + 6, ww, hh, 10); cx.fill();
+    cx.fillStyle = '#e88b5a'; rr(x, y, ww, hh, 10); cx.fill(); cx.strokeStyle = '#4a3423'; cx.lineWidth = 3; cx.stroke();
+    cx.fillStyle = 'rgba(255,255,255,.3)'; rr(x + 4, y + 4, ww - 8, Math.min(8, hh / 3), 4); cx.fill();
+  }
+  // 星星
+  for (const s of stars) {
+    const p = P(s.fx, s.fy);
+    if (s.got) { const k = (now - s.gt) / 400; if (k < 1) { cx.globalAlpha = 1 - k; cx.fillStyle = '#ffd34d'; star(p.x, p.y - k * 30, A.u * .35 * (1 + k), 0); cx.fill(); cx.globalAlpha = 1; } continue; }
+    const r = A.u * .35 * (1 + Math.sin(now / 300 + s.t) * .08);
+    cx.fillStyle = '#ffd34d'; star(p.x, p.y, r, Math.sin(now / 900 + s.t) * .2); cx.fill(); cx.strokeStyle = '#c98a00'; cx.lineWidth = 3; cx.stroke();
+  }
+  // 球
+  const r = ball.r * ball.s;
+  cx.fillStyle = 'rgba(0,0,0,.16)'; cx.beginPath(); cx.ellipse(ball.x + 4, ball.y + r * .7, r * .9, r * .35, 0, 0, 7); cx.fill();
+  cx.save(); cx.translate(ball.x, ball.y);
+  cx.beginPath(); cx.arc(0, 0, r, 0, 7); cx.fillStyle = '#ff6b6b'; cx.fill();
+  cx.save(); cx.clip(); cx.rotate(spin);
+  cx.fillStyle = '#ffd34d'; cx.fillRect(-r, -r * .18, r * 2, r * .36);
+  cx.fillStyle = '#5fb6ff'; cx.fillRect(-r * .18, -r, r * .36, r * 2);
+  cx.restore();
+  cx.strokeStyle = '#4a3423'; cx.lineWidth = 3; cx.beginPath(); cx.arc(0, 0, r, 0, 7); cx.stroke();
+  // 臉（不跟著轉）
+  const lx = Math.max(-1, Math.min(1, ball.vx / (A.u * 3))) * r * .18, ly = Math.max(-1, Math.min(1, ball.vy / (A.u * 3))) * r * .18;
+  cx.fillStyle = '#fff'; for (const s of [-1, 1]) { cx.beginPath(); cx.arc(s * r * .32 + lx * .5, -r * .15 + ly * .5, r * .22, 0, 7); cx.fill(); }
+  cx.fillStyle = '#2b2233'; for (const s of [-1, 1]) { cx.beginPath(); cx.arc(s * r * .32 + lx, -r * .15 + ly, r * .11, 0, 7); cx.fill(); }
+  cx.strokeStyle = '#2b2233'; cx.lineWidth = 2.5; cx.beginPath(); cx.arc(lx * .6, r * .18 + ly * .6, r * .22, .15 * Math.PI, .85 * Math.PI); cx.stroke();
+  cx.fillStyle = 'rgba(255,255,255,.5)'; cx.beginPath(); cx.arc(-r * .45, -r * .5, r * .16, 0, 7); cx.fill();
+  cx.restore();
+  // 手指磁鐵
+  if (finger) { cx.strokeStyle = 'rgba(255,255,255,.7)'; cx.lineWidth = 4; cx.setLineDash([8, 8]); cx.beginPath(); cx.arc(finger.x, finger.y, A.u * .5, 0, 7); cx.stroke(); cx.setLineDash([]); }
+  requestAnimationFrame(draw);
+}
+
+// ---------- 手指（沒有感應器時用） ----------
+cv.addEventListener('pointerdown', e => { e.preventDefault(); try { cv.setPointerCapture(e.pointerId); } catch (_) {} finger = { x: e.clientX, y: e.clientY }; });
+cv.addEventListener('pointermove', e => { if (finger) finger = { x: e.clientX, y: e.clientY }; });
+const up = () => { finger = null; }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+
+addEventListener('resize', () => { layout(); });
+$('start').querySelector('button').addEventListener('click', async e => {
+  e.preventDefault(); Kid.audio(); $('start').classList.add('hide');
+  await askSensor();
+  newLevel();
+  Kid.say('把平板歪一歪，把星星都吃掉');
+  setTimeout(() => { if (!gotTilt) $('msg').textContent = '手指按著畫面，球會滾過去'; }, 2500);
+});
+layout(); requestAnimationFrame(draw);
+window.__tilt = { get ball() { return ball; }, get stars() { return stars; }, get goal() { return goal; }, get state() { return state; }, get lvl() { return lvl; }, P, setTilt(x, y) { tilt.x = x; tilt.y = y; gotTilt = true; } };
+})();
+</script>
+</body>
+</html>
