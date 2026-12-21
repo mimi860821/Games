@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#ffe9c7">
+<link rel="manifest" href="../../manifest.webmanifest">
+<link rel="apple-touch-icon" href="../../icons/icon-180.png">
+<link rel="stylesheet" href="../../common/kid.css">
+<title>骨牌連鎖</title>
+<style>
+:root{--accent:#ff8c1a}
+html,body{margin:0;height:100%;overflow:hidden;background:#ffe9c7}
+#cv{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
+#home{position:absolute;left:max(12px,env(safe-area-inset-left));top:max(12px,env(safe-area-inset-top));z-index:8}
+#again{position:absolute;right:max(12px,env(safe-area-inset-right));top:max(12px,env(safe-area-inset-top));z-index:8}
+#again.pulse{animation:pulse 1s ease-in-out infinite}
+#msg{position:absolute;left:50%;transform:translateX(-50%);top:max(14px,env(safe-area-inset-top));background:#fff;border-radius:24px;padding:10px 22px;font-size:clamp(18px,3.2vmin,28px);font-weight:800;box-shadow:0 4px 0 rgba(0,0,0,.08);white-space:nowrap;z-index:8;pointer-events:none;color:#3b3355}
+#start{position:absolute;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.25)}
+#start button{border:0;border-radius:40px;background:#ff8c1a;color:#fff;font-size:clamp(30px,6vmin,54px);font-weight:900;padding:4vmin 7vmin;box-shadow:0 10px 0 #c8650a;cursor:pointer;font-family:inherit;animation:pulse 1.4s ease-in-out infinite;-webkit-tap-highlight-color:transparent}
+@keyframes pulse{50%{transform:scale(1.08)}}
+.hide{display:none!important}
+@media (max-width:600px){#msg{top:calc(max(12px,env(safe-area-inset-top)) + 66px)}}
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<a class="round emoji" id="home" href="../../" aria-label="回到遊戲選單">🏠</a>
+<div id="msg">推第一塊骨牌</div>
+<button class="round emoji" id="again" aria-label="再一次">🔄</button>
+<div id="start"><button><span class="emoji">🁢</span> 排骨牌</button></div>
+<script src="../../common/kid.js"></script>
+<script>
+(() => {
+'use strict';
+const $ = id => document.getElementById(id);
+const cv = $('cv'), cx = cv.getContext('2d');
+const CARS = ['car', 'race-car', 'police-car', 'taxi', 'fire-truck', 'jeep', 'school-bus'];
+const IM = {}; const img = n => { if (!IM[n]) { IM[n] = new Image(); IM[n].src = `../town/img/${n}.png`; } return IM[n]; };
+const COLS = ['#ef5b4c', '#ff9a3c', '#ffd04a', '#5cc46a', '#4f8fe8', '#a56ee0', '#ff7eb6', '#36c2c2'];
+const NOTES = [1047, 880, 784, 659, 587, 523, 440];
+let W, H, DPR, U, L = null, T0 = 0, phase = 'setup', parts = [], setupT = 0;
+
+function layout() {
+  DPR = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight;
+  cv.width = W * DPR; cv.height = H * DPR; cx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  U = Math.min(W / 12, H / 8);
+}
+
+// 一局：骨牌 → 小球滾下木琴樓梯 → 撞到小車 → 小車開去觸發結局
+function build() {
+  const top = W <= 600 ? 150 : 100;
+  const y1 = top + (H - top) * .34, y2 = H - Math.max(40, U * .8);
+  const n = 6 + Math.floor(Math.random() * 3);
+  const dx0 = W * .07, dx1 = W * .36, sp = (dx1 - dx0) / (n - 1), dh = Math.min(U * 1.15, sp * 1.7), dw = dh * .22;
+  const steps = 4 + Math.floor(Math.random() * 2), sx0 = W * .43, sx1 = W * .6;
+  const finale = Kid.pick(['rocket', 'balloon', 'tower']);
+  L = {
+    y1, y2, n, dx0, sp, dh, dw, steps, sx0, sx1, finale, car: Kid.pick(CARS),
+    cols: Kid.shuffle(COLS), ballR: U * .28, ballX0: dx1 + sp * .9,
+    carX0: W * .66, carX1: W * .78, fx: W * .87, done: false, hits: {},
+  };
+  // 時間表（秒）
+  const fallGap = .15, fall = .22;
+  L.tDom = i => i * fallGap;
+  L.tBall = (n - 1) * fallGap + fall;                       // 最後一塊碰到球
+  L.tEdge = L.tBall + .45;                                   // 滾到架子邊
+  L.stepW = (sx1 - sx0) / steps; L.stepH = (y2 - y1) / steps;
+  L.tStep = j => L.tEdge + .1 + j * .3;                      // 第 j 階落地
+  L.tFloor = L.tStep(steps - 1) + .2;
+  L.tCar = L.tFloor + Math.max(.3, (L.carX0 - U * .9 - sx1) / (U * 5));
+  L.tFin = L.tCar + 1.0;
+  parts = []; tower = null; rocket = { y: 0, fly: 0 }; balloon = { pop: 0 };
+  if (finale === 'tower') { tower = []; const bw = Math.min(U * .7, (W - L.carX1 - U) / 3.4), bh = U * .45; for (let r = 0; r < 5; r++) for (let c = 0; c < (r % 2 ? 2 : 3); c++) { const w = r % 2 ? bw * 1.5 : bw; tower.push({ x: L.fx - w * (r % 2 ? 2 : 3) / 2 + c * w + w / 2, y: y2 - bh * (r + .5), w: w * .96, h: bh * .96, a: 0, vx: 0, vy: 0, va: 0, col: COLS[(r + c) % COLS.length], live: false }); } }
+  phase = 'setup'; setupT = performance.now();
+  for (let i = 0; i < n; i++) Kid.pluck(NOTES[NOTES.length - 1 - (i % NOTES.length)] * 1.0, 'xylo', .14, .3 + i * .1);
+  $('msg').textContent = '推第一塊骨牌'; $('again').classList.remove('pulse');
+}
+let tower = null, rocket = {}, balloon = {};
+
+function go() {
+  if (phase !== 'ready') return;
+  phase = 'run'; T0 = performance.now(); L.hits = {};
+  $('msg').textContent = '倒～倒～倒～';
+}
+// 在某個時間點只觸發一次
+function once(key, t, f) { if (t >= 0 && !L.hits[key]) { L.hits[key] = 1; f(); } }
+
+// ---------- 繪圖 ----------
+function rr(x, y, w, h, r) { cx.beginPath(); cx.moveTo(x + r, y); cx.arcTo(x + w, y, x + w, y + h, r); cx.arcTo(x + w, y + h, x, y + h, r); cx.arcTo(x, y + h, x, y, r); cx.arcTo(x, y, x + w, y, r); cx.closePath(); }
+const LINE = '#4a3423';
+function draw(now) {
+  const t = phase === 'run' || phase === 'end' ? (now - T0) / 1000 : -1;
+  cx.fillStyle = '#ffe9c7'; cx.fillRect(0, 0, W, H);
+  cx.fillStyle = '#ffdcae'; for (let x = 0; x < W; x += 60) cx.fillRect(x, 0, 30, H);
+  if (!L) { requestAnimationFrame(draw); return; }
+  const { y1, y2 } = L;
+  // 地板、架子
+  cx.fillStyle = '#d9a66b'; cx.fillRect(0, y2, W, H - y2); cx.fillStyle = '#c48f55'; cx.fillRect(0, y2, W, 8);
+  cx.fillStyle = '#b98552'; rr(W * .03, y1, L.sx0 - W * .03 + 4, U * .25, 8); cx.fill(); cx.strokeStyle = LINE; cx.lineWidth = 3; cx.stroke();
+  cx.fillStyle = '#a8743f'; cx.fillRect(W * .06, y1 + U * .25, U * .2, y2 - y1 - U * .25); cx.strokeRect(W * .06, y1 + U * .25, U * .2, y2 - y1 - U * .25);
+  // 木琴樓梯
+  for (let j = 0; j < L.steps; j++) {
+    const x = L.sx0 + j * L.stepW, y = y1 + (j + 1) * L.stepH;
+    const lit = t >= L.tStep(j) && t < L.tStep(j) + .25;
+    cx.fillStyle = lit ? '#fff' : COLS[j % COLS.length]; rr(x, y - U * .12, L.stepW + 2, U * .24, 6); cx.fill(); cx.stroke();
+    cx.fillStyle = '#c0c0c0'; for (const s of [.2, .8]) { cx.beginPath(); cx.arc(x + L.stepW * s, y, 3, 0, 7); cx.fill(); }
+    cx.fillStyle = '#a8743f'; cx.fillRect(x + L.stepW * .45, y + U * .12, U * .1, y2 - y - U * .12);
+    once('st' + j, t - L.tStep(j), () => { Kid.pluck(NOTES[j % NOTES.length] / 2 * 1.5, 'xylo', .35); });
+  }
+  // 骨牌
+  const appear = phase === 'setup' ? (now - setupT) / 1000 : 99;
+  let readyAll = true;
+  for (let i = 0; i < L.n; i++) {
+    const k = Math.min(1, Math.max(0, (appear - .3 - i * .1) / .25)); if (k < 1) readyAll = false; if (k <= 0) continue;
+    const x = L.dx0 + i * L.sp, lean = Math.asin(Math.min(1, (L.sp - L.dw) / L.dh)) * 180 / Math.PI, last = i === L.n - 1;
+    const ft = t - L.tDom(i); let a = 0;
+    if (ft > 0) { const p = Math.min(1, ft / .22); a = (last ? 62 : lean) * p * p; }
+    once('d' + i, ft, () => { Kid.tone(500 + i * 60, .05, 'triangle', .14); Kid.noise(.05, 1800, 2, .08); Kid.vib(8); });
+    cx.save(); cx.translate(x + L.dw / 2, y1); cx.rotate(a * Math.PI / 180); cx.scale(k, k);
+    cx.fillStyle = L.cols[i % L.cols.length]; rr(-L.dw, -L.dh, L.dw, L.dh, 5); cx.fill(); cx.strokeStyle = LINE; cx.lineWidth = 3; cx.stroke();
+    cx.fillStyle = 'rgba(255,255,255,.85)'; cx.beginPath(); cx.arc(-L.dw / 2, -L.dh * .3, L.dw * .15, 0, 7); cx.arc(-L.dw / 2, -L.dh * .7, L.dw * .15, 0, 7); cx.fill();
+    cx.restore();
+  }
+  if (phase === 'setup' && readyAll) { phase = 'ready'; Kid.say('推第一塊骨牌'); }
+  // 提示小手
+  if (phase === 'ready') { const k = (now / 700) % 1; cx.font = `${U * .9}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText('👉', L.dx0 - U * .7 + k * U * .3, y1 - L.dh * .6); }
+  // 小球
+  let bx = L.ballX0, by = y1 - L.ballR;
+  if (t > L.tBall) {
+    if (t < L.tEdge) { const p = (t - L.tBall) / (L.tEdge - L.tBall); bx = L.ballX0 + (L.sx0 - L.ballX0 + L.stepW * .1) * p; }
+    else if (t < L.tStep(L.steps - 1)) {
+      let j = 0; while (j < L.steps - 1 && t > L.tStep(j)) j++;
+      const ta = j === 0 ? L.tEdge + .1 - .3 : L.tStep(j - 1), tb = L.tStep(j), p = Math.min(1, Math.max(0, (t - ta) / (tb - ta)));
+      const xa = j === 0 ? L.sx0 + L.stepW * .1 : L.sx0 + (j - 1) * L.stepW + L.stepW * .55, xb = L.sx0 + j * L.stepW + L.stepW * .55;
+      const ya = j === 0 ? y1 : y1 + j * L.stepH, yb = y1 + (j + 1) * L.stepH - U * .12;
+      bx = xa + (xb - xa) * p; by = ya + (yb - ya) * p - Math.sin(p * Math.PI) * U * .45 - L.ballR;
+    } else if (t < L.tCar) {
+      const p = (t - L.tStep(L.steps - 1)) / (L.tCar - L.tStep(L.steps - 1)), xa = L.sx0 + (L.steps - 1) * L.stepW + L.stepW * .55, xb = L.carX0 - U * .9 - L.ballR;
+      bx = xa + (xb - xa) * p; by = (y1 + L.steps * L.stepH - U * .12) + (y2 - (y1 + L.steps * L.stepH - U * .12)) * Math.min(1, p * 3) - L.ballR - Math.sin(Math.min(1, p * 3) * Math.PI) * U * .2;
+    } else { bx = L.carX0 - U * .9 - L.ballR; by = y2 - L.ballR; }
+  }
+  once('ball', t - L.tBall, () => { Kid.tone(300, .08, 'triangle', .12); });
+  cx.fillStyle = '#5fb6ff'; cx.beginPath(); cx.arc(bx, by, L.ballR, 0, 7); cx.fill(); cx.strokeStyle = LINE; cx.lineWidth = 3; cx.stroke();
+  cx.fillStyle = 'rgba(255,255,255,.6)'; cx.beginPath(); cx.arc(bx - L.ballR * .35, by - L.ballR * .35, L.ballR * .25, 0, 7); cx.fill();
+  // 小車
+  let carX = L.carX0;
+  if (t > L.tCar) carX = L.carX0 + (L.carX1 - L.carX0) * Math.min(1, (t - L.tCar) / 1);
+  once('car', t - L.tCar, () => { Kid.tone(420, .15, 'square', .1); Kid.tone(530, .15, 'square', .08); Kid.tone(420, .2, 'square', .1, 0, .2); $('msg').textContent = '叭叭！小車出發'; });
+  const ci = img(L.car); if (ci.complete && ci.naturalWidth) { const h = U * 1.3, w = h * ci.naturalWidth / ci.naturalHeight; cx.drawImage(ci, carX - w / 2, y2 - h + U * .12 + (t > L.tCar && t < L.tFin ? Math.sin(t * 40) * 1.5 : 0), w, h); }
+  // 結局
+  const ft = t - L.tFin;
+  ({ rocket: drawRocket, balloon: drawBalloon, tower: drawTower })[L.finale](ft, now);
+  // 彩紙
+  parts = parts.filter(p => { p.vy += 900 * .016; p.x += p.vx * .016; p.y += p.vy * .016; p.a += p.va * .016; cx.save(); cx.translate(p.x, p.y); cx.rotate(p.a); cx.fillStyle = p.c; cx.fillRect(-5, -3, 10, 6); cx.restore(); return p.y < H + 20; });
+  if (phase === 'run' && ft > 3) { phase = 'end'; $('again').classList.add('pulse'); $('msg').textContent = '再玩一次？'; }
+  requestAnimationFrame(draw);
+}
+
+function confetti(x, y, n) { for (let i = 0; i < n; i++) parts.push({ x, y, vx: (Math.random() - .5) * 700, vy: -300 - Math.random() * 500, a: 0, va: (Math.random() - .5) * 20, c: Kid.pick(COLS) }); }
+
+function drawRocket(ft) {
+  const x = L.fx, base = L.y2;
+  // 發射台按鈕
+  cx.fillStyle = '#8a8f99'; rr(x - U * .9, base - U * .3, U * 1.8, U * .3, 6); cx.fill(); cx.strokeStyle = LINE; cx.lineWidth = 3; cx.stroke();
+  cx.fillStyle = ft > 0 ? '#5cc46a' : '#ef5b4c'; cx.beginPath(); cx.arc(x - U * 1.2, base - U * .2, U * .18, 0, 7); cx.fill(); cx.stroke();
+  const launch = ft - 1.5, rise = launch > 0 ? launch * launch * U * 4 : 0;
+  once('rk0', ft, () => { Kid.tone(880, .12, 'square', .1); $('msg').textContent = '3、2、1…'; [0, .5, 1].forEach((d, i) => Kid.tone(660 - i * 0, .15, 'sine', .14, 0, d)); });
+  once('rk1', launch, () => { Kid.noise(2, 400, .8, .25, 0, 'lowpass', 120); Kid.tone(120, 1.5, 'sawtooth', .1, 4); Kid.say('火箭發射！'); $('msg').textContent = '火箭發射！🚀'; Kid.vib(200); });
+  once('rk2', launch - 1.2, () => { Kid.party(); });
+  const y = base - U * .3 - rise, h = U * 2;
+  cx.save(); cx.translate(x, y);
+  if (launch > 0) { cx.fillStyle = Math.random() < .5 ? '#ffd04a' : '#ff9a3c'; cx.beginPath(); cx.moveTo(-U * .25, 0); cx.lineTo(0, U * (.6 + Math.random() * .5)); cx.lineTo(U * .25, 0); cx.fill(); }
+  cx.fillStyle = '#ef5b4c'; cx.beginPath(); cx.moveTo(-U * .45, 0); cx.lineTo(-U * .3, -U * .5); cx.lineTo(-U * .3, 0); cx.fill(); cx.beginPath(); cx.moveTo(U * .45, 0); cx.lineTo(U * .3, -U * .5); cx.lineTo(U * .3, 0); cx.fill();
+  cx.fillStyle = '#fff'; rr(-U * .3, -h * .85, U * .6, h * .85, U * .2); cx.fill(); cx.strokeStyle = LINE; cx.lineWidth = 3; cx.stroke();
+  cx.fillStyle = '#ef5b4c'; cx.beginPath(); cx.moveTo(-U * .3, -h * .8); cx.quadraticCurveTo(0, -h * 1.15, U * .3, -h * .8); cx.closePath(); cx.fill(); cx.stroke();
+  cx.fillStyle = '#7fd0ff'; cx.beginPath(); cx.arc(0, -h * .55, U * .16, 0, 7); cx.fill(); cx.stroke();
+  cx.restore();
+}
+function drawBalloon(ft) {
+  const x = L.fx, base = L.y2;
+  // 針在小車前面（小車開過去碰到）
+  once('bl', ft, () => { Kid.noise(.25, 1200, .5, .5, 0, 'highpass'); Kid.tone(90, .2, 'sine', .3); confetti(x, base - U * 2.6, 70); Kid.say('砰！'); $('msg').textContent = '砰！🎉'; Kid.vib(80); });
+  once('bl2', ft - .4, () => Kid.cheer());
+  if (ft > 0) return;
+  const bob = Math.sin(performance.now() / 500) * U * .1;
+  cx.strokeStyle = LINE; cx.lineWidth = 2; cx.beginPath(); cx.moveTo(x, base); cx.lineTo(x, base - U * 1.8 + bob); cx.stroke();
+  cx.fillStyle = '#ff7eb6'; cx.beginPath(); cx.ellipse(x, base - U * 2.6 + bob, U * .8, U * .95, 0, 0, 7); cx.fill(); cx.lineWidth = 3; cx.stroke();
+  cx.fillStyle = 'rgba(255,255,255,.5)'; cx.beginPath(); cx.ellipse(x - U * .3, base - U * 2.9 + bob, U * .15, U * .25, -.4, 0, 7); cx.fill();
+}
+function drawTower(ft) {
+  once('tw', ft, () => { tower.forEach(b => { b.live = true; b.vx = U * (2 + Math.random() * 4); b.vy = -U * (2 + Math.random() * 3); b.va = (Math.random() - .5) * 8; }); Kid.noise(.5, 600, .8, .3); for (let i = 0; i < 6; i++) Kid.tone(200 + Math.random() * 200, .08, 'triangle', .12, 0, i * .08); Kid.say('哇～全部倒了！'); $('msg').textContent = '哇～全部倒了！'; });
+  once('tw2', ft - .6, () => { Kid.pluck(1568, 'bell', .3); Kid.pluck(2093, 'bell', .2, .2); Kid.cheer(.3); });
+  const dt = .016;
+  for (const b of tower) {
+    if (b.live) { b.vy += U * 14 * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.a += b.va * dt; if (b.y > L.y2 - b.h / 2) { b.y = L.y2 - b.h / 2; b.vy *= -.3; b.vx *= .7; b.va *= .6; } }
+    cx.save(); cx.translate(b.x, b.y); cx.rotate(b.a); cx.fillStyle = b.col; rr(-b.w / 2, -b.h / 2, b.w, b.h, 6); cx.fill(); cx.strokeStyle = LINE; cx.lineWidth = 3; cx.stroke(); cx.restore();
+  }
+}
+
+cv.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  if (phase === 'ready') {
+    const x = e.clientX, y = e.clientY;
+    if (x < L.dx0 + L.sp * 2 && y > L.y1 - L.dh * 1.6 && y < L.y1 + U) go();
+    else { Kid.burst(L.dx0, L.y1 - L.dh / 2, ['👉'], 1, 36); }
+  }
+});
+$('again').addEventListener('pointerdown', e => { e.preventDefault(); if (phase === 'end' || phase === 'ready') build(); });
+addEventListener('resize', () => { layout(); if (L && phase !== 'run') build(); });
+$('start').addEventListener('pointerdown', e => { e.preventDefault(); Kid.audio(); $('start').classList.add('hide'); build(); });
+layout(); requestAnimationFrame(draw);
+window.__domino = { get phase() { return phase; }, get L() { return L; }, go, build };
+})();
+</script>
+</body>
+</html>
