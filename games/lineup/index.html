@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#f6ead8">
+<link rel="manifest" href="../../manifest.webmanifest">
+<link rel="apple-touch-icon" href="../../icons/icon-180.png">
+<link rel="stylesheet" href="../../common/kid.css">
+<title>車子排排站</title>
+<style>
+:root{--accent:#e8a25c}
+html,body{margin:0;height:100%;overflow:hidden;background:#f6ead8}
+#board{position:absolute;inset:0;overflow:hidden;touch-action:none;background:linear-gradient(#f8eedf,#f3e3cc)}
+#wall{position:absolute;left:0;right:0;top:0;background:repeating-linear-gradient(90deg,rgba(255,255,255,.18) 0 40px,rgba(255,255,255,0) 40px 80px)}
+#table{position:absolute;left:0;right:0;bottom:0;background:linear-gradient(#d9b27f,#c99a63);box-shadow:inset 0 6px 0 rgba(255,255,255,.25)}
+#table::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(0deg,rgba(120,70,20,.06) 0 3px,transparent 3px 22px)}
+.shelf{position:absolute;height:14px;border-radius:7px;background:#b98552;box-shadow:0 6px 0 rgba(90,50,20,.18),inset 0 3px 0 rgba(255,255,255,.3)}
+.slot,.piece{position:absolute;left:0;top:0}
+.slot{pointer-events:none}
+.sil{position:absolute;inset:0;overflow:hidden;filter:brightness(0);opacity:.14}
+.sil img,.spr img{position:absolute;max-width:none;pointer-events:none;-webkit-user-drag:none}
+.piece{cursor:grab;-webkit-tap-highlight-color:transparent;will-change:transform;touch-action:none;z-index:2}
+.piece .spr{position:absolute;inset:0;overflow:hidden;transition:transform .18s}
+.piece.lift{z-index:9;filter:drop-shadow(0 14px 10px rgba(80,50,20,.28))}
+.piece.lift .spr{transform:scale(1.07)}
+.piece.ease{transition:transform .38s cubic-bezier(.3,1.35,.5,1)}
+.piece.home{transition:transform .5s cubic-bezier(.4,0,.2,1)}
+.piece.done{cursor:default}
+.piece.wave .spr{animation:wave .5s ease-in-out}
+@keyframes wave{40%{transform:translateY(-14%) scale(1.06)}}
+.piece.squish .spr{animation:squish .28s}
+@keyframes squish{40%{transform:scaleY(.9) scaleX(1.06)}}
+.ball{border-radius:50%;border:3px solid #4a3423;box-sizing:border-box;box-shadow:inset -6px -8px 0 rgba(0,0,0,.12),inset 6px 6px 0 rgba(255,255,255,.35)}
+.ring{border-radius:999px;border:3px solid #4a3423;box-sizing:border-box;box-shadow:inset 0 -6px 0 rgba(0,0,0,.12),inset 0 5px 0 rgba(255,255,255,.35)}
+.frame{border-radius:10px;background:#fffaf0;border:6px solid #a8743f;box-sizing:border-box;box-shadow:0 6px 0 rgba(90,50,20,.15)}
+.hook{position:absolute;width:10px;height:10px;border-radius:50%;background:#8a5a2c;pointer-events:none}
+.box{position:absolute;border:4px solid #4a3423;border-top:0;border-radius:0 0 18px 18px;box-sizing:border-box;pointer-events:none}
+.box::before{content:"";position:absolute;left:-10px;right:-10px;top:-8px;height:12px;border-radius:6px;border:4px solid #4a3423;background:inherit;filter:brightness(1.08)}
+.pole{position:absolute;border:3px solid #4a3423;border-radius:12px 12px 4px 4px;background:#e2b06e;box-sizing:border-box;pointer-events:none}
+.base{position:absolute;border:3px solid #4a3423;border-radius:14px;background:#c98d4f;box-sizing:border-box;pointer-events:none}
+#home{position:absolute;left:max(12px,env(safe-area-inset-left));top:max(12px,env(safe-area-inset-top));z-index:20}
+#next{position:absolute;right:max(12px,env(safe-area-inset-right));top:max(12px,env(safe-area-inset-top));z-index:20}
+#msg{position:absolute;left:50%;transform:translateX(-50%);top:max(14px,env(safe-area-inset-top));background:rgba(255,255,255,.92);border-radius:24px;padding:10px 22px;font-size:clamp(18px,3.2vmin,28px);font-weight:800;box-shadow:0 4px 0 rgba(0,0,0,.06);white-space:nowrap;z-index:20;pointer-events:none;color:#6b4a2b;transition:opacity .4s}
+#cnt{position:absolute;right:max(80px,calc(env(safe-area-inset-right) + 76px));top:max(12px,env(safe-area-inset-top));height:56px;padding:0 16px;border-radius:18px;background:rgba(255,255,255,.85);font-size:24px;font-weight:800;display:flex;align-items:center;gap:4px;z-index:20;box-shadow:0 3px 0 rgba(0,0,0,.08);color:#6b4a2b}
+#start{position:absolute;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;background:rgba(255,250,240,.35)}
+#start button{border:0;border-radius:40px;background:#e8a25c;color:#fff;font-size:clamp(30px,6vmin,54px);font-weight:900;padding:4vmin 7vmin;box-shadow:0 10px 0 #b9773a;cursor:pointer;font-family:inherit;animation:pulse 1.6s ease-in-out infinite;-webkit-tap-highlight-color:transparent}
+@keyframes pulse{50%{transform:scale(1.06)}}
+.hide{display:none!important}
+@media (max-width:600px){#msg{top:calc(max(12px,env(safe-area-inset-top)) + 66px)}}
+</style>
+</head>
+<body>
+<div id="board"><div id="wall"></div><div id="table"></div></div>
+<a class="round emoji" id="home" href="../../" aria-label="回到遊戲選單">🏠</a>
+<div id="msg">把車子停進影子裡</div>
+<div id="cnt"><span class="emoji">✨</span><span id="cntN">0</span></div>
+<button class="round emoji" id="next" aria-label="換一個">⏭️</button>
+<div id="start"><button><span class="emoji">🚙</span> 開始排排站</button></div>
+<script src="../../common/kid.js"></script>
+<script>
+(() => {
+'use strict';
+const $ = id => document.getElementById(id);
+const board = $('board');
+const BB = {'car': [33, 210, 446, 283], 'taxi': [27, 150, 458, 345], 'police-car': [27, 171, 458, 324], 'ambulance': [23, 135, 466, 360], 'fire-truck': [33, 193, 446, 300], 'bus': [33, 206, 446, 287], 'school-bus': [23, 147, 466, 348], 'double-decker': [23, 102, 466, 393], 'garbage-truck': [23, 145, 466, 350], 'mail-truck': [23, 163, 466, 332], 'ice-cream-truck': [29, 29, 454, 466], 'camper-van': [23, 133, 466, 362], 'jeep': [23, 167, 466, 328], 'race-car': [27, 248, 457, 247], 'tractor': [33, 81, 448, 412], 'excavator': [22, 117, 467, 379], 'bulldozer': [22, 133, 467, 363], 'road-roller': [22, 143, 467, 352], 'dump-truck': [23, 169, 466, 326], 'cement-mixer': [23, 164, 466, 331], 'crane-truck': [23, 106, 466, 389], 'tow-truck': [23, 143, 466, 352], 'tanker-truck': [23, 132, 466, 363]};
+const CARS = Object.keys(BB);
+const COLORS = [['紅色', '#ef5b4c'], ['黃色', '#ffd04a'], ['藍色', '#4f8fe8'], ['綠色', '#5cc46a'], ['紫色', '#a56ee0'], ['橘色', '#ff9a3c']];
+// 五聲音階：放好一個就響一聲，排整齊像在彈琴
+const NOTES = [523, 587, 659, 784, 880, 1047, 1175, 1319, 1568, 1760];
+
+let W, H, U, TOP, level = null, round = 0, done = Kid.store.get('lineup-done', 0), busy = false;
+$('cntN').textContent = done;
+
+// ---------- 小工具 ----------
+function sprite(id, w) {
+  const b = BB[id], s = w / b[2], h = b[3] * s;
+  const d = document.createElement('div'); d.className = 'spr';
+  const im = new Image(); im.src = `../town/img/${id}.png`; im.alt = '';
+  Object.assign(im.style, { width: 512 * s + 'px', left: -b[0] * s + 'px', top: -b[1] * s + 'px' });
+  d.appendChild(im); return { el: d, w, h };
+}
+function setT(p, x, y, r) { p.x = x; p.y = y; p.r = r; p.el.style.transform = `translate(${x - p.w / 2}px,${y - p.h / 2}px) rotate(${r}deg)`; }
+function add(cls, x, y, w, h, extra) { const e = document.createElement('div'); e.className = cls; Object.assign(e.style, { left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px' }, extra || {}); board.appendChild(e); level.deco.push(e); return e; }
+const rnd = (a, b) => a + Math.random() * (b - a);
+
+function makePiece(o) {
+  // o: { w, h, inner(el) , key, ... }
+  const el = document.createElement('div'); el.className = 'piece ' + (o.cls || '');
+  Object.assign(el.style, { width: o.w + 'px', height: o.h + 'px' }, o.style || {});
+  if (o.inner) el.appendChild(o.inner);
+  board.appendChild(el);
+  const p = Object.assign({ el, placed: null }, o);
+  level.pieces.push(p); bindDrag(p); return p;
+}
+function makeSlot(o) {
+  const s = Object.assign({ filled: null }, o);
+  if (o.sil) {
+    const e = document.createElement('div'); e.className = 'slot'; Object.assign(e.style, { width: o.w + 'px', height: o.h + 'px', transform: `translate(${o.x - o.w / 2}px,${o.y - o.h / 2}px)` });
+    const sil = document.createElement('div'); sil.className = 'sil'; sil.appendChild(o.sil); e.appendChild(sil);
+    board.appendChild(e); level.deco.push(e);
+  }
+  level.slots.push(s); return s;
+}
+// 散落在下方（不重疊太多）
+function scatter(n, y0, y1, maxW) {
+  const xs = [], cols = n, gx = (W * .88) / cols;
+  const order = Kid.shuffle([...Array(n).keys()]);
+  for (let i = 0; i < n; i++) xs.push({ x: W * .06 + gx * (order[i] + .5) + rnd(-gx * .12, gx * .12), y: rnd(y0, y1) });
+  return xs;
+}
+
+// ---------- 關卡 ----------
+const TYPES = ['shadow', 'frames', 'size', 'colors', 'rings'];
+const SAY = {
+  shadow: '把車子停進影子裡', frames: '把相框扶正', size: '從小排到大', colors: '把球放進一樣顏色的盒子', rings: '把圈圈套上去，從大的開始',
+};
+
+function clearLevel() {
+  if (!level) return;
+  level.pieces.forEach(p => p.el.remove()); level.deco.forEach(e => e.remove());
+}
+
+function layout() {
+  W = innerWidth; H = innerHeight; TOP = W <= 600 ? 140 : 84;
+  U = Math.min(W / 9, (H - TOP) / 5.2);
+}
+
+function newLevel(type, k) {
+  clearLevel();
+  level = { type, k, pieces: [], slots: [], deco: [], solved: false };
+  const wall = TOP + (H - TOP) * .52;
+  $('wall').style.height = wall + 'px'; $('table').style.height = (H - wall) + 'px';
+  BUILD[type](k, wall);
+  // 東西從下面輕輕滑進來
+  level.pieces.forEach((p, i) => {
+    const { x, y, r } = p; p.el.classList.add('home'); setT(p, x, y + H * .5, r); p.x = x; p.y = y;
+    setTimeout(() => { setT(p, x, y, r); }, 60 + i * 70);
+    setTimeout(() => p.el.classList.remove('home'), 700 + i * 70);
+  });
+  $('msg').textContent = SAY[type]; $('msg').style.opacity = 1;
+  Kid.say(SAY[type]);
+}
+
+const BUILD = {
+  // 影子停車：車子停進一樣形狀的影子
+  shadow(n, wall) {
+    const ids = Kid.shuffle(CARS).slice(0, n);
+    const w = Math.min(U * 1.9, (W * .9) / (n * 1.12)), shelfY = TOP + (wall - TOP) * .78;
+    add('shelf', W * .04, shelfY, W * .92, 14);
+    const gx = (W * .92) / n, home = scatter(n, wall + U * .9, H - U * .9, w);
+    ids.forEach((id, i) => {
+      const a = sprite(id, w), b = sprite(id, w);
+      makeSlot({ x: W * .04 + gx * (i + .5), y: shelfY - a.h / 2, w, h: a.h, sil: b.el, accept: p => p.key === id, note: i });
+      const p = makePiece({ key: id, w, h: a.h, inner: a.el });
+      p.hx = home[i].x; p.hy = home[i].y; setT(p, p.hx, p.hy, rnd(-22, 22));
+    });
+  },
+  // 由小到大：同一台車，大小不同
+  size(n, wall) {
+    const id = Kid.pick(['car', 'bus', 'fire-truck', 'police-car', 'school-bus', 'excavator', 'dump-truck', 'taxi']);
+    const sc = [...Array(n).keys()].map(i => .55 + i * (.85 / (n - 1)));
+    const base = Math.min(U * 1.5, (W * .86) / sc.reduce((a, b) => a + b * 1.12, 0));
+    const shelfY = TOP + (wall - TOP) * .8;
+    add('shelf', W * .04, shelfY, W * .92, 14);
+    let x = (W - sc.reduce((a, b) => a + b * base * 1.12, 0)) / 2;
+    const home = Kid.shuffle(scatter(n, wall + U * .9, H - U, base));
+    sc.forEach((s, i) => {
+      const w = base * s, a = sprite(id, w), b = sprite(id, w); x += w * .56;
+      makeSlot({ x, y: shelfY - a.h / 2, w, h: a.h, sil: b.el, accept: p => p.key === i, note: i });
+      x += w * .56;
+      const p = makePiece({ key: i, w, h: a.h, inner: a.el });
+      p.hx = home[i].x; p.hy = home[i].y; setT(p, p.hx, p.hy, rnd(-15, 15));
+    });
+  },
+  // 扶正相框：點一下就轉正
+  frames(n, wall) {
+    const w = Math.min(U * 2, (W * .88) / (n * 1.3)), h = w * .82, gx = (W * .9) / n, y = TOP + (wall - TOP) * .5 + h * .1;
+    Kid.shuffle(CARS).slice(0, n).forEach((id, i) => {
+      const a = sprite(id, w * .84);
+      const p = makePiece({ key: 'f' + i, w, h, inner: a.el, cls: 'frame', tap: true, note: i });
+      Object.assign(a.el.style, { left: (w - 12 - a.w) / 2 + 'px', top: (h - 12 - a.h) / 2 + 'px', width: a.w + 'px', height: a.h + 'px', right: 'auto', bottom: 'auto' });
+      const r = (Math.random() < .5 ? -1 : 1) * rnd(10, 26);
+      setT(p, W * .05 + gx * (i + .5), y, r); p.hx = p.x; p.hy = p.y;
+      add('hook', p.x - 5, y - h / 2 - 18, 10, 10);
+    });
+    // 桌上放一盆小花
+    const v = document.createElement('div'); v.className = 'emoji'; v.textContent = '🪴'; Object.assign(v.style, { position: 'absolute', left: W * .82 + 'px', top: wall + U * .35 + 'px', fontSize: U * 1.1 + 'px', pointerEvents: 'none' });
+    board.appendChild(v); level.deco.push(v);
+  },
+  // 顏色分類：球放進一樣顏色的盒子
+  colors(k, wall) {
+    const cols = Kid.shuffle(COLORS).slice(0, 3), per = k;
+    const bw = Math.min(U * 2.7, (W * .9) / 3.4), d = Math.min(bw / (per + .5), U * .9), bh = d * 1.25, gx = (W * .92) / 3;
+    const by = H - bh - Math.max(16, U * .3);
+    const items = [];
+    cols.forEach(([n, c], j) => {
+      const cx0 = W * .04 + gx * (j + .5);
+      add('box', cx0 - bw / 2, by, bw, bh, { background: c + 'cc' });
+      for (let i = 0; i < per; i++) {
+        makeSlot({ x: cx0 - bw / 2 + bw * (i + .5) / per, y: by + bh - d / 2 - 6, w: d, h: d, accept: p => p.key === c, note: j * per + i });
+        items.push(c);
+      }
+    });
+    const n = items.length, shelfY = TOP + (wall - TOP) * .72, gb = (W * .88) / n;
+    add('shelf', W * .04, shelfY, W * .92, 14);
+    Kid.shuffle(items).forEach((c, i) => {
+      const e = document.createElement('div'); e.className = 'spr ball'; e.style.background = c;
+      const p = makePiece({ key: c, w: d, h: d, inner: e });
+      p.hx = W * .06 + gb * (i + .5); p.hy = shelfY - d / 2 + 2; setT(p, p.hx, p.hy, 0);
+    });
+  },
+  // 套圈圈：從最大的開始
+  rings(n, wall) {
+    const rh = Math.min(U * .5, (H - TOP) * .6 / (n + 1)), px = W * .72, baseY = H - Math.max(18, U * .35);
+    const ws = [...Array(n).keys()].map(i => U * (2.1 - i * (1.2 / (n - 1))));
+    add('base', px - ws[0] * .7, baseY - rh * .55, ws[0] * 1.4, rh * .55);
+    add('pole', px - rh * .22, baseY - rh * (n + 1.2), rh * .44, rh * (n + .8));
+    const cols = ['#ef5b4c', '#ff9a3c', '#ffd04a', '#5cc46a', '#4f8fe8', '#a56ee0'];
+    const slots = ws.map((w, i) => makeSlot({ x: px, y: baseY - rh * .55 - rh * (i + .5), w, h: rh, accept: p => p.key === i && level.slots.slice(0, i).every(s => s.filled), note: i, idx: i }));
+    const home = Kid.shuffle([...Array(n).keys()]);
+    ws.forEach((w, i) => {
+      const e = document.createElement('div'); e.className = 'spr ring'; e.style.background = cols[i];
+      const p = makePiece({ key: i, w, h: rh, inner: e });
+      const j = home.indexOf(i);
+      p.hx = W * .08 + (W * .45) * ((j % 3) + .5) / 3 + rnd(-10, 10);
+      p.hy = TOP + rh + Math.floor(j / 3) * rh * 2.4 + (H - TOP) * .25 + rnd(-8, 8);
+      setT(p, p.hx, p.hy, rnd(-12, 12));
+    });
+  },
+};
+
+// ---------- 拖曳 ----------
+function bindDrag(p) {
+  let sx, sy, ox, oy, moved = false, id = null;
+  p.el.addEventListener('pointerdown', e => {
+    e.preventDefault(); e.stopPropagation();
+    if (busy || p.placed || level.solved || id !== null) return;
+    id = e.pointerId; try { p.el.setPointerCapture(id); } catch (_) {}
+    if (p.tap) { straighten(p); id = null; return; }
+    sx = e.clientX; sy = e.clientY; ox = p.x; oy = p.y; moved = false;
+    p.el.classList.remove('home', 'ease'); p.el.classList.add('lift');
+    setT(p, ox, oy, p.r * .4);
+    Kid.tone(620, .07, 'sine', .07, 1.25);
+  });
+  p.el.addEventListener('pointermove', e => {
+    if (id !== e.pointerId) return;
+    const x = ox + e.clientX - sx, y = oy + e.clientY - sy; if (Math.hypot(e.clientX - sx, e.clientY - sy) > 4) moved = true;
+    setT(p, Math.max(p.w * .3, Math.min(W - p.w * .3, x)), Math.max(TOP, Math.min(H - p.h * .3, y)), p.r * .9);
+  });
+  const end = e => {
+    if (id !== e.pointerId) return; id = null;
+    p.el.classList.remove('lift'); drop(p);
+  };
+  p.el.addEventListener('pointerup', end); p.el.addEventListener('pointercancel', end);
+}
+
+function drop(p) {
+  // 找最近的空位置
+  let best = null, bd = 1e9;
+  for (const s of level.slots) {
+    if (s.filled) continue;
+    const d = Math.hypot(s.x - p.x, s.y - p.y); if (d < bd) { bd = d; best = s; }
+  }
+  const near = best && bd < Math.max(p.w, p.h) * .85 + 20;
+  if (near && best.accept(p)) return place(p, best);
+  // 有正確的位置就在附近？（小朋友常常放偏一點）
+  const right = level.slots.find(s => !s.filled && s.accept(p) && Math.hypot(s.x - p.x, s.y - p.y) < Math.max(p.w, p.h) * 1.05);
+  if (right) return place(p, right);
+  if (near || level.type === 'rings' && p.x > W * .55) {
+    // 放錯：輕輕回到原位，不罵人
+    p.el.classList.add('home'); setT(p, p.hx, p.hy, p.r); setTimeout(() => p.el.classList.remove('home'), 520);
+    Kid.tone(330, .16, 'sine', .07, .85);
+    if (level.type === 'rings') hint('先放大的圈圈');
+    return;
+  }
+  // 隨便放：就留在那裡，輕輕放下
+  p.hx = p.x; p.hy = p.y; p.r = p.r * .9; setT(p, p.x, p.y, p.r);
+  Kid.tone(170, .09, 'sine', .08);
+}
+
+let hintT = 0;
+function hint(t) { const now = performance.now(); if (now - hintT < 4000) return; hintT = now; Kid.say(t); }
+
+function place(p, s) {
+  s.filled = p; p.placed = s;
+  p.el.classList.add('ease', 'done'); setT(p, s.x, s.y, 0);
+  setTimeout(() => { p.el.classList.remove('ease'); p.el.classList.add('squish'); setTimeout(() => p.el.classList.remove('squish'), 300); }, 300);
+  Kid.pluck(NOTES[(s.note || 0) % NOTES.length], 'xylo', .3, .28);
+  Kid.tone(140, .06, 'sine', .1, 0, .28);
+  Kid.vib(12);
+  check();
+}
+
+function straighten(p) {
+  if (p.placed) return;
+  p.el.classList.add('ease'); setT(p, p.x, p.y, 0);
+  // 喀、喀、喀 小齒輪聲
+  for (let i = 0; i < 3; i++) Kid.tone(1800 - i * 200, .025, 'square', .03, 0, i * .06);
+  setTimeout(() => { p.el.classList.remove('ease'); Kid.pluck(NOTES[p.note % NOTES.length], 'xylo', .3); Kid.vib(12); }, 320);
+  p.placed = true; p.el.classList.add('done');
+  check();
+}
+
+function check() {
+  if (!level.pieces.every(p => p.placed)) return;
+  level.solved = true; busy = true;
+  done++; Kid.store.set('lineup-done', done); $('cntN').textContent = done;
+  // 從左到右一個一個跳一下，叮叮咚咚
+  const ps = level.pieces.slice().sort((a, b) => a.x - b.x || b.y - a.y);
+  ps.forEach((p, i) => setTimeout(() => {
+    p.el.classList.remove('wave'); void p.el.offsetWidth; p.el.classList.add('wave');
+    Kid.pluck(NOTES[(i + 2) % NOTES.length] , 'bell', .18);
+  }, 700 + i * 140));
+  const t = 700 + ps.length * 140 + 300;
+  setTimeout(() => {
+    const m = Kid.pick(['好整齊！', '排好了，真舒服']);
+    $('msg').textContent = m + ' ✨'; Kid.say(m);
+    const r = board.getBoundingClientRect(); Kid.burst(W / 2, TOP + (H - TOP) * .4, ['✨', '⭐', '💛'], 8, 40);
+    if (done % 5 === 0) Kid.party();
+  }, t);
+  setTimeout(nextLevel, t + 2600);
+}
+
+function nextLevel() {
+  busy = true;
+  if (level) level.pieces.forEach((p, i) => { p.el.classList.add('home'); setTimeout(() => setT(p, p.x - W * 1.2, p.y, 0), i * 40); });
+  if (level) level.deco.forEach(e => { e.style.transition = 'opacity .4s'; e.style.opacity = 0; });
+  setTimeout(() => {
+    round++;
+    const type = TYPES[round % TYPES.length], lap = Math.floor(round / TYPES.length);
+    const k = { shadow: [3, 4, 5], frames: [3, 4, 4], size: [3, 4, 4], colors: [2, 2, 3], rings: [4, 5, 5] }[type][Math.min(2, lap)];
+    newLevel(type, k); busy = false;
+  }, level ? 650 : 0);
+}
+
+$('next').addEventListener('pointerdown', e => { e.preventDefault(); if (!busy) nextLevel(); });
+let rz = 0;
+addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { layout(); if (level && !busy) newLevel(level.type, level.k); }, 250); });
+$('start').addEventListener('pointerdown', e => {
+  e.preventDefault(); Kid.audio(); $('start').classList.add('hide');
+  round = -1; nextLevel();
+});
+layout();
+
+window.__lineup = { get level() { return level; }, get busy() { return busy; }, place, straighten, get done() { return done; } };
+})();
+</script>
+</body>
+</html>
