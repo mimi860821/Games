@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#8fd3ff">
+<link rel="manifest" href="../../manifest.webmanifest">
+<link rel="apple-touch-icon" href="../../icons/icon-180.png">
+<link rel="stylesheet" href="../../common/kid.css">
+<title>天氣魔法師</title>
+<style>
+:root{--accent:#ff8c1a}
+html,body{margin:0;height:100%;overflow:hidden;background:#8fd3ff}
+#cv{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
+#home{position:absolute;left:max(12px,env(safe-area-inset-left));top:max(12px,env(safe-area-inset-top));z-index:8}
+#bar{position:absolute;left:50%;transform:translateX(-50%);bottom:max(12px,env(safe-area-inset-bottom));display:flex;gap:clamp(6px,1.6vw,16px);z-index:8;background:rgba(255,255,255,.55);padding:10px;border-radius:30px;box-shadow:0 4px 0 rgba(0,0,0,.08)}
+#bar button{width:clamp(52px,9vmin,84px);height:clamp(52px,9vmin,84px);border-radius:50%;border:0;background:#fff;font-size:clamp(28px,5.2vmin,48px);box-shadow:0 5px 0 rgba(0,0,0,.14);cursor:pointer;-webkit-tap-highlight-color:transparent;display:flex;align-items:center;justify-content:center;transition:transform .15s}
+#bar button.on{background:#fff4c2;box-shadow:0 0 0 5px #ffb733,0 5px 0 rgba(0,0,0,.14);transform:scale(1.08)}
+#bar button:active{transform:translateY(4px)}
+#start{position:absolute;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.25)}
+#start button{border:0;border-radius:40px;background:#ff8c1a;color:#fff;font-size:clamp(30px,6vmin,54px);font-weight:900;padding:4vmin 7vmin;box-shadow:0 10px 0 #c8650a;cursor:pointer;font-family:inherit;animation:pulse 1.4s ease-in-out infinite;-webkit-tap-highlight-color:transparent}
+@keyframes pulse{50%{transform:scale(1.08)}}
+.hide{display:none!important}
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<a class="round emoji" id="home" href="../../" aria-label="回到遊戲選單">🏠</a>
+<div id="bar">
+  <button class="emoji on" data-w="sun" aria-label="出太陽">☀️</button>
+  <button class="emoji" data-w="rain" aria-label="下雨">🌧️</button>
+  <button class="emoji" data-w="snow" aria-label="下雪">❄️</button>
+  <button class="emoji" data-w="wind" aria-label="颳風">💨</button>
+  <button class="emoji" data-w="rainbow" aria-label="彩虹">🌈</button>
+  <button class="emoji" data-w="night" aria-label="晚上">🌙</button>
+</div>
+<div id="start"><button><span class="emoji">🪄</span> 變天氣</button></div>
+<script src="../../common/kid.js"></script>
+<script>
+(() => {
+'use strict';
+const $ = id => document.getElementById(id);
+const cv = $('cv'), cx = cv.getContext('2d');
+const IMG = {}; for (const n of ['car', 'dog', 'cat', 'tree']) { IMG[n] = new Image(); IMG[n].src = `../town/img/${n}.png`; }
+let W, H, DPR, G, U;
+// 目前天氣的各種數值（慢慢變過去）
+const S = { dark: 0, cloud: .15, rain: 0, snow: 0, wind: 0, bow: 0, cover: 0, gray: 0, puddle: 0 };
+const TARGET = {
+  sun:     { dark: 0, cloud: .15, rain: 0, snow: 0, wind: .05, bow: 0, gray: 0 },
+  rain:    { dark: .15, cloud: 1, rain: 1, snow: 0, wind: .15, bow: 0, gray: .55 },
+  snow:    { dark: .08, cloud: .8, rain: 0, snow: 1, wind: .1, bow: 0, gray: .35 },
+  wind:    { dark: 0, cloud: .5, rain: 0, snow: 0, wind: 1, bow: 0, gray: .1 },
+  rainbow: { dark: 0, cloud: .3, rain: .12, snow: 0, wind: .05, bow: 1, gray: 0 },
+  night:   { dark: 1, cloud: .2, rain: 0, snow: 0, wind: .05, bow: 0, gray: 0 },
+};
+const SAY = { sun: '出太陽了', rain: '下雨了！要拿雨傘', snow: '下雪了，好冷喔', wind: '颳風了，呼呼呼', rainbow: '彩虹出來了', night: '晚上了，星星出來了' };
+let cur = 'sun', drops = [], flakes = [], leaves = [], clouds = [], tStars = [], carX = 0, carDir = 1, sunSpin = 0, lights = [1, 1, 1], honk = 0, rainSnd = 0, windSnd = 0;
+
+function layout() {
+  DPR = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight;
+  cv.width = W * DPR; cv.height = H * DPR; cx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  G = H * .66; U = Math.min(W, H) / 10;
+  if (!clouds.length) for (let i = 0; i < 5; i++) clouds.push({ x: Math.random() * W, y: H * (.08 + Math.random() * .22), s: .7 + Math.random() * .6 });
+  if (!tStars.length) for (let i = 0; i < 60; i++) tStars.push({ x: Math.random(), y: Math.random() * .55, t: Math.random() * 6 });
+  carX = carX || W * .2;
+}
+const HOUSES = () => [
+  { x: W * .1, w: U * 2.2, h: U * 1.8, c: '#ff9e7a', roof: '#c8553d' },
+  { x: W * .36, w: U * 2.6, h: U * 2.2, c: '#ffd36e', roof: '#8a5ac8' },
+  { x: W * .78, w: U * 2.1, h: U * 1.7, c: '#9ad0ff', roof: '#d9534f' },
+];
+const lerp = (a, b, k) => a + (b - a) * k;
+const mix = (c1, c2, k) => { const a = c1.match(/\w\w/g).map(h => parseInt(h, 16)), b = c2.match(/\w\w/g).map(h => parseInt(h, 16)); return '#' + a.map((v, i) => Math.round(lerp(v, b[i], k)).toString(16).padStart(2, '0')).join(''); };
+
+function setWeather(w) {
+  cur = w;
+  document.querySelectorAll('#bar button').forEach(b => b.classList.toggle('on', b.dataset.w === w));
+  Kid.say(SAY[w]);
+  ({ sun: () => Kid.cheer(), rain: () => Kid.noise(1.2, 3000, .7, .05), snow: () => [1568, 1760, 2093].forEach((f, i) => Kid.pluck(f, 'bell', .12, i * .15)),
+     wind: () => Kid.noise(1.6, 500, 1, .12, 0, 'bandpass', 1400), rainbow: () => [523, 659, 784, 988, 1175, 1319].forEach((f, i) => Kid.pluck(f, 'xylo', .22, i * .1)),
+     night: () => [784, 659, 523].forEach((f, i) => Kid.pluck(f, 'music', .2, i * .25)) })[w]();
+  if (w === 'night') lights = [1, 1, 1];
+}
+
+// ---------- 畫 ----------
+function cloud(x, y, s, col) {
+  cx.fillStyle = col; cx.beginPath();
+  cx.ellipse(x, y, U * 1.1 * s, U * .45 * s, 0, 0, 7); cx.ellipse(x - U * .5 * s, y - U * .25 * s, U * .5 * s, U * .45 * s, 0, 0, 7); cx.ellipse(x + U * .35 * s, y - U * .35 * s, U * .6 * s, U * .55 * s, 0, 0, 7);
+  cx.fill();
+}
+function drawImg(im, x, yb, h, flip) {
+  if (!im.complete || !im.naturalWidth) return; const w = h * im.naturalWidth / im.naturalHeight;
+  cx.save(); cx.translate(x, yb); if (flip) cx.scale(-1, 1); cx.drawImage(im, -w / 2, -h, w, h); cx.restore();
+}
+let lastT = 0;
+function draw(now) {
+  const dt = Math.min(.05, (now - lastT) / 1000 || 0); lastT = now; const t = now / 1000;
+  const tg = TARGET[cur], k = Math.min(1, dt * 1.5);
+  for (const key in tg) S[key] = lerp(S[key], tg[key], k);
+  S.cover = Math.max(0, Math.min(1, S.cover + (S.snow > .5 ? dt * .08 : -dt * .12)));
+  S.puddle = Math.max(0, Math.min(1, S.puddle + (S.rain > .5 ? dt * .15 : -dt * .05)));
+
+  // 天空
+  const day = mix(mix('#7cc8ff', '#a9b7c6', S.gray), '#1c2551', S.dark), low = mix(mix('#dff3ff', '#d5dbe2', S.gray), '#3c3f7a', S.dark);
+  let g = cx.createLinearGradient(0, 0, 0, G); g.addColorStop(0, day); g.addColorStop(1, low); cx.fillStyle = g; cx.fillRect(0, 0, W, G + 2);
+  // 星星、月亮
+  if (S.dark > .05) {
+    cx.globalAlpha = S.dark;
+    for (const s of tStars) { cx.fillStyle = '#fff8c8'; const r = 1.5 + Math.sin(t * 2 + s.t) * 1; cx.beginPath(); cx.arc(s.x * W, s.y * G, Math.max(.5, r), 0, 7); cx.fill(); }
+    cx.fillStyle = '#fff3a8'; cx.beginPath(); cx.arc(W * .82, G * .22, U * .7, 0, 7); cx.fill();
+    cx.fillStyle = day; cx.beginPath(); cx.arc(W * .82 + U * .3, G * .22 - U * .15, U * .6, 0, 7); cx.fill();
+    cx.globalAlpha = 1;
+  }
+  // 太陽
+  const sunA = Math.max(0, 1 - S.dark * 1.3 - S.gray * .9);
+  if (sunA > .02) {
+    const sx = W * .82, sy = G * .2, r = U * .8;
+    cx.save(); cx.globalAlpha = sunA; cx.translate(sx, sy); cx.rotate(t * .3 + sunSpin);
+    cx.strokeStyle = '#ffb733'; cx.lineWidth = U * .12; cx.lineCap = 'round';
+    for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5; cx.beginPath(); cx.moveTo(Math.cos(a) * r * 1.25, Math.sin(a) * r * 1.25); cx.lineTo(Math.cos(a) * r * 1.6, Math.sin(a) * r * 1.6); cx.stroke(); }
+    cx.rotate(-(t * .3 + sunSpin));
+    cx.fillStyle = '#ffd34d'; cx.beginPath(); cx.arc(0, 0, r, 0, 7); cx.fill(); cx.strokeStyle = '#e59a00'; cx.lineWidth = 4; cx.stroke();
+    cx.fillStyle = '#4a3423'; for (const s of [-1, 1]) { cx.beginPath(); cx.arc(s * r * .32, -r * .12, r * .1, 0, 7); cx.fill(); }
+    cx.strokeStyle = '#4a3423'; cx.lineWidth = 3; cx.beginPath(); cx.arc(0, r * .12, r * .35, .15 * Math.PI, .85 * Math.PI); cx.stroke();
+    cx.fillStyle = 'rgba(255,120,100,.45)'; for (const s of [-1, 1]) { cx.beginPath(); cx.arc(s * r * .55, r * .18, r * .13, 0, 7); cx.fill(); }
+    cx.restore(); sunSpin *= .95;
+  }
+  // 彩虹
+  if (S.bow > .02) {
+    cx.save(); cx.globalAlpha = S.bow * .85; cx.lineWidth = U * .32;
+    ['#ff5b5b', '#ff9b3d', '#ffd84a', '#5cc46a', '#4f8fe8', '#8a5ac8'].forEach((c, i) => { cx.strokeStyle = c; cx.beginPath(); cx.arc(W * .45, G + U, W * .42 - i * U * .3, Math.PI, 0); cx.stroke(); });
+    cx.restore();
+  }
+  // 雲
+  const cc = mix(mix('#ffffff', '#8d97a3', Math.min(1, S.rain * .8 + S.gray * .3)), '#59608f', S.dark * .8);
+  clouds.forEach((c, i) => {
+    c.x += (8 + S.wind * 160) * dt * c.s; if (c.x > W + U * 2) c.x = -U * 2;
+    const show = i < 2 + Math.round(S.cloud * 3);
+    if (show) { cx.globalAlpha = Math.min(1, .35 + S.cloud); cloud(c.x, c.y, c.s * (1 + S.cloud * .4), cc); cx.globalAlpha = 1; }
+  });
+  // 山丘、草地
+  cx.fillStyle = mix(mix('#9fdc7c', '#f4f8ff', S.cover), '#2e4a3a', S.dark * .8);
+  cx.beginPath(); cx.moveTo(0, G); cx.quadraticCurveTo(W * .25, G - U * 1.6, W * .5, G - U * .3); cx.quadraticCurveTo(W * .75, G - U * 1.9, W, G - U * .4); cx.lineTo(W, G); cx.fill();
+  cx.fillStyle = mix(mix('#7cc95a', '#ffffff', S.cover), '#24402e', S.dark * .8); cx.fillRect(0, G, W, H - G);
+  // 房子
+  HOUSES().forEach((h, i) => {
+    const x = h.x, y = G - h.h;
+    cx.fillStyle = mix(h.c, '#3a3d6a', S.dark * .6); cx.fillRect(x, y, h.w, h.h); cx.strokeStyle = '#4a3423'; cx.lineWidth = 3; cx.strokeRect(x, y, h.w, h.h);
+    cx.fillStyle = mix(h.roof, '#2a2850', S.dark * .5); cx.beginPath(); cx.moveTo(x - U * .25, y); cx.lineTo(x + h.w / 2, y - h.h * .6); cx.lineTo(x + h.w + U * .25, y); cx.closePath(); cx.fill(); cx.stroke();
+    if (S.cover > .05) { cx.fillStyle = `rgba(255,255,255,${S.cover})`; cx.beginPath(); cx.moveTo(x - U * .25, y); cx.lineTo(x + h.w / 2, y - h.h * .6); cx.lineTo(x + h.w + U * .25, y); cx.lineTo(x + h.w + U * .15, y + U * .12); cx.lineTo(x - U * .15, y + U * .12); cx.closePath(); cx.fill(); }
+    const lit = S.dark > .4 && lights[i];
+    for (const wx of [.2, .6]) { cx.fillStyle = lit ? '#ffe27a' : mix('#cfefff', '#4a5080', S.dark); cx.fillRect(x + h.w * wx, y + h.h * .2, h.w * .22, h.h * .26); cx.strokeRect(x + h.w * wx, y + h.h * .2, h.w * .22, h.h * .26); }
+    cx.fillStyle = mix('#a8743f', '#3a2a40', S.dark * .5); cx.fillRect(x + h.w * .4, y + h.h * .58, h.w * .2, h.h * .42); cx.strokeRect(x + h.w * .4, y + h.h * .58, h.w * .2, h.h * .42);
+    if (i === 1 && S.dark < .5 && S.rain < .3) { // 煙囪冒煙
+      cx.fillStyle = 'rgba(255,255,255,.5)'; for (let j = 0; j < 3; j++) { const k2 = (t * .4 + j / 3) % 1; cx.beginPath(); cx.arc(x + h.w * .78 + k2 * S.wind * U * 3, y - h.h * .55 - k2 * U * 1.5, U * (.15 + k2 * .25), 0, 7); cx.fill(); }
+    }
+  });
+  // 樹（颳風會搖）
+  const tx = W * .63, sway = Math.sin(t * 3) * S.wind * .12 + S.wind * .08;
+  cx.save(); cx.translate(tx, G); cx.rotate(sway); cx.filter = S.dark > .3 ? `brightness(${1 - S.dark * .5})` : 'none';
+  drawImg(IMG.tree, 0, 0, U * 3.2); cx.restore(); cx.filter = 'none';
+  if (S.cover > .1) { cx.fillStyle = `rgba(255,255,255,${S.cover * .9})`; cx.beginPath(); cx.ellipse(tx + Math.sin(sway) * U * 2.5, G - U * 2.8, U * .9, U * .3, 0, 0, 7); cx.fill(); }
+  // 水窪
+  if (S.puddle > .02) { cx.fillStyle = `rgba(90,150,220,${S.puddle * .7})`; for (const px of [.25, .55, .9]) { cx.beginPath(); cx.ellipse(W * px, G + U * .25, U * .9 * S.puddle, U * .18 * S.puddle, 0, 0, 7); cx.fill(); } }
+  // 雪人（下雪越久越完整）
+  if (S.cover > .1) {
+    const sx = W * .5, b = S.cover;
+    cx.fillStyle = '#fff'; cx.strokeStyle = '#9fb3c8'; cx.lineWidth = 3;
+    const r1 = U * .55 * Math.min(1, b * 2), r2 = U * .38 * Math.max(0, Math.min(1, b * 2 - .6));
+    cx.beginPath(); cx.arc(sx, G + U * .4 - r1, r1, 0, 7); cx.fill(); cx.stroke();
+    if (r2 > 1) { cx.beginPath(); cx.arc(sx, G + U * .4 - r1 * 2 - r2 + 6, r2, 0, 7); cx.fill(); cx.stroke();
+      if (b > .8) { const hy = G + U * .4 - r1 * 2 - r2 + 6; cx.fillStyle = '#2b2233'; for (const s of [-1, 1]) { cx.beginPath(); cx.arc(sx + s * r2 * .35, hy - r2 * .2, r2 * .1, 0, 7); cx.fill(); } cx.fillStyle = '#ff8c1a'; cx.beginPath(); cx.moveTo(sx, hy); cx.lineTo(sx + r2 * .6, hy + r2 * .1); cx.lineTo(sx, hy + r2 * .2); cx.fill(); } }
+  }
+  // 馬路＋車子
+  const ry = G + (H - G) * .4;
+  cx.fillStyle = mix(mix('#6b6f77', '#e8eef5', S.cover * .7), '#2c2f3a', S.dark * .6); cx.fillRect(0, ry - U * .35, W, U * .9);
+  cx.fillStyle = 'rgba(255,255,255,.6)'; for (let x = 0; x < W; x += U * 1.2) cx.fillRect(x, ry + U * .08, U * .6, U * .06);
+  const speed = U * (cur === 'snow' ? 1 : 2.2);
+  carX += carDir * speed * dt; if (carX > W + U * 2) carDir = -1; if (carX < -U * 2) carDir = 1;
+  cx.filter = S.dark > .3 ? `brightness(${1 - S.dark * .35})` : 'none';
+  drawImg(IMG.car, carX, ry + U * .5, U * 1.2, carDir < 0); cx.filter = 'none';
+  if (S.dark > .3) { cx.fillStyle = `rgba(255,240,150,${S.dark * .4})`; cx.beginPath(); const hx = carX + carDir * U * .8; cx.moveTo(hx, ry + U * .1); cx.lineTo(hx + carDir * U * 2.5, ry - U * .2); cx.lineTo(hx + carDir * U * 2.5, ry + U * .5); cx.fill(); }
+  if (now - honk < 600) { cx.font = `${U * .6}px "Apple Color Emoji",sans-serif`; cx.textAlign = 'center'; cx.fillText('🎵', carX, ry - U * 1); }
+  // 小狗、小貓（下雨撐傘、晚上睡覺）
+  const ay = G + (H - G) * .14;
+  [['dog', W * .18], ['cat', W * .8]].forEach(([n, x], i) => {
+    const bob = cur === 'night' ? 0 : Math.abs(Math.sin(t * 4 + i)) * U * .1;
+    drawImg(IMG[n], x, ay + U * .3 - bob, U * 1.1, i === 1);
+    cx.font = `${U * .8}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`; cx.textAlign = 'center'; cx.textBaseline = 'bottom';
+    if (S.rain > .5) cx.fillText('☂️', x, ay - U * .65 - bob);
+    else if (S.snow > .5) cx.fillText('🧣', x, ay - U * .3);
+    else if (S.dark > .7) { cx.font = `${U * .45}px sans-serif`; cx.fillText('💤', x + U * .5, ay - U * .5 - Math.sin(t * 2) * 5); }
+  });
+  // 雨
+  if (S.rain > .02) {
+    const n = Math.floor(S.rain * 160 * dt * 30); for (let i = 0; i < n / 10; i++) drops.push({ x: Math.random() * (W + 200) - 100, y: -10, v: H * (1.2 + Math.random() * .4) });
+    if (now - rainSnd > 300) { rainSnd = now; Kid.noise(.35, 3500, .6, .015 * S.rain); }
+  }
+  cx.strokeStyle = 'rgba(200,225,255,.8)'; cx.lineWidth = 2;
+  drops = drops.filter(d => { d.y += d.v * dt; d.x += S.wind * 300 * dt; cx.beginPath(); cx.moveTo(d.x, d.y); cx.lineTo(d.x - S.wind * 6, d.y - 14); cx.stroke(); return d.y < G + (H - G) * .9; });
+  // 雪
+  if (S.snow > .02) for (let i = 0; i < S.snow * 3 * Math.min(1, W / 1000); i++) if (Math.random() < .5) flakes.push({ x: Math.random() * W, y: -10, v: H * (.08 + Math.random() * .08), r: 2 + Math.random() * 4, p: Math.random() * 6 });
+  cx.fillStyle = '#fff';
+  flakes = flakes.filter(f => { f.y += f.v * dt * (cur === 'snow' ? 1 : 4); f.x += (Math.sin(t * 2 + f.p) * 20 + S.wind * 200) * dt; cx.beginPath(); cx.arc(f.x, f.y, f.r, 0, 7); cx.fill(); return f.y < H; });
+  // 葉子（颳風）
+  if (S.wind > .4 && Math.random() < S.wind * .3) leaves.push({ x: tx + (Math.random() - .5) * U * 2, y: G - U * 2.4 + Math.random() * U, vx: U * (2 + Math.random() * 3), vy: -U * Math.random(), r: Math.random() * 6, c: Kid.pick(['#5cc46a', '#ffb733', '#ff7a45']) });
+  leaves = leaves.filter(l => { l.x += l.vx * dt; l.vy += U * .8 * dt; l.y += l.vy * dt + Math.sin(t * 5 + l.r) * 1.5; l.r += dt * 6; cx.save(); cx.translate(l.x, l.y); cx.rotate(l.r); cx.fillStyle = l.c; cx.beginPath(); cx.ellipse(0, 0, U * .16, U * .08, 0, 0, 7); cx.fill(); cx.restore(); return l.x < W + 40 && l.y < H; });
+  if (S.wind > .5 && now - windSnd > 1500) { windSnd = now; Kid.noise(1.4, 400 + Math.random() * 300, 1.2, .05, 0, 'bandpass', 900); }
+  requestAnimationFrame(draw);
+}
+
+// ---------- 點畫面 ----------
+cv.addEventListener('pointerdown', e => {
+  e.preventDefault(); const x = e.clientX, y = e.clientY;
+  // 太陽
+  if (Math.hypot(x - W * .82, y - G * .2) < U * 1.2) { if (S.dark > .5) { Kid.pluck(1568, 'bell', .2); for (let i = 0; i < 6; i++) tStars.push({ x: Math.random(), y: Math.random() * .5, t: 0 }); } else { sunSpin += 3; Kid.tone(880, .3, 'sine', .12, 1.5); } return; }
+  // 車子
+  const ry = G + (H - G) * .4;
+  if (Math.abs(x - carX) < U && Math.abs(y - ry) < U) { honk = performance.now(); Kid.tone(420, .18, 'square', .1); Kid.tone(530, .18, 'square', .08); Kid.tone(420, .25, 'square', .1, 0, .25); return; }
+  // 房子：開關燈
+  const hs = HOUSES(); for (let i = 0; i < hs.length; i++) { const h = hs[i]; if (x > h.x && x < h.x + h.w && y > G - h.h * 1.6 && y < G) { lights[i] = lights[i] ? 0 : 1; Kid.tone(lights[i] ? 1200 : 600, .05, 'square', .06); return; } }
+  // 雲：下一陣雨
+  for (const c of clouds) if (Math.hypot(x - c.x, y - c.y) < U * 1.3) { for (let i = 0; i < 40; i++) drops.push({ x: c.x + (Math.random() - .5) * U * 2, y: c.y + Math.random() * U * .3, v: H * (1 + Math.random() * .4) }); Kid.noise(.6, 3000, .7, .05); return; }
+  // 其他地方：一點點閃亮
+  Kid.burst(x, y, cur === 'snow' ? ['❄️'] : cur === 'night' ? ['⭐'] : cur === 'rain' ? ['💧'] : ['✨'], 4, 30);
+  Kid.pluck(Kid.pick([784, 880, 1047, 1175]), 'xylo', .15);
+});
+document.querySelectorAll('#bar button').forEach(b => b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); setWeather(b.dataset.w); }));
+addEventListener('resize', layout);
+$('start').addEventListener('pointerdown', e => { e.preventDefault(); Kid.audio(); $('start').classList.add('hide'); setWeather('sun'); });
+layout(); requestAnimationFrame(draw);
+window.__weather = { S, get cur() { return cur; }, setWeather };
+})();
+</script>
+</body>
+</html>
