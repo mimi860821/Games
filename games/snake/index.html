@@ -41,7 +41,13 @@ const cv = $('cv'), cx = cv.getContext('2d');
 const FRUITS = [
   ['apple', '蘋果', '#ef4d3c'], ['banana', '香蕉', '#ffd23f'], ['strawberry', '草莓', '#ff5f7e'], ['watermelon', '西瓜', '#4cbf56'],
   ['orange', '橘子', '#ff9a1f'], ['pear', '梨子', '#c9dc4a'], ['peach', '桃子', '#ffa3a3'], ['green-apple', '青蘋果', '#7ad151'],
-].map(([id, n, c]) => { const im = new Image(); im.src = `../town/img/${id}.png`; return { id, n, c, im }; });
+  // art10 新水果（放在本遊戲的 img/）
+  ['grapes', '葡萄', '#9b5de5', 1], ['cherry', '櫻桃', '#e8483b', 1], ['lemon', '檸檬', '#ffe14d', 1],
+  ['blueberry', '藍莓', '#4a6fd8', 1], ['pineapple', '鳳梨', '#f5b31a', 1], ['kiwi', '奇異果', '#8cc63f', 1],
+].map(([id, n, c, own]) => { const im = new Image(); im.src = own ? `img/${id}.png` : `../town/img/${id}.png`; return { id, n, c, im }; });
+// 蛇頭（art10）：圓頭直徑約佔畫布 71%，中心在 (256,256)，朝右
+const HEAD = new Image(), HEAD_EAT = new Image(); HEAD.src = 'img/snake-head.png'; HEAD_EAT.src = 'img/snake-head-eat.png';
+const ok = im => im.complete && im.naturalWidth;
 const GOAL = 12, START = 3, NFOOD = 3;
 let W, H, DPR, top, u, R, GAP;
 // 蛇：頭的位置＋走過的路（身體沿著路排）
@@ -177,6 +183,13 @@ function draw(now) {
   const rr = R * 1.15, dx = Math.cos(ang), dy = Math.sin(ang), ex = -dy, ey = dx, h = head;
   const eat = now - eating < 300;
   if (dragging) { cx.fillStyle = 'rgba(255,255,255,.35)'; cx.beginPath(); cx.arc(h.x, h.y, rr * 1.5, 0, 7); cx.fill(); }
+  const himg = (eat || celebrate) && ok(HEAD_EAT) ? HEAD_EAT : ok(HEAD) ? HEAD : null;
+  if (himg) {
+    const z = rr * 2 / .715;
+    cx.save(); cx.translate(h.x, h.y); cx.rotate(ang);
+    if (Math.cos(ang) < 0) cx.scale(1, -1);   // 往左走時不要倒過來
+    cx.drawImage(himg, -z / 2, -z / 2, z, z); cx.restore();
+  } else {
   if (!eat && Math.floor(now / 700) % 3 === 0) {
     cx.strokeStyle = '#e8483b'; cx.lineWidth = Math.max(2, u * .05); cx.beginPath();
     const tx = h.x + dx * rr, ty = h.y + dy * rr; cx.moveTo(tx, ty); cx.lineTo(tx + dx * rr * .5, ty + dy * rr * .5);
@@ -194,6 +207,7 @@ function draw(now) {
   }
   cx.fillStyle = 'rgba(255,120,140,.5)';
   for (const s of [-1, 1]) { cx.beginPath(); cx.arc(h.x - dx * rr * .2 + ex * rr * .68 * s, h.y - dy * rr * .2 + ey * rr * .68 * s, rr * .14, 0, 7); cx.fill(); }
+  }
   // 很久沒碰：小手提示「拉這裡」
   if (running && !dragging && now - lastTouch > 6000) {
     const k = (now / 1200) % 1, fo = foods[0], hx = h.x + (fo ? (fo.x - h.x) * .35 * k : 0), hy = h.y + (fo ? (fo.y - h.y) * .35 * k : 0) + rr * .6;

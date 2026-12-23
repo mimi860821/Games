@@ -162,6 +162,8 @@ function draw(now) {
 
 function confetti(x, y, n) { for (let i = 0; i < n; i++) parts.push({ x, y, vx: (Math.random() - .5) * 700, vy: -300 - Math.random() * 500, a: 0, va: (Math.random() - .5) * 20, c: Kid.pick(COLS) }); }
 
+// Gemini 的圖（art11）：火箭、氣球。載不到時用程式畫
+const ART = {}; ['rocket', 'balloon'].forEach(n => { const im = new Image(); im.onload = () => ART[n] = im; im.src = 'img/' + n + '.png'; });
 function drawRocket(ft) {
   const x = L.fx, base = L.y2;
   // 發射台按鈕
@@ -174,6 +176,7 @@ function drawRocket(ft) {
   const y = base - U * .3 - rise, h = U * 2;
   cx.save(); cx.translate(x, y);
   if (launch > 0) { cx.fillStyle = Math.random() < .5 ? '#ffd04a' : '#ff9a3c'; cx.beginPath(); cx.moveTo(-U * .25, 0); cx.lineTo(0, U * (.6 + Math.random() * .5)); cx.lineTo(U * .25, 0); cx.fill(); }
+  if (ART.rocket) { const k = U * 2.4 / 469; cx.drawImage(ART.rocket, -256 * k, -500 * k, 512 * k, 512 * k); cx.restore(); return; }
   cx.fillStyle = '#ef5b4c'; cx.beginPath(); cx.moveTo(-U * .45, 0); cx.lineTo(-U * .3, -U * .5); cx.lineTo(-U * .3, 0); cx.fill(); cx.beginPath(); cx.moveTo(U * .45, 0); cx.lineTo(U * .3, -U * .5); cx.lineTo(U * .3, 0); cx.fill();
   cx.fillStyle = '#fff'; rr(-U * .3, -h * .85, U * .6, h * .85, U * .2); cx.fill(); cx.strokeStyle = LINE; cx.lineWidth = 3; cx.stroke();
   cx.fillStyle = '#ef5b4c'; cx.beginPath(); cx.moveTo(-U * .3, -h * .8); cx.quadraticCurveTo(0, -h * 1.15, U * .3, -h * .8); cx.closePath(); cx.fill(); cx.stroke();
@@ -188,6 +191,7 @@ function drawBalloon(ft) {
   if (ft > 0) return;
   const bob = Math.sin(performance.now() / 500) * U * .1;
   cx.strokeStyle = LINE; cx.lineWidth = 2; cx.beginPath(); cx.moveTo(x, base); cx.lineTo(x, base - U * 1.8 + bob); cx.stroke();
+  if (ART.balloon) { const k = U * 2 / 444; cx.drawImage(ART.balloon, x - 256 * k, base - U * 1.8 + bob - 482 * k, 512 * k, 512 * k); return; }
   cx.fillStyle = '#ff7eb6'; cx.beginPath(); cx.ellipse(x, base - U * 2.6 + bob, U * .8, U * .95, 0, 0, 7); cx.fill(); cx.lineWidth = 3; cx.stroke();
   cx.fillStyle = 'rgba(255,255,255,.5)'; cx.beginPath(); cx.ellipse(x - U * .3, base - U * 2.9 + bob, U * .15, U * .25, -.4, 0, 7); cx.fill();
 }
