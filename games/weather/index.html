@@ -45,6 +45,32 @@ html,body{margin:0;height:100%;overflow:hidden;background:#8fd3ff}
 const $ = id => document.getElementById(id);
 const cv = $('cv'), cx = cv.getContext('2d');
 const IMG = {}; for (const n of ['car', 'dog', 'cat', 'tree']) { IMG[n] = new Image(); IMG[n].src = `../town/img/${n}.png`; }
+// Gemini 的圖（art11）。載不到時用程式畫
+const ART = {}, WIN = {};
+['house-red', 'house-yellow', 'house-blue', 'sun', 'moon', 'cloud', 'cloud-rain', 'snowman', 'umbrella'].forEach(n => {
+  const im = new Image();
+  im.onload = () => { ART[n] = im; if (n.startsWith('house')) WIN[n] = windowMask(im); };
+  im.src = 'img/' + n + '.png';
+});
+// 房子圖上的玻璃（很淡的藍）抓出來，晚上開燈時蓋上暖黃色
+function windowMask(im) {
+  const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight;
+  const g = c.getContext('2d'); g.drawImage(im, 0, 0);
+  try {
+    const d = g.getImageData(0, 0, c.width, c.height), a = d.data;
+    for (let i = 0; i < a.length; i += 4) {
+      const r = a[i], gg = a[i + 1], b = a[i + 2];
+      if (a[i + 3] > 200 && b > 240 && gg > 228 && r > 190 && r < 232) { a[i] = 255; a[i + 1] = 226; a[i + 2] = 122; a[i + 3] = 255; } else a[i + 3] = 0;
+    }
+    g.putImageData(d, 0, 0); return c;
+  } catch (e) { return null; }
+}
+// 每間房子圖的牆面左右範圍、屋頂三角形（像素），用來對齊原本的位置和蓋雪
+const HOUSE_ART = [
+  { n: 'house-red', body: [92, 420], roof: [[55, 272], [256, 128], [458, 272]], chim: null },
+  { n: 'house-yellow', body: [85, 428], roof: [[53, 240], [256, 88], [463, 240]], chim: [380, 55] },
+  { n: 'house-blue', body: [101, 413], roof: [[64, 287], [256, 145], [448, 287]], chim: null },
+];
 let W, H, DPR, G, U;
 // 目前天氣的各種數值（慢慢變過去）
 const S = { dark: 0, cloud: .15, rain: 0, snow: 0, wind: 0, bow: 0, cover: 0, gray: 0, puddle: 0 };
@@ -110,14 +136,21 @@ function draw(now) {
   if (S.dark > .05) {
     cx.globalAlpha = S.dark;
     for (const s of tStars) { cx.fillStyle = '#fff8c8'; const r = 1.5 + Math.sin(t * 2 + s.t) * 1; cx.beginPath(); cx.arc(s.x * W, s.y * G, Math.max(.5, r), 0, 7); cx.fill(); }
+    if (ART.moon) { const z = U * 2 * 512 / 434; cx.drawImage(ART.moon, W * .82 - z / 2, G * .22 - z / 2 + Math.sin(t) * U * .05, z, z); }
+    else {
     cx.fillStyle = '#fff3a8'; cx.beginPath(); cx.arc(W * .82, G * .22, U * .7, 0, 7); cx.fill();
     cx.fillStyle = day; cx.beginPath(); cx.arc(W * .82 + U * .3, G * .22 - U * .15, U * .6, 0, 7); cx.fill();
+    }
     cx.globalAlpha = 1;
   }
   // 太陽
   const sunA = Math.max(0, 1 - S.dark * 1.3 - S.gray * .9);
   if (sunA > .02) {
     const sx = W * .82, sy = G * .2, r = U * .8;
+    if (ART.sun) {
+      const z = r * 3.2 * 512 / 424;
+      cx.save(); cx.globalAlpha = sunA; cx.translate(sx, sy); cx.rotate(Math.sin(t * .8) * .06 + sunSpin); cx.drawImage(ART.sun, -z / 2, -z / 2, z, z); cx.restore(); sunSpin *= .95;
+    } else {
     cx.save(); cx.globalAlpha = sunA; cx.translate(sx, sy); cx.rotate(t * .3 + sunSpin);
     cx.strokeStyle = '#ffb733'; cx.lineWidth = U * .12; cx.lineCap = 'round';
     for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5; cx.beginPath(); cx.moveTo(Math.cos(a) * r * 1.25, Math.sin(a) * r * 1.25); cx.lineTo(Math.cos(a) * r * 1.6, Math.sin(a) * r * 1.6); cx.stroke(); }
@@ -127,6 +160,7 @@ function draw(now) {
     cx.strokeStyle = '#4a3423'; cx.lineWidth = 3; cx.beginPath(); cx.arc(0, r * .12, r * .35, .15 * Math.PI, .85 * Math.PI); cx.stroke();
     cx.fillStyle = 'rgba(255,120,100,.45)'; for (const s of [-1, 1]) { cx.beginPath(); cx.arc(s * r * .55, r * .18, r * .13, 0, 7); cx.fill(); }
     cx.restore(); sunSpin *= .95;
+    }
   }
   // 彩虹
   if (S.bow > .02) {
@@ -139,7 +173,17 @@ function draw(now) {
   clouds.forEach((c, i) => {
     c.x += (8 + S.wind * 160) * dt * c.s; if (c.x > W + U * 2) c.x = -U * 2;
     const show = i < 2 + Math.round(S.cloud * 3);
-    if (show) { cx.globalAlpha = Math.min(1, .35 + S.cloud); cloud(c.x, c.y, c.s * (1 + S.cloud * .4), cc); cx.globalAlpha = 1; }
+    if (show) {
+      const a = Math.min(1, .35 + S.cloud), sc = c.s * (1 + S.cloud * .4);
+      if (ART.cloud && ART['cloud-rain']) {
+        // 白雲和烏雲交叉淡入；晚上整體調暗
+        const m = Math.min(1, S.rain * .9 + S.gray * .35), z = U * 2.4 * sc * 512 / 494;
+        cx.filter = S.dark > .05 ? `brightness(${1 - S.dark * .5})` : 'none';
+        if (m < .98) { cx.globalAlpha = a * (1 - m); cx.drawImage(ART.cloud, c.x - z / 2, c.y - z * .48, z, z); }
+        if (m > .02) { cx.globalAlpha = a * m; cx.drawImage(ART['cloud-rain'], c.x - z / 2, c.y - z * .48, z, z); }
+        cx.globalAlpha = 1; cx.filter = 'none';
+      } else { cx.globalAlpha = a; cloud(c.x, c.y, sc, cc); cx.globalAlpha = 1; }
+    }
   });
   // 山丘、草地
   cx.fillStyle = mix(mix('#9fdc7c', '#f4f8ff', S.cover), '#2e4a3a', S.dark * .8);
@@ -147,6 +191,25 @@ function draw(now) {
   cx.fillStyle = mix(mix('#7cc95a', '#ffffff', S.cover), '#24402e', S.dark * .8); cx.fillRect(0, G, W, H - G);
   // 房子
   HOUSES().forEach((h, i) => {
+    const ha = HOUSE_ART[i], him = ART[ha.n];
+    if (him) {
+      const k = h.w / (ha.body[1] - ha.body[0]), ox = h.x - ha.body[0] * k, oy = G - 505 * k;
+      cx.filter = S.dark > .05 ? `brightness(${1 - S.dark * .45})` : 'none';
+      cx.drawImage(him, ox, oy, 512 * k, 512 * k); cx.filter = 'none';
+      const lit = S.dark > .4 && lights[i];
+      if (lit && WIN[ha.n]) { cx.globalAlpha = Math.min(1, (S.dark - .4) * 3); cx.drawImage(WIN[ha.n], ox, oy, 512 * k, 512 * k); cx.globalAlpha = 1; }
+      if (S.cover > .05) {
+        const [l, tp, r] = ha.roof.map(([px, py]) => [ox + px * k, oy + py * k]), th = 30 * k;
+        cx.fillStyle = `rgba(255,255,255,${S.cover})`; cx.strokeStyle = `rgba(160,180,200,${S.cover * .6})`; cx.lineWidth = 2;
+        cx.beginPath(); cx.moveTo(l[0] - 4 * k, l[1] - 6 * k); cx.lineTo(tp[0], tp[1] - 8 * k); cx.lineTo(r[0] + 4 * k, r[1] - 6 * k);
+        cx.lineTo(r[0] - th * .6, r[1] - 6 * k + th * .5); cx.lineTo(tp[0], tp[1] + th * 1.1); cx.lineTo(l[0] + th * .6, l[1] - 6 * k + th * .5); cx.closePath(); cx.fill(); cx.stroke();
+      }
+      if (ha.chim && S.dark < .5 && S.rain < .3) {
+        const cxp = ox + ha.chim[0] * k, cyp = oy + ha.chim[1] * k;
+        cx.fillStyle = 'rgba(255,255,255,.55)'; for (let j = 0; j < 3; j++) { const k2 = (t * .4 + j / 3) % 1; cx.beginPath(); cx.arc(cxp + k2 * S.wind * U * 3, cyp - k2 * U * 1.5, U * (.15 + k2 * .25), 0, 7); cx.fill(); }
+      }
+      return;
+    }
     const x = h.x, y = G - h.h;
     cx.fillStyle = mix(h.c, '#3a3d6a', S.dark * .6); cx.fillRect(x, y, h.w, h.h); cx.strokeStyle = '#4a3423'; cx.lineWidth = 3; cx.strokeRect(x, y, h.w, h.h);
     cx.fillStyle = mix(h.roof, '#2a2850', S.dark * .5); cx.beginPath(); cx.moveTo(x - U * .25, y); cx.lineTo(x + h.w / 2, y - h.h * .6); cx.lineTo(x + h.w + U * .25, y); cx.closePath(); cx.fill(); cx.stroke();
@@ -166,7 +229,13 @@ function draw(now) {
   // 水窪
   if (S.puddle > .02) { cx.fillStyle = `rgba(90,150,220,${S.puddle * .7})`; for (const px of [.25, .55, .9]) { cx.beginPath(); cx.ellipse(W * px, G + U * .25, U * .9 * S.puddle, U * .18 * S.puddle, 0, 0, 7); cx.fill(); } }
   // 雪人（下雪越久越完整）
-  if (S.cover > .1) {
+  if (S.cover > .1 && ART.snowman) {
+    // 從下面慢慢堆起來：雪越積越多，露出越多
+    const b = Math.min(1, (S.cover - .1) * 1.4), z = U * 2.2, sx = W * .5, yb = G + U * .4 + z * 11 / 512;
+    cx.save(); cx.beginPath(); cx.rect(sx - z, yb - z * b, z * 2, z * b); cx.clip();
+    cx.filter = S.dark > .05 ? `brightness(${1 - S.dark * .4})` : 'none';
+    cx.drawImage(ART.snowman, sx - z / 2, yb - z, z, z); cx.filter = 'none'; cx.restore();
+  } else if (S.cover > .1) {
     const sx = W * .5, b = S.cover;
     cx.fillStyle = '#fff'; cx.strokeStyle = '#9fb3c8'; cx.lineWidth = 3;
     const r1 = U * .55 * Math.min(1, b * 2), r2 = U * .38 * Math.max(0, Math.min(1, b * 2 - .6));
@@ -190,7 +259,8 @@ function draw(now) {
     const bob = cur === 'night' ? 0 : Math.abs(Math.sin(t * 4 + i)) * U * .1;
     drawImg(IMG[n], x, ay + U * .3 - bob, U * 1.1, i === 1);
     cx.font = `${U * .8}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`; cx.textAlign = 'center'; cx.textBaseline = 'bottom';
-    if (S.rain > .5) cx.fillText('☂️', x, ay - U * .65 - bob);
+    if (S.rain > .5 && ART.umbrella) { const z = U * 1.5; cx.drawImage(ART.umbrella, x - z / 2 + (i ? -U * .1 : U * .1), ay - U * .15 - bob - z, z, z); }
+    else if (S.rain > .5) cx.fillText('☂️', x, ay - U * .65 - bob);
     else if (S.snow > .5) cx.fillText('🧣', x, ay - U * .3);
     else if (S.dark > .7) { cx.font = `${U * .45}px sans-serif`; cx.fillText('💤', x + U * .5, ay - U * .5 - Math.sin(t * 2) * 5); }
   });
