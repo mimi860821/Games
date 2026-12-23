@@ -1,5 +1,7 @@
 # Games
 
+[協作進度與下一步](docs/STATUS.md) · [分工與文件索引](docs/PROJECT.md) · [玩法盤點](docs/GAME-CATALOG.md)
+
 給平板玩的簡單小遊戲合集。全部是純 HTML 單檔、無廣告、無外部連線、無追蹤，點開就能玩。
 
 - 首頁選單：`index.html`
