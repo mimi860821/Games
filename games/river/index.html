@@ -31,10 +31,10 @@ const TAU = Math.PI * 2, clamp = (v, a, b) => v < a ? a : v > b ? b : v, R = (a,
 const smooth = k => k * k * (3 - 2 * k);
 
 // ---- 美術位置：docs/plans/river/ART.md 的五張圖 ----
-// R1 還沒有圖，ART_ON 是空的，不會去抓任何 PNG；R3 把檔名放進來就會載入 img/<名>.png，
+// R3：載入 Gemini 畫的 img/<名>.png（gemini/river-art ad330e7）。
 // 載入失敗或還沒載好時一律用下面程式畫的簡圖。
 const ART_NAMES = ['duck', 'rock', 'wheel', 'bud', 'bloom'];
-const ART_ON = [];
+const ART_ON = ART_NAMES.slice();
 const ART = {};
 ART_ON.forEach(n => { const im = new Image(); im.onload = () => { ART[n] = im; }; im.src = 'img/' + n + '.png'; });
 
@@ -583,6 +583,7 @@ function drawDuck() {
   ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.beginPath(); ctx.ellipse(p.x, p.y + DS * .08, DS * .5, DS * .14, 0, 0, TAU); ctx.fill();
   ctx.save(); ctx.translate(p.x, p.y + DS * .12); if (d.flip) ctx.scale(-1, 1); ctx.rotate(tilt);
   const nod = Math.sin(d.nod * 12) * .35 * Math.min(1, d.nod * 2);
+  if (ART.duck) ctx.rotate(-nod * .45);   // 圖片版：整隻點點頭
   if (!sprite('duck', 0, 0, DS, 'bottom')) {
     const s = DS;
     ctx.strokeStyle = OUT; ctx.lineWidth = 3.5 * S1;
