@@ -50,6 +50,8 @@ const FILES = [
   './common/voice/aquarium-02.mp3',
   './common/voice/aquarium-03.mp3',
   './common/voice/aquarium-04.mp3',
+  './common/voice/art10-01.mp3',
+  './common/voice/art10-02.mp3',
   './common/voice/band-01.mp3',
   './common/voice/bedtime-01.mp3',
   './common/voice/bedtime-02.mp3',
