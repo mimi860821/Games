@@ -1,0 +1,734 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#9ddc78">
+<link rel="manifest" href="../../manifest.webmanifest">
+<link rel="apple-touch-icon" href="../../icons/icon-180.png">
+<link rel="stylesheet" href="../../common/kid.css">
+<title>小河工程師</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#9ddc78}
+#cv{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
+#home{position:absolute;left:max(12px,env(safe-area-inset-left));top:max(12px,env(safe-area-inset-top));z-index:8}
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<a class="round emoji" id="home" href="../../" aria-label="回到遊戲選單">🏠</a>
+<script src="../../common/kid.js"></script>
+<script>
+(() => {
+'use strict';
+// 💧 小河工程師：按住上游蓄水、放手沖出一陣浪；點或拖石頭讓水改走水車或花田。
+// 企劃：docs/plans/river/（PR #96）。沒有分數、沒有輸贏、不用看字。
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const TAU = Math.PI * 2, clamp = (v, a, b) => v < a ? a : v > b ? b : v, R = (a, b) => a + Math.random() * (b - a);
+const smooth = k => k * k * (3 - 2 * k);
+
+// ---- 美術位置：docs/plans/river/ART.md 的五張圖 ----
+// R1 還沒有圖，ART_ON 是空的，不會去抓任何 PNG；R3 把檔名放進來就會載入 img/<名>.png，
+// 載入失敗或還沒載好時一律用下面程式畫的簡圖。
+const ART_NAMES = ['duck', 'rock', 'wheel', 'bud', 'bloom'];
+const ART_ON = [];
+const ART = {};
+ART_ON.forEach(n => { const im = new Image(); im.onload = () => { ART[n] = im; }; im.src = 'img/' + n + '.png'; });
+
+// ---- 版面：座標是畫面比例。主河從水源流到岔口，A 往水車、B 往花田 ----
+const LAY = {
+  land: {
+    main: [[-.05, .36], [.08, .37], [.22, .45], [.37, .51], [.5, .52]],
+    A: [[.5, .52], [.58, .43], [.69, .33], [.83, .28], [1.08, .25]],
+    B: [[.5, .52], [.58, .63], [.69, .74], [.83, .81], [1.08, .86]],
+    wheel: .56, flowers: [.4, .58, .76], fside: [1, -1, 1], marks: [.24, .46],
+    fall: { x: .06, y0: .19 }
+  },
+  port: {
+    main: [[.5, -.05], [.5, .08], [.41, .2], [.47, .34], [.5, .45]],
+    A: [[.5, .45], [.37, .56], [.31, .68], [.27, .82], [.25, 1.06]],
+    B: [[.5, .45], [.63, .56], [.69, .68], [.73, .82], [.75, 1.06]],
+    wheel: .44, flowers: [.38, .56, .74], fside: [1, -1, 1], marks: [.3, .52],
+    fall: null
+  }
+};
+
+let W = 0, H = 0, DPR = 1, PORT = false, L = LAY.land, S1 = 1;
+let WM = 100, WB = 78, RS = 100, DS = 70, WR = 90, FH = 80;
+const PATH = {};
+let bg = null, spawnU = 0, mouthS = 0;
+const G = { wheel: { x: 0, y: 0 }, flowers: [], ponds: {}, mouth: {} };
+
+// ---- 路徑：Catmull-Rom 平滑後取樣，存累積長度 ----
+function build(pts) {
+  const P = pts.map(([x, y]) => [x * W, y * H]), E = [P[0], ...P, P[P.length - 1]], out = [];
+  for (let i = 1; i < E.length - 2; i++) {
+    const p0 = E[i - 1], p1 = E[i], p2 = E[i + 1], p3 = E[i + 2];
+    for (let k = 0; k < 20; k++) {
+      const t = k / 20, t2 = t * t, t3 = t2 * t, c = j => .5 * (2 * p1[j] + (-p0[j] + p2[j]) * t + (2 * p0[j] - 5 * p1[j] + 4 * p2[j] - p3[j]) * t2 + (-p0[j] + 3 * p1[j] - 3 * p2[j] + p3[j]) * t3);
+      out.push([c(0), c(1)]);
+    }
+  }
+  out.push(P[P.length - 1]);
+  const Ls = [0];
+  for (let i = 1; i < out.length; i++) Ls.push(Ls[i - 1] + Math.hypot(out[i][0] - out[i - 1][0], out[i][1] - out[i - 1][1]));
+  return { pts: out, L: Ls, len: Ls[Ls.length - 1] };
+}
+function idx(p, s) { let lo = 0, hi = p.L.length - 2; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (p.L[m] <= s) lo = m; else hi = m - 1; } return lo; }
+function at(p, s) {
+  s = clamp(s, 0, p.len); const i = idx(p, s), a = p.pts[i], b = p.pts[i + 1], seg = p.L[i + 1] - p.L[i] || 1, t = (s - p.L[i]) / seg;
+  const ang = Math.atan2(b[1] - a[1], b[0] - a[0]);
+  return { x: a[0] + (b[0] - a[0]) * t, y: a[1] + (b[1] - a[1]) * t, a: ang, nx: -Math.sin(ang), ny: Math.cos(ang) };
+}
+function nearest(p, x, y) {
+  let best = 1e9, bs = 0;
+  for (let i = 0; i < p.pts.length - 1; i++) {
+    const a = p.pts[i], b = p.pts[i + 1], dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy || 1;
+    const t = clamp(((x - a[0]) * dx + (y - a[1]) * dy) / l2, 0, 1), px = a[0] + dx * t, py = a[1] + dy * t, d = Math.hypot(x - px, y - py);
+    if (d < best) { best = d; bs = p.L[i] + t * (p.L[i + 1] - p.L[i]); }
+  }
+  return { s: bs, d: best };
+}
+
+// ---- 狀態 ----
+const st = {
+  T: 0, gate: 'A', q: 1, charge: 0, rel: null, hold: null,
+  br: { A: { front: 1, lvl: 1 }, B: { front: 0, lvl: 0 } },
+  wheel: { ang: 0, av: 1.3, lastTick: 0, tickT: 0 },
+  flowers: [0, 1, 2].map(() => ({ o: 0, on: false, sway: 0, z: R(0, 3) })), openT: 0, fast: 0,
+  duck: { p: 'main', u: .12, gone: 0, nod: 0, boost: 0, flip: false },
+  rock: { at: 'B', drag: null, anim: null, wob: 0, spin: 0 },
+  waves: [], foam: [], drops: [], ripples: [], fish: [], foamAcc: 0,
+  butterfly: { a: 0, x: 0, y: 0, t: 0 },
+  hint: null, lastIn: 0, released: 0, switched: 0, said: {}, holdTick: 0
+};
+const other = g => g === 'A' ? 'B' : 'A';
+
+// ---- 寬度 ----
+function wMain(s) { return WM * (1.38 - .38 * clamp(s / PATH.main.len, 0, 1)); }
+function wBr(name, s) { const b = st.br[name]; return s <= b.front * PATH[name].len ? WB * (.3 + .7 * b.lvl) : WB * .3; }
+function wAt(name, s) { return name === 'main' ? wMain(s) : wBr(name, s); }
+
+function resize() {
+  W = innerWidth; H = innerHeight; DPR = Math.min(2, devicePixelRatio || 1);
+  cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+  PORT = H > W * 1.05; L = PORT ? LAY.port : LAY.land;
+  const M = Math.max(W, H); S1 = M / 1080;
+  WM = .095 * M; WB = WM * .78; RS = WB * 1.35; DS = WB * 1.05; WR = WB * 1.18; FH = WB * 1.15;
+  for (const k of ['main', 'A', 'B']) PATH[k] = build(L[k]);
+  // 小鴨補回時從剛好在畫面外一點點的地方出現
+  const pm = PATH.main; spawnU = 0;
+  for (let i = 0; i < pm.pts.length; i++) { const [x, y] = pm.pts[i]; if (x > 0 && y > 0) { spawnU = Math.max(0, pm.L[i] - DS * .7) / pm.len; break; } }
+  mouthS = Math.min(WB * 1.15, PATH.A.len * .2);
+  for (const k of ['A', 'B']) G.mouth[k] = at(PATH[k], mouthS);
+  // 水車：放在 A 路上，往遠離 B 的那一側偏一點，讓下面的葉片碰到水
+  const bmid = at(PATH.B, PATH.B.len * .5), wp = at(PATH.A, PATH.A.len * L.wheel);
+  let sg = ((wp.x - bmid.x) * wp.nx + (wp.y - bmid.y) * wp.ny) > 0 ? 1 : -1;
+  G.wheel = { x: wp.x + wp.nx * sg * WR * .55, y: wp.y + wp.ny * sg * WR * .55, wx: wp.x, wy: wp.y };
+  // 花田：B 路兩岸
+  const amid = at(PATH.A, PATH.A.len * .5);
+  G.flowers = L.flowers.map((u, i) => {
+    const p = at(PATH.B, PATH.B.len * u);
+    const out = ((p.x - amid.x) * p.nx + (p.y - amid.y) * p.ny) > 0 ? 1 : -1, side = out * L.fside[i];
+    const off = WB * .5 + FH * .18;
+    return { x: p.x + p.nx * side * off, y: p.y + p.ny * side * off + FH * .25 };
+  });
+  for (const k of ['A', 'B']) { const p = at(PATH[k], PATH[k].len * .97); G.ponds[k] = { x: p.x, y: p.y, rx: WB * 2.1, ry: WB * 1.45 }; }
+  drawBg();
+  cancelAll();
+}
+
+// ---- 背景（草地、河床、池塘、瀑布石頭）只在尺寸改變時畫一次 ----
+function seeded(n) { let s = n; return () => (s = (s * 16807) % 2147483647) / 2147483647; }
+function drawBg() {
+  bg = document.createElement('canvas'); bg.width = cv.width; bg.height = cv.height;
+  const b = bg.getContext('2d'); b.setTransform(DPR, 0, 0, DPR, 0, 0);
+  const gr = b.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, '#b4e889'); gr.addColorStop(1, '#8ccf68');
+  b.fillStyle = gr; b.fillRect(0, 0, W, H);
+  const rnd = seeded(7 + (PORT ? 3 : 0));
+  // 草地上淡淡的斑塊
+  for (let i = 0; i < 14; i++) { b.fillStyle = rnd() < .5 ? 'rgba(255,255,255,.06)' : 'rgba(60,120,40,.05)'; b.beginPath(); b.ellipse(rnd() * W, rnd() * H, 60 + rnd() * 120 * S1, 30 + rnd() * 60 * S1, rnd() * 3, 0, TAU); b.fill(); }
+  // 池塘
+  for (const k of ['A', 'B']) {
+    const p = G.ponds[k];
+    b.fillStyle = '#c9a86a'; b.beginPath(); b.ellipse(p.x, p.y, p.rx + 15 * S1, p.ry + 15 * S1, 0, 0, TAU); b.fill();
+    b.fillStyle = '#ecd59b'; b.beginPath(); b.ellipse(p.x, p.y, p.rx + 8 * S1, p.ry + 8 * S1, 0, 0, TAU); b.fill();
+    b.fillStyle = '#3aa9d6'; b.beginPath(); b.ellipse(p.x, p.y, p.rx, p.ry, 0, 0, TAU); b.fill();
+    b.fillStyle = 'rgba(140,220,245,.6)'; b.beginPath(); b.ellipse(p.x, p.y, p.rx * .6, p.ry * .55, 0, 0, TAU); b.fill();
+  }
+  // 河床：深色邊 + 沙色，乾掉的支流會露出沙
+  b.lineCap = b.lineJoin = 'round';
+  const bank = (p, wf, extra, col) => {
+    b.strokeStyle = col;
+    for (let i = 0; i < p.pts.length - 1; i += 4) {
+      const j = Math.min(p.pts.length - 1, i + 5); b.lineWidth = wf(p.L[i]) + extra;
+      b.beginPath(); b.moveTo(p.pts[i][0], p.pts[i][1]); for (let k = i + 1; k <= j; k++) b.lineTo(p.pts[k][0], p.pts[k][1]); b.stroke();
+    }
+  };
+  const wm = s => wMain(s) * 1.3, wb = () => WB;
+  for (const [ex, col] of [[30 * S1, '#b89558'], [18 * S1, '#ecd59b'], [4 * S1, '#d9bd7c']]) {
+    bank(PATH.main, wm, ex, col); bank(PATH.A, wb, ex, col); bank(PATH.B, wb, ex, col);
+  }
+  // 河床上的小石子
+  for (const k of ['A', 'B', 'main']) {
+    const p = PATH[k];
+    for (let i = 0; i < 9; i++) {
+      const s = rnd() * p.len, q = at(p, s), side = rnd() < .5 ? -1 : 1, w = k === 'main' ? wMain(s) * .65 : WB * .55;
+      b.fillStyle = rnd() < .5 ? '#c2a070' : '#a89377'; b.beginPath(); b.ellipse(q.x + q.nx * side * w, q.y + q.ny * side * w, 5 * S1 + rnd() * 4 * S1, 3.5 * S1 + rnd() * 3 * S1, rnd() * 3, 0, TAU); b.fill();
+    }
+  }
+  // 草叢、小野花（避開河道和池塘）
+  const far = (x, y, m) => {
+    for (const k of ['main', 'A', 'B']) { const n = nearest(PATH[k], x, y); if (n.d < (k === 'main' ? wMain(n.s) * .7 : WB * .6) + m) return false; }
+    for (const k of ['A', 'B']) { const p = G.ponds[k]; if (((x - p.x) / (p.rx + m)) ** 2 + ((y - p.y) / (p.ry + m)) ** 2 < 1) return false; }
+    if (Math.hypot(x - G.wheel.x, y - G.wheel.y) < WR + m) return false;
+    for (const f of G.flowers) if (Math.hypot(x - f.x, y - f.y + FH * .5) < FH * .7) return false;
+    return !(x < 100 && y < 100);
+  };
+  for (let i = 0; i < 90; i++) {
+    const x = rnd() * W, y = rnd() * H; if (!far(x, y, 26 * S1)) continue;
+    const s = (7 + rnd() * 7) * S1;
+    b.strokeStyle = rnd() < .5 ? '#5fae45' : '#6fbf52'; b.lineWidth = 3 * S1;
+    b.beginPath(); for (let k = -1; k <= 1; k++) { b.moveTo(x + k * s * .5, y); b.quadraticCurveTo(x + k * s * .6, y - s * .6, x + k * s * 1.1, y - s * 1.3); } b.stroke();
+    if (rnd() < .22) { b.fillStyle = ['#fff', '#ffe066', '#ffb3c7'][(rnd() * 3) | 0]; b.beginPath(); b.arc(x, y - s * 1.4, 3.2 * S1, 0, TAU); b.fill(); }
+  }
+  // 灌木
+  for (let i = 0; i < 26; i++) {
+    const x = rnd() * W, y = rnd() * H, r = (16 + rnd() * 16) * S1; if (!far(x, y, r + 20 * S1)) continue;
+    b.fillStyle = '#5a9e3e'; b.strokeStyle = '#4a3222'; b.lineWidth = 3 * S1;
+    b.beginPath(); for (const [dx, dy, rr] of [[-r * .6, 0, r * .7], [r * .6, 0, r * .7], [0, -r * .45, r * .8]]) { b.moveTo(x + dx + rr, y + dy); b.arc(x + dx, y + dy, rr, 0, TAU); } b.fill();
+    b.fillStyle = '#74bd52'; b.beginPath(); b.arc(x - r * .1, y - r * .6, r * .35, 0, TAU); b.fill();
+  }
+  // 瀑布頂的石崖（橫向才有）
+  if (L.fall) {
+    const fx = L.fall.x * W, fy = L.fall.y0 * H, w = WM * .9;
+    b.fillStyle = '#9a8f86'; b.strokeStyle = '#4a3222'; b.lineWidth = 3.5 * S1;
+    for (const [dx, dy, r] of [[-w * .75, -6, w * .5], [w * .8, -4, w * .48], [0, -w * .3, w * .58]]) {
+      b.beginPath(); b.ellipse(fx + dx, fy + dy * S1, r, r * .78, 0, 0, TAU); b.fill(); b.stroke();
+    }
+    b.fillStyle = '#8fd46b'; b.beginPath(); b.ellipse(fx - w * .05, fy - w * .78, w * .42, w * .12, 0, 0, TAU); b.fill();
+  }
+}
+
+// ---- 聲音 ----
+const snd = {
+  drip() { Kid.tone(R(650, 1050), .14, 'sine', .12, 1.9); },
+  bubble(c) { Kid.tone(260 + 420 * c + R(-30, 30), .09, 'sine', .07, 1.6); },
+  whoosh(s) { Kid.noise(.45 + .7 * s, 500, .7, .14 + .22 * s, 0, 'lowpass', 2400); Kid.tone(320, .35 + .3 * s, 'sine', .08, 2.2); },
+  clack() { Kid.pluck(R(165, 195), 'xylo', .09); },
+  roll() { Kid.noise(.38, 260, 1, .3, 0, 'lowpass', 90); Kid.tone(120, .22, 'triangle', .16, .7); Kid.tone(90, .2, 'triangle', .14, .7, .2); },
+  quack() { Kid.tone(500, .1, 'square', .05, .65); Kid.tone(480, .13, 'square', .05, .6, .14); },
+  note(i) { Kid.pluck([523, 659, 784][i], 'bell', .16); },
+  splash() { Kid.noise(.35, 1200, .8, .16, 0, 'bandpass', 500); },
+  boing() { Kid.tone(330, .25, 'sine', .1, 1.8); }
+};
+function sayOnce(k) { if (st.said[k]) return; st.said[k] = 1; Kid.say(k); }
+
+// ---- 粒子 ----
+function drops(x, y, n, sp = 1) { for (let i = 0; i < n && st.drops.length < 140; i++) { const a = -Math.PI / 2 + R(-1.2, 1.2), v = R(90, 230) * S1 * sp; st.drops.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: R(.5, .9), r: R(2.5, 5) * S1 }); } }
+function ripple(x, y, big = 1) { if (st.ripples.length < 30) st.ripples.push({ x, y, t: 0, r: (big > 1 ? 60 : 38) * S1 * big }); }
+function fishJump(pk) { const p = G.ponds[pk]; if (!p || st.fish.length > 2) return; const x = clamp(p.x, 40, W - 40) + R(-30, 30) * S1, y = clamp(p.y, 40, H - 30); st.fish.push({ x0: x - 40 * S1 * (pk === 'A' && !PORT ? 1 : -1), y0: y, x1: x + 40 * S1 * (pk === 'A' && !PORT ? 1 : -1), t: 0 }); snd.boing(); }
+
+// ---- 水的動態 ----
+function release(cancelled) {
+  const h = st.hold; if (!h) return; st.hold = null;
+  if (cancelled) { st.rel = { t: .12, peak: st.q, q0: st.q }; st.charge = 0; return; }   // 取消：不發浪，慢慢回穩
+  const c = Math.max(st.charge, .12), str = .25 + .75 * c;
+  st.rel = { t: 0, peak: 1.4 + 1.6 * c, q0: st.q };
+  st.waves.push({ p: 'main', u: h.s / PATH.main.len, pu: h.s / PATH.main.len, str });
+  st.charge = 0; st.released++;
+  const pt = at(PATH.main, h.s); ripple(pt.x, pt.y, 1 + c); drops(pt.x, pt.y, 4 + 10 * c, .7 + c * .6);
+  snd.whoosh(str); Kid.vib(15 + 25 * c);
+  if (c > .7) sayOnce('哇，好大的浪');
+}
+function arrive(name, str) {
+  if (name === 'A') {
+    st.wheel.av = Math.min(10, st.wheel.av + 2.5 + 4.5 * str);
+    drops(G.wheel.wx, G.wheel.wy, 8 + 10 * str, 1.1); snd.splash();
+    if (str > .5) sayOnce('水車轉好快');
+  } else {
+    st.fast = 1.2; st.openT = Math.max(st.openT, .3);
+    st.flowers.forEach((f, i) => { f.sway = 1; if (f.o > .5) setTimeout(() => Kid.burst(G.flowers[i].x, G.flowers[i].y - FH * .8, ['✨', '💧'], 2, 26 * S1 + 10), i * 120); });
+    const f0 = G.flowers[1]; drops(f0.x, f0.y - FH * .3, 6, .8);
+  }
+  const p = G.ponds[name]; ripple(clamp(p.x, 30, W - 30), clamp(p.y, 30, H - 30), 1.6);
+  if (Math.random() < .35 + .5 * str) setTimeout(() => fishJump(name), 350);
+}
+
+function step(dt) {
+  st.T += dt; const T = st.T;
+  // 蓄水：約 2 秒蓄滿，按住時下游剩 15%
+  if (st.hold) {
+    st.charge = Math.min(1, st.charge + dt / 2); st.q += (.15 - st.q) * Math.min(1, dt * 8);
+    st.holdTick -= dt; if (st.holdTick <= 0) { st.holdTick = .32 - .12 * st.charge; snd.bubble(st.charge); }
+  } else if (st.rel) {
+    const r = st.rel; r.t += dt;
+    if (r.t < .12) st.q = r.q0 + (r.peak - r.q0) * (r.t / .12);
+    else { const k = Math.min(1, (r.t - .12) / 1); st.q = r.peak + (1 - r.peak) * smooth(k); if (k >= 1) { st.q = 1; st.rel = null; } }
+  } else st.q += (1 - st.q) * Math.min(1, dt * 3);
+  const q = st.q, qLow = Math.min(1, q);
+
+  // 支流：開通的一邊水頭往前跑，關起來的一邊慢慢變淺
+  for (const k of ['A', 'B']) {
+    const b = st.br[k], len = PATH[k].len;
+    if (st.gate === k) { b.lvl += (1 - b.lvl) * Math.min(1, dt * 4); b.front = Math.min(1, b.front + 300 * S1 * Math.max(.45, qLow) * dt / len); }
+    else { b.lvl = Math.max(0, b.lvl - dt / 1.5); if (b.lvl <= .02) b.front = 0; }
+  }
+  // 浪頭：到岔口才看現在石頭擋哪邊；已經進支流的就照原路走完
+  for (let i = st.waves.length - 1; i >= 0; i--) {
+    const w = st.waves[i], p = PATH[w.p];
+    w.pu = w.u; w.u += 520 * S1 * (.8 + .5 * w.str) * dt / p.len;
+    const d = st.duck;
+    if (!d.gone && d.p === w.p && w.pu <= d.u && w.u >= d.u) { d.boost = Math.max(d.boost, 1 + 2.2 * w.str); d.nod = .6; }
+    if (w.p !== 'main' && st.gate === w.p) st.br[w.p].front = Math.max(st.br[w.p].front, Math.min(1, w.u));
+    if (Math.random() < dt * 30 && st.foam.length < 190) { const pt = w.p; st.foam.push({ p: pt, u: Math.max(0, w.u - .01), off: R(-.45, .45), k: R(.9, 1.3), l: R(.7, 1.3) }); }
+    if (w.u >= 1) {
+      if (w.p === 'main') { w.p = st.gate; w.u = 0; w.pu = 0; }
+      else { arrive(w.p, w.str); st.waves.splice(i, 1); }
+    }
+  }
+  // 水車：慣性，水量決定轉速，浪頭到了加速
+  const wh = st.wheel, flowA = st.gate === 'A' && st.br.A.front >= 1;
+  const tgt = flowA ? 1.3 * Math.max(.2, qLow) : .06;
+  wh.av += (tgt - wh.av) * Math.min(1, dt * (wh.av > tgt ? .55 : 1.6));
+  wh.ang += wh.av * dt;
+  const tick = Math.floor(wh.ang / (TAU / 8));
+  if (tick !== wh.lastTick) { wh.lastTick = tick; if (wh.av > 2.4 && T - wh.tickT > .07) { wh.tickT = T; snd.clack(); } }
+  if (wh.av > 2 && Math.random() < dt * wh.av * 3) { const a = R(-.4, .4) - Math.PI / 2 - .6; drops(G.wheel.x + Math.cos(wh.ang * 0 + a) * WR * .9, G.wheel.y + Math.sin(a) * WR * .9, 1, .6); }
+  // 花田：通水每 0.3 秒開一朵，斷水後約 3 秒慢慢合起來
+  const flowB = st.gate === 'B' && st.br.B.front >= 1;
+  st.fast = Math.max(0, st.fast - dt);
+  if (flowB) {
+    st.openT += dt * (st.fast > 0 ? 2 : 1);
+    if (st.openT >= .3) { st.openT = 0; const i = st.flowers.findIndex(f => !f.on); if (i >= 0) { st.flowers[i].on = true; st.flowers[i].sway = 1; snd.note(i); } }
+  } else { st.flowers.forEach(f => f.on = false); st.openT = .2; }
+  st.flowers.forEach(f => { f.o = clamp(f.o + (f.on ? dt / .45 : -dt / 3), 0, 1); f.sway = Math.max(0, f.sway - dt * .9); });
+  const allOpen = st.flowers.every(f => f.o > .95);
+  if (allOpen) sayOnce('花開了');
+  // 蝴蝶：花全開時飛來
+  const bf = st.butterfly; bf.a = clamp(bf.a + (allOpen ? dt / .8 : -dt / .8), 0, 1); bf.t += dt;
+  // 小鴨
+  const d = st.duck;
+  d.nod = Math.max(0, d.nod - dt * 1.5);
+  if (d.gone > 0) { d.gone -= dt; if (d.gone <= 0) { d.gone = 0; d.p = 'main'; d.u = spawnU; d.boost = 0; } }
+  else {
+    const p = PATH[d.p];
+    let f = d.p === 'main' || st.gate === d.p ? q : .35;
+    f = Math.max(f, d.p === 'main' ? .12 : .35);
+    const v = 58 * S1 * f + d.boost * 120 * S1; d.boost *= Math.exp(-dt * 1.4);
+    d.u += v * dt / p.len;
+    if (d.u >= 1) {
+      if (d.p === 'main') { d.p = st.gate; d.u = 0; }
+      else { d.gone = .6; const pp = G.ponds[d.p]; ripple(clamp(pp.x, 30, W - 30), clamp(pp.y, 30, H - 30)); }
+    }
+  }
+  // 泡沫：跟著水流跑，水越多越密
+  st.foamAcc += dt * (9 + 9 * q);
+  while (st.foamAcc > 1) { st.foamAcc--; if (st.foam.length < 190) st.foam.push({ p: 'main', u: R(0, .04), off: R(-.42, .42), k: R(.8, 1.2), l: R(.6, 1.2) }); }
+  for (let i = st.foam.length - 1; i >= 0; i--) {
+    const f = st.foam[i], p = PATH[f.p];
+    const fl = f.p === 'main' ? q : (st.gate === f.p ? q : .15);
+    f.u += 150 * S1 * Math.max(.08, fl) * f.k * dt / p.len;
+    if (f.p !== 'main' && f.u > st.br[f.p].front + .015 && st.gate === f.p) { st.foam.splice(i, 1); continue; }
+    if (f.u >= 1) {
+      if (f.p === 'main') { f.p = Math.random() < .9 ? st.gate : other(st.gate); f.u = 0; if (f.p !== st.gate && Math.random() < .6) st.foam.splice(i, 1); }
+      else st.foam.splice(i, 1);
+    }
+  }
+  // 其他粒子
+  for (let i = st.drops.length - 1; i >= 0; i--) { const o = st.drops[i]; o.life -= dt; o.vy += 600 * S1 * dt; o.x += o.vx * dt; o.y += o.vy * dt; if (o.life <= 0) st.drops.splice(i, 1); }
+  for (let i = st.ripples.length - 1; i >= 0; i--) { const r = st.ripples[i]; r.t += dt; if (r.t > 1) st.ripples.splice(i, 1); }
+  for (let i = st.fish.length - 1; i >= 0; i--) { const f = st.fish[i]; f.t += dt / .9; if (f.t >= 1) { ripple(f.x1, f.y0); snd.splash(); st.fish.splice(i, 1); } }
+  // 石頭動畫
+  const rk = st.rock; rk.wob = Math.max(0, rk.wob - dt);
+  if (rk.anim) {
+    rk.anim.t += dt / .38;
+    if (rk.anim.t >= 1) {
+      const a = rk.anim; rk.anim = null; rk.spin = 0;
+      if (a.to !== rk.at) { rk.at = a.to; st.gate = other(a.to); st.switched++; st.flowers.forEach(f => f.sway = .6); sayOnce(st.gate === 'B' ? '水跑去花田了' : '水跑去水車了'); }
+      const m = G.mouth[rk.at]; drops(m.x, m.y, 6, .7);
+    }
+  }
+  // 提示：約 8 秒沒動作，先讓淺灘水紋擴大；放過水但沒改道，就讓石頭晃一晃、露出另一個落點
+  if (!st.hold && !rk.drag && !rk.anim && T - st.lastIn > 8) {
+    st.hint = { k: st.released && !st.switched ? 'rock' : 'water', t: 0 }; st.lastIn = T;
+    if (st.hint.k === 'rock') rk.wob = 1.6;
+  }
+  if (st.hint) { st.hint.t += dt; if (st.hint.t > 2) st.hint = null; }
+}
+
+// ---- 畫面 ----
+function strokeRange(p, s0, s1) {
+  if (s1 - s0 < .5) return;
+  const a = at(p, s0); ctx.beginPath(); ctx.moveTo(a.x, a.y);
+  const i0 = idx(p, s0), i1 = idx(p, s1);
+  for (let i = i0 + 1; i <= i1; i++) ctx.lineTo(p.pts[i][0], p.pts[i][1]);
+  const b = at(p, s1); ctx.lineTo(b.x, b.y); ctx.stroke();
+}
+function waterPieces() {
+  const out = [], pm = PATH.main, hs = st.hold ? st.hold.s : -1, c = st.charge, qLow = Math.min(1, st.q);
+  const n = 10;
+  for (let i = 0; i < n; i++) {
+    const s0 = pm.len * i / n, s1 = pm.len * (i + 1) / n, mid = (s0 + s1) / 2;
+    let w = wMain(mid);
+    if (st.hold) w *= mid < hs ? 1 + .22 * c : .82 + .18 * qLow;
+    out.push([pm, s0, s1, w]);
+  }
+  for (const k of ['A', 'B']) {
+    const p = PATH[k], b = st.br[k], fs = b.front * p.len;
+    out.push([p, 0, fs, WB * (.3 + .7 * b.lvl)]);
+    out.push([p, fs, p.len, WB * .3]);
+  }
+  return out;
+}
+function drawWater() {
+  ctx.lineCap = ctx.lineJoin = 'round';
+  const pcs = waterPieces();
+  for (const [col, m] of [['#3aa9d6', 1], ['#5cc3e6', .72], ['#84d7f0', .36]]) {
+    ctx.strokeStyle = col;
+    for (const [p, s0, s1, w] of pcs) { ctx.lineWidth = w * m; strokeRange(p, s0, s1); }
+  }
+  // 瀑布
+  if (L.fall) {
+    const fx = L.fall.x * W, fy = L.fall.y0 * H, by = at(PATH.main, PATH.main.len * .06).y, w = WM * .62;
+    ctx.fillStyle = '#5cc3e6'; ctx.fillRect(fx - w / 2, fy, w, by - fy);
+    ctx.strokeStyle = 'rgba(255,255,255,.75)'; ctx.lineWidth = 3 * S1; ctx.beginPath();
+    for (let i = 0; i < 4; i++) { const x = fx - w * .35 + i * w * .23, o = ((st.T * 160 * S1 + i * 37) % 40); for (let y = fy + o - 40; y < by; y += 40) { ctx.moveTo(x, Math.max(fy, y)); ctx.lineTo(x, Math.min(by, y + 18 * S1)); } }
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,.85)';
+    for (let i = 0; i < 5; i++) { const a = st.T * 4 + i * 1.3; ctx.beginPath(); ctx.arc(fx - w * .6 + i * w * .3, by + Math.sin(a) * 3 * S1, (6 + 3 * Math.sin(a * 1.7)) * S1, 0, TAU); ctx.fill(); }
+  } else {
+    // 直向：水從上方流進來，畫幾道往下的水紋
+    const p0 = at(PATH.main, PATH.main.len * .03);
+    ctx.fillStyle = 'rgba(255,255,255,.8)';
+    for (let i = 0; i < 5; i++) { const a = st.T * 4 + i * 1.3; ctx.beginPath(); ctx.arc(p0.x - WM * .5 + i * WM * .25, p0.y + 10 * S1 + Math.sin(a) * 3 * S1, (5 + 2 * Math.sin(a * 1.7)) * S1, 0, TAU); ctx.fill(); }
+  }
+}
+function drawFoam() {
+  ctx.strokeStyle = 'rgba(255,255,255,.62)'; ctx.lineWidth = 3 * S1; ctx.lineCap = 'round'; ctx.beginPath();
+  for (const f of st.foam) {
+    const p = PATH[f.p], s = f.u * p.len, pt = at(p, s), w = wAt(f.p, s) * .8, x = pt.x + pt.nx * f.off * w, y = pt.y + pt.ny * f.off * w, l = (8 + 8 * f.l) * S1;
+    const cx = Math.cos(pt.a), sy = Math.sin(pt.a);
+    ctx.moveTo(x - cx * l / 2, y - sy * l / 2); ctx.lineTo(x + cx * l / 2, y + sy * l / 2);
+  }
+  ctx.stroke();
+}
+function drawMarks() {
+  // 上游淺灘的兩道白色水紋：告訴孩子這裡可以摸
+  const h = st.hint && st.hint.k === 'water' ? st.hint.t : -1;
+  for (let j = 0; j < L.marks.length; j++) {
+    const s = PATH.main.len * L.marks[j], pt = at(PATH.main, s), w = wMain(s);
+    let sc = 1 + .06 * Math.sin(st.T * 2.2 + j * 1.7), al = .75;
+    if (h >= 0) { const k = Math.sin(Math.min(1, h / 1.6) * Math.PI); sc += .9 * k; al = .75 + .25 * k; }
+    ctx.save(); ctx.translate(pt.x, pt.y); ctx.rotate(pt.a);
+    ctx.strokeStyle = `rgba(255,255,255,${al})`; ctx.lineWidth = 5 * S1; ctx.lineCap = 'round';
+    for (let k = 0; k < 2; k++) { ctx.beginPath(); ctx.ellipse(-k * 14 * S1, 0, w * .12 * sc, w * .3 * sc, 0, -1.2, 1.2); ctx.stroke(); }
+    ctx.restore();
+    if (h >= 0) { ctx.strokeStyle = `rgba(255,255,255,${.6 * (1 - h / 2)})`; ctx.lineWidth = 4 * S1; ctx.beginPath(); ctx.arc(pt.x, pt.y, w * (.4 + h * .5), 0, TAU); ctx.stroke(); }
+  }
+  // 按住的地方水面鼓起來
+  if (st.hold) {
+    const pt = at(PATH.main, st.hold.s), w = wMain(st.hold.s), c = st.charge, r = w * .5 * (1 + .45 * c);
+    ctx.fillStyle = 'rgba(160,230,250,.62)'; ctx.beginPath(); ctx.arc(pt.x, pt.y, r, 0, TAU); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.22)'; ctx.beginPath(); ctx.arc(pt.x - r * .25, pt.y - r * .3, r * .45, 0, TAU); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,.8)'; ctx.lineWidth = 4 * S1;
+    for (let k = 0; k < 2; k++) { const ph = (st.T * 1.6 + k * .5) % 1; ctx.globalAlpha = 1 - ph; ctx.beginPath(); ctx.arc(pt.x, pt.y, r * (1 + ph * .5), 0, TAU); ctx.stroke(); }
+    ctx.globalAlpha = 1;
+  }
+}
+function drawWaves() {
+  for (const w of st.waves) {
+    const p = PATH[w.p], s = w.u * p.len, pt = at(p, s), wd = wAt(w.p, s);
+    ctx.save(); ctx.translate(pt.x, pt.y); ctx.rotate(pt.a);
+    ctx.fillStyle = 'rgba(170,236,255,.85)'; ctx.beginPath(); ctx.ellipse(-wd * .2, 0, wd * (.35 + .25 * w.str), wd * .5, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.92)'; ctx.beginPath(); ctx.ellipse(0, 0, wd * (.12 + .1 * w.str), wd * .48, 0, -Math.PI / 2, Math.PI / 2); ctx.fill();
+    for (let k = -2; k <= 2; k++) { ctx.beginPath(); ctx.arc(wd * .1 + Math.sin(st.T * 9 + k) * 3 * S1, k * wd * .2, (4 + 3 * w.str) * S1, 0, TAU); ctx.fill(); }
+    ctx.restore();
+  }
+}
+function drawRipples() {
+  ctx.lineWidth = 3.5 * S1;
+  for (const r of st.ripples) {
+    ctx.strokeStyle = `rgba(255,255,255,${.85 * (1 - r.t)})`;
+    ctx.beginPath(); ctx.ellipse(r.x, r.y, r.r * (.25 + r.t), r.r * (.25 + r.t) * .62, 0, 0, TAU); ctx.stroke();
+    if (r.t > .25) { ctx.beginPath(); ctx.ellipse(r.x, r.y, r.r * (r.t - .2), r.r * (r.t - .2) * .62, 0, 0, TAU); ctx.stroke(); }
+  }
+}
+const OUT = '#4a3222';
+function sprite(name, x, y, size, anchor) {
+  const im = ART[name]; if (!im) return false;
+  ctx.drawImage(im, x - size / 2, anchor === 'center' ? y - size / 2 : y - size, size, size); return true;
+}
+function rockPos() {
+  const rk = st.rock;
+  if (rk.drag && rk.drag.moved) return { x: rk.drag.x, y: rk.drag.y + RS * .3 };
+  const m = G.mouth[rk.at];
+  if (rk.anim) {
+    const a = rk.anim, k = smooth(a.t), to = G.mouth[a.to];
+    return { x: a.x0 + (to.x - a.x0) * k, y: a.y0 + (to.y - a.y0) * k - Math.sin(k * Math.PI) * RS * .35 };
+  }
+  return { x: m.x, y: m.y + RS * .3 };
+}
+function drawRock() {
+  const rk = st.rock, p = rockPos(), lifted = rk.drag && rk.drag.moved;
+  // 提示：石頭另一個可以放的位置
+  const ghost = rk.drag && rk.drag.moved ? other(rk.at) : (rk.wob > 0 ? other(rk.at) : null);
+  if (ghost) {
+    const g = G.mouth[ghost], near = lifted && nearMouth(p.x, p.y - RS * .3) === ghost;
+    ctx.save(); ctx.setLineDash([10 * S1, 8 * S1]); ctx.lineDashOffset = -st.T * 30;
+    ctx.strokeStyle = near ? 'rgba(255,255,255,.95)' : 'rgba(255,255,255,.7)'; ctx.lineWidth = (near ? 6 : 4) * S1;
+    ctx.beginPath(); ctx.arc(g.x, g.y, Math.max(RS * .55, 34), 0, TAU); ctx.stroke(); ctx.restore();
+  }
+  let rot = 0;
+  if (rk.wob > 0) rot = Math.sin(rk.wob * 14) * .18 * Math.min(1, rk.wob);
+  if (rk.anim) rot = (rk.anim.to === rk.at ? 0 : 1) * smooth(rk.anim.t) * TAU * .5 * (rk.anim.dir || 1);
+  ctx.save(); ctx.translate(p.x, p.y);
+  // 影子 / 水花
+  ctx.fillStyle = lifted ? 'rgba(0,0,0,.16)' : 'rgba(255,255,255,.55)';
+  ctx.beginPath(); ctx.ellipse(0, lifted ? RS * .25 : 0, RS * .55, RS * .16, 0, 0, TAU); ctx.fill();
+  if (lifted) ctx.translate(0, -RS * .08);
+  ctx.rotate(rot);
+  if (!sprite('rock', 0, RS * .05, RS * 1.14, 'bottom')) {
+    const r = RS * .5;
+    ctx.fillStyle = '#a39686'; ctx.strokeStyle = OUT; ctx.lineWidth = 4 * S1;
+    ctx.beginPath(); ctx.moveTo(-r, 0); ctx.bezierCurveTo(-r * 1.05, -r * 1.1, r * 1.05, -r * 1.2, r, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,.28)'; ctx.beginPath(); ctx.ellipse(-r * .35, -r * .55, r * .28, r * .16, -.5, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#7cc35a'; ctx.beginPath(); ctx.ellipse(r * .15, -r * .82, r * .32, r * .12, .1, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#8a7c6c'; ctx.beginPath(); ctx.arc(r * .35, -r * .3, r * .08, 0, TAU); ctx.arc(-r * .1, -r * .2, r * .06, 0, TAU); ctx.fill();
+  }
+  ctx.restore();
+}
+function drawWheel() {
+  const g = G.wheel, a = st.wheel.ang;
+  // 支架（程式畫）
+  ctx.lineCap = 'round';
+  for (const [col, w] of [[OUT, 15 * S1], ['#a8743f', 9 * S1]]) {
+    ctx.strokeStyle = col; ctx.lineWidth = w; ctx.beginPath();
+    ctx.moveTo(g.x, g.y); ctx.lineTo(g.x - WR * .7, g.y + WR * 1.05); ctx.moveTo(g.x, g.y); ctx.lineTo(g.x + WR * .7, g.y + WR * 1.05); ctx.stroke();
+  }
+  // 水車輪下的水花
+  if (st.wheel.av > .4) { ctx.fillStyle = 'rgba(255,255,255,.7)'; for (let i = 0; i < 4; i++) { const ph = st.T * st.wheel.av * 1.5 + i * 1.7; ctx.beginPath(); ctx.arc(g.wx + Math.sin(ph) * WB * .3, g.wy + Math.cos(ph * 1.3) * WB * .1, (4 + 2 * Math.sin(ph)) * S1 * Math.min(2, st.wheel.av * .5), 0, TAU); ctx.fill(); } }
+  ctx.save(); ctx.translate(g.x, g.y); ctx.rotate(a);
+  if (!sprite('wheel', 0, 0, WR * 2 * 512 / 460, 'center')) {
+    ctx.strokeStyle = OUT; ctx.lineWidth = 4 * S1;
+    for (let i = 0; i < 8; i++) {
+      ctx.save(); ctx.rotate(i * TAU / 8);
+      ctx.fillStyle = '#c98b4c'; ctx.fillRect(-4 * S1, -WR * .82, 8 * S1, WR * .7);
+      ctx.fillStyle = '#e0a866'; ctx.beginPath(); ctx.rect(-WR * .2, -WR, WR * .4, WR * .3); ctx.fill(); ctx.stroke();
+      ctx.restore();
+    }
+    ctx.lineWidth = 10 * S1; ctx.strokeStyle = OUT; ctx.beginPath(); ctx.arc(0, 0, WR * .74, 0, TAU); ctx.stroke();
+    ctx.lineWidth = 6 * S1; ctx.strokeStyle = '#b37a40'; ctx.beginPath(); ctx.arc(0, 0, WR * .74, 0, TAU); ctx.stroke();
+    ctx.fillStyle = '#8a5a2c'; ctx.strokeStyle = OUT; ctx.lineWidth = 4 * S1; ctx.beginPath(); ctx.arc(0, 0, WR * .16, 0, TAU); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#e0a866'; ctx.beginPath(); ctx.arc(0, 0, WR * .07, 0, TAU); ctx.fill();
+  }
+  ctx.restore();
+}
+function drawFlowers() {
+  st.flowers.forEach((f, i) => {
+    const g = G.flowers[i], sw = Math.sin(st.T * 7 + i) * .22 * f.sway + Math.sin(st.T * 1.3 + i * 2) * .03;
+    ctx.save(); ctx.translate(g.x, g.y); ctx.rotate(sw);
+    const im = ART.bud && ART.bloom;
+    if (im) {
+      ctx.globalAlpha = 1 - f.o; sprite('bud', 0, 0, FH, 'bottom');
+      ctx.globalAlpha = f.o; sprite('bloom', 0, 0, FH, 'bottom'); ctx.globalAlpha = 1;
+    } else {
+      const h = FH * .62;
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = OUT; ctx.lineWidth = 8 * S1; ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(-4 * S1, -h * .5, 0, -h); ctx.stroke();
+      ctx.strokeStyle = '#5fb848'; ctx.lineWidth = 4.5 * S1; ctx.stroke();
+      ctx.fillStyle = '#6cc24f'; ctx.strokeStyle = OUT; ctx.lineWidth = 3 * S1;
+      for (const sx of [-1, 1]) { ctx.beginPath(); ctx.ellipse(sx * FH * .14, -h * .32 - (sx > 0 ? h * .1 : 0), FH * .13, FH * .055, sx * -.5, 0, TAU); ctx.fill(); ctx.stroke(); }
+      const o = f.o, hy = -h - FH * .1;
+      if (o > .02) {
+        const pr = FH * (.08 + .13 * o);
+        ctx.fillStyle = '#ff9a8a'; ctx.lineWidth = 3 * S1;
+        for (let k = 0; k < 6; k++) { const ang = k * TAU / 6 + .3; ctx.beginPath(); ctx.ellipse(Math.cos(ang) * pr, hy + Math.sin(ang) * pr, pr * .62, pr * .45, ang, 0, TAU); ctx.fill(); ctx.stroke(); }
+        ctx.fillStyle = '#ffcf3a'; ctx.beginPath(); ctx.arc(0, hy, pr * .5, 0, TAU); ctx.fill(); ctx.stroke();
+      }
+      if (o < .98) {
+        const bs = 1 - o;
+        ctx.fillStyle = '#ff8f7a'; ctx.beginPath(); ctx.moveTo(0, hy - FH * .17 * bs); ctx.quadraticCurveTo(FH * .13 * bs, hy, 0, hy + FH * .1 * bs); ctx.quadraticCurveTo(-FH * .13 * bs, hy, 0, hy - FH * .17 * bs); ctx.fill(); ctx.stroke();
+      }
+    }
+    ctx.restore();
+    // 合起來的花苞在睡覺：飄出小小的 z
+    if (f.o < .05) {
+      const t = (st.T * .5 + f.z) % 2;
+      if (t < 1.2) { ctx.fillStyle = `rgba(80,70,120,${.55 * (1 - t / 1.2)})`; ctx.font = `bold ${Math.round(16 * S1 + 6)}px sans-serif`; ctx.fillText('z', g.x + FH * .15 + t * 10 * S1, g.y - FH * .8 - t * 22 * S1); }
+    }
+  });
+  // 蝴蝶
+  const bf = st.butterfly;
+  if (bf.a > 0) {
+    const c = G.flowers[1], t = bf.t, x = c.x + Math.sin(t * .9) * FH * 1.2, y = c.y - FH * 1.2 + Math.sin(t * 1.7) * FH * .35 - (1 - bf.a) * FH * 2;
+    ctx.save(); ctx.globalAlpha = bf.a; ctx.translate(x, y); const fl = .4 + .6 * Math.abs(Math.sin(t * 14));
+    ctx.fillStyle = '#ffd34d'; ctx.strokeStyle = OUT; ctx.lineWidth = 2.5 * S1;
+    for (const sx of [-1, 1]) { ctx.beginPath(); ctx.ellipse(sx * 9 * S1 * fl, -3 * S1, 10 * S1 * fl, 8 * S1, 0, 0, TAU); ctx.fill(); ctx.stroke(); ctx.beginPath(); ctx.ellipse(sx * 7 * S1 * fl, 7 * S1, 7 * S1 * fl, 5 * S1, 0, 0, TAU); ctx.fill(); ctx.stroke(); }
+    ctx.fillStyle = OUT; ctx.fillRect(-1.5 * S1, -9 * S1, 3 * S1, 20 * S1);
+    ctx.restore();
+  }
+}
+function duckPos() {
+  const d = st.duck, p = PATH[d.p], pt = at(p, d.u * p.len);
+  const c = Math.cos(pt.a); if (c < -.25) d.flip = true; else if (c > .25) d.flip = false;
+  return { x: pt.x, y: pt.y + Math.sin(st.T * 3) * 2 * S1, a: pt.a };
+}
+function drawDuck() {
+  const d = st.duck; if (d.gone) return;
+  const p = duckPos(), tilt = .25 * Math.sin(p.a) * (d.flip ? -1 : 1);
+  ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.beginPath(); ctx.ellipse(p.x, p.y + DS * .08, DS * .5, DS * .14, 0, 0, TAU); ctx.fill();
+  ctx.save(); ctx.translate(p.x, p.y + DS * .12); if (d.flip) ctx.scale(-1, 1); ctx.rotate(tilt);
+  const nod = Math.sin(d.nod * 12) * .35 * Math.min(1, d.nod * 2);
+  if (!sprite('duck', 0, 0, DS, 'bottom')) {
+    const s = DS;
+    ctx.strokeStyle = OUT; ctx.lineWidth = 3.5 * S1;
+    ctx.fillStyle = '#ffd43b'; ctx.beginPath(); ctx.ellipse(-s * .05, -s * .25, s * .38, s * .24, 0, 0, TAU); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-s * .38, -s * .32); ctx.lineTo(-s * .5, -s * .45); ctx.lineTo(-s * .32, -s * .4); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#ffc61a'; ctx.beginPath(); ctx.ellipse(-s * .08, -s * .27, s * .18, s * .1, -.2, 0, TAU); ctx.fill(); ctx.stroke();
+    ctx.save(); ctx.translate(s * .2, -s * .45); ctx.rotate(nod);
+    ctx.fillStyle = '#ffd43b'; ctx.beginPath(); ctx.arc(0, -s * .1, s * .2, 0, TAU); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#ff9426'; ctx.beginPath(); ctx.ellipse(s * .22, -s * .06, s * .12, s * .06, .1, 0, TAU); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = OUT; ctx.beginPath(); ctx.arc(s * .07, -s * .15, s * .04, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(s * .085, -s * .165, s * .014, 0, TAU); ctx.fill();
+    ctx.fillStyle = 'rgba(255,120,120,.45)'; ctx.beginPath(); ctx.arc(s * .1, -s * .05, s * .045, 0, TAU); ctx.fill();
+    ctx.restore();
+  }
+  ctx.restore();
+}
+function drawParticles() {
+  ctx.fillStyle = 'rgba(220,245,255,.95)';
+  for (const o of st.drops) { ctx.globalAlpha = Math.min(1, o.life * 2.5); ctx.beginPath(); ctx.arc(o.x, o.y, o.r, 0, TAU); ctx.fill(); }
+  ctx.globalAlpha = 1;
+  for (const f of st.fish) {
+    const k = f.t, x = f.x0 + (f.x1 - f.x0) * k, y = f.y0 - Math.sin(k * Math.PI) * 70 * S1, dir = f.x1 > f.x0 ? 1 : -1;
+    ctx.save(); ctx.translate(x, y); ctx.scale(dir, 1); ctx.rotate((k - .5) * 2.2);
+    ctx.fillStyle = '#ff9a3c'; ctx.strokeStyle = OUT; ctx.lineWidth = 3 * S1;
+    ctx.beginPath(); ctx.ellipse(0, 0, 18 * S1, 10 * S1, 0, 0, TAU); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-15 * S1, 0); ctx.lineTo(-28 * S1, -9 * S1); ctx.lineTo(-28 * S1, 9 * S1); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = OUT; ctx.beginPath(); ctx.arc(8 * S1, -2 * S1, 2.4 * S1, 0, TAU); ctx.fill();
+    ctx.restore();
+  }
+}
+function draw() {
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.drawImage(bg, 0, 0, W, H);
+  drawWater(); drawFoam(); drawMarks(); drawWaves(); drawRipples();
+  const dragging = st.rock.drag && st.rock.drag.moved;
+  if (!dragging && !st.rock.anim) drawRock();
+  drawWheel(); drawFlowers(); drawDuck(); drawParticles();
+  if (dragging || st.rock.anim) drawRock();
+}
+
+// ---- 觸控 ----
+const ptrs = new Map();
+function nearMouth(x, y) { return Math.hypot(x - G.mouth.A.x, y - G.mouth.A.y) < Math.hypot(x - G.mouth.B.x, y - G.mouth.B.y) ? 'A' : 'B'; }
+function hitRock(x, y) { const p = rockPos(); return Math.hypot(x - p.x, y - (p.y - RS * .3)) < Math.max(RS * .62, 40); }
+function hitDuck(x, y) { if (st.duck.gone) return false; const p = duckPos(); return Math.hypot(x - p.x, y - (p.y - DS * .2)) < DS * .55 + 10; }
+function onMainRiver(x, y) { const n = nearest(PATH.main, x, y); return n.d < wMain(n.s) * .5 + 18 * S1 && n.s < PATH.main.len - mouthS * .2 ? n : null; }
+function inPond(x, y) { for (const k of ['A', 'B']) { const p = G.ponds[k]; if (((x - p.x) / p.rx) ** 2 + ((y - p.y) / p.ry) ** 2 < 1) return k; } return null; }
+function rockGo(to, x0, y0) { const rk = st.rock; rk.anim = { t: 0, to, x0, y0, dir: (G.mouth[to].x - x0) >= 0 ? 1 : -1 }; snd.roll(); Kid.vib(12); }
+function duckTap() { const d = st.duck; d.nod = 1; const p = duckPos(); drops(p.x, p.y, 7, .8); ripple(p.x, p.y); snd.quack(); }
+
+cv.addEventListener('pointerdown', e => {
+  const x = e.clientX, y = e.clientY, id = e.pointerId;
+  st.lastIn = st.T; st.hint = null; st.rock.wob = 0;
+  const rk = st.rock;
+  if (!rk.drag && !rk.anim && hitRock(x, y)) {
+    rk.drag = { id, x0: x, y0: y, x, y, moved: false }; ptrs.set(id, 'rock');
+    try { cv.setPointerCapture(id); } catch (er) {}
+    Kid.tone(180, .08, 'triangle', .1); return;
+  }
+  const dk = hitDuck(x, y); if (dk) duckTap();
+  const n = onMainRiver(x, y);
+  if (n) {
+    if (!st.hold) {
+      st.hold = { id, s: Math.min(n.s, PATH.main.len * .92) }; st.rel = null; st.holdTick = 0; ptrs.set(id, 'hold');
+      try { cv.setPointerCapture(id); } catch (er) {}
+      if (!dk) snd.drip();
+    } else if (!dk) { ripple(x, y); snd.drip(); }
+    return;
+  }
+  if (dk) return;
+  if (Math.hypot(x - G.wheel.x, y - G.wheel.y) < WR) { st.wheel.av = Math.min(10, st.wheel.av + 1.6); snd.clack(); drops(G.wheel.wx, G.wheel.wy, 5); return; }
+  for (let i = 0; i < 3; i++) {
+    const g = G.flowers[i]; if (Math.hypot(x - g.x, y - (g.y - FH * .55)) < FH * .5) {
+      const f = st.flowers[i]; f.sway = 1;
+      if (f.o > .5) { snd.note(i); Kid.burst(x, y, ['✨', '🌸'], 2, 24 * S1 + 10); } else Kid.tone(300 + i * 60, .12, 'sine', .08, 1.3);
+      return;
+    }
+  }
+  const pk = inPond(x, y);
+  let wet = !!pk;
+  if (!wet) for (const k of ['A', 'B']) { const m = nearest(PATH[k], x, y); if (m.d < wBr(k, m.s) * .5 + 14 * S1) { wet = true; break; } }
+  if (wet) { ripple(x, y); snd.drip(); if (pk && Math.random() < .4) fishJump(pk); }
+});
+cv.addEventListener('pointermove', e => {
+  const kind = ptrs.get(e.pointerId); if (!kind) return;
+  if (kind === 'rock') {
+    const d = st.rock.drag; if (!d) return; d.x = e.clientX; d.y = e.clientY;
+    if (!d.moved && Math.hypot(d.x - d.x0, d.y - d.y0) > 12) d.moved = true;
+  } else if (kind === 'hold' && st.hold) {
+    // 手指在河上移動，鼓起的位置跟著走；移出河道也繼續蓄水，放手才發浪
+    const n = nearest(PATH.main, e.clientX, e.clientY);
+    if (n.d < wMain(n.s) * 1.2) st.hold.s = Math.min(n.s, PATH.main.len * .92);
+  }
+});
+function endPtr(e, cancelled) {
+  const id = e.pointerId, kind = ptrs.get(id); if (!kind) return; ptrs.delete(id);
+  if (kind === 'hold') release(cancelled);
+  else if (kind === 'rock') {
+    const rk = st.rock, d = rk.drag; if (!d) return; rk.drag = null;
+    const p = rockPos(), from = d.moved ? { x: d.x, y: d.y + RS * .3 } : p;
+    let to;
+    if (cancelled) to = rk.at;
+    else if (!d.moved) to = other(rk.at);            // 短點：換到另一邊
+    else to = nearMouth(d.x, d.y);                    // 拖放：選最近的河口，原處放開就不換
+    rockGo(to, from.x, from.y);
+  }
+}
+cv.addEventListener('pointerup', e => endPtr(e, false));
+cv.addEventListener('pointercancel', e => endPtr(e, true));
+cv.addEventListener('lostpointercapture', e => endPtr(e, true));
+function cancelAll() {
+  for (const [id, kind] of [...ptrs]) endPtr({ pointerId: id }, true);
+  ptrs.clear(); if (st.hold) release(true);
+  if (st.rock.drag) { st.rock.drag = null; }
+}
+addEventListener('blur', cancelAll);
+document.addEventListener('visibilitychange', () => { if (document.hidden) cancelAll(); last = performance.now(); });
+addEventListener('resize', resize);
+
+// ---- 主迴圈 ----
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(.05, Math.max(0, (now - last) / 1000)); last = now;
+  if (!document.hidden) { step(dt); draw(); }
+  requestAnimationFrame(loop);
+}
+resize();
+// 一開場就有水：預先撒一些泡沫在主河和水車支流上
+for (let i = 0; i < 70; i++) st.foam.push({ p: Math.random() < .55 ? 'main' : 'A', u: Math.random(), off: R(-.42, .42), k: R(.8, 1.2), l: R(.6, 1.2) });
+requestAnimationFrame(loop);
+
+window.__river = {
+  st, PATH, G, ART, ART_NAMES,
+  get sizes() { return { WM, WB, RS, DS, WR, FH }; },
+  pos(name) {
+    if (name === 'shallow') { const p = at(PATH.main, PATH.main.len * L.marks[0]); return { x: p.x, y: p.y }; }
+    if (name === 'rock') { const p = rockPos(); return { x: p.x, y: p.y - RS * .3 }; }
+    if (name === 'otherMouth') return { x: G.mouth[other(st.rock.at)].x, y: G.mouth[other(st.rock.at)].y };
+    if (name === 'wheel') return { x: G.wheel.x, y: G.wheel.y };
+    if (/^flower\d$/.test(name)) { const g = G.flowers[+name[6]]; return { x: g.x, y: g.y - FH * .55 }; }
+    if (name === 'duck') { const p = duckPos(); return { x: p.x, y: p.y - DS * .2 }; }
+    if (/^pond[AB]$/.test(name)) { const p = G.ponds[name[4]]; return { x: clamp(p.x, 20, W - 20), y: clamp(p.y, 20, H - 20) }; }
+    if (name === 'branchA' || name === 'branchB') { const p = at(PATH[name[6]], PATH[name[6]].len * .7); return { x: p.x, y: p.y }; }
+  }
+};
+})();
+</script>
+</body>
+</html>
