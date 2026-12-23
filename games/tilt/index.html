@@ -164,6 +164,9 @@ function win(g) {
 function rr(x, y, w, h, r) { cx.beginPath(); cx.moveTo(x + r, y); cx.arcTo(x + w, y, x + w, y + h, r); cx.arcTo(x + w, y + h, x, y + h, r); cx.arcTo(x, y + h, x, y, r); cx.arcTo(x, y, x + w, y, r); cx.closePath(); }
 function star(x, y, r, rot) { cx.beginPath(); for (let i = 0; i < 10; i++) { const a = rot + i * Math.PI / 5 - Math.PI / 2, rad = i % 2 ? r * .45 : r; cx.lineTo(x + Math.cos(a) * rad, y + Math.sin(a) * rad); } cx.closePath(); }
 let lastT = 0;
+// Gemini 的圖（art11）：俯視的球、星星、洞。載不到時用程式畫
+const IMG = {};
+['ball', 'star', 'hole-closed', 'hole-open'].forEach(n => { const im = new Image(); im.onload = () => IMG[n] = im; im.src = 'img/' + n + '.png'; });
 function draw(now) {
   const dt = Math.min(.033, (now - lastT) / 1000 || 0); lastT = now;
   step(dt);
@@ -176,12 +179,20 @@ function draw(now) {
   if (!ball) { requestAnimationFrame(draw); return; }
   // 洞
   const g = P(goal.fx, goal.fy), gr = A.u * .55;
+  const him = IMG[goal.open ? 'hole-open' : 'hole-closed'];
+  if (him) {
+    // 蓋子直徑 322/512；打開的圖洞口中心在 y≈268，往上挪讓洞口對準球掉進去的位置
+    const z = gr * 2 * 512 / 322;
+    if (goal.open) { const k = (now / 600) % 1; cx.strokeStyle = `rgba(255,211,77,${1 - k})`; cx.lineWidth = 4; cx.beginPath(); cx.arc(g.x, g.y, gr * (1 + k * .8), 0, 7); cx.stroke(); }
+    cx.drawImage(him, g.x - z / 2, g.y - z / 2 - (goal.open ? 12 * z / 512 : 0), z, z);
+  } else {
   cx.fillStyle = goal.open ? '#3b2a1f' : 'rgba(59,42,31,.25)';
   cx.beginPath(); cx.ellipse(g.x, g.y, gr, gr * .9, 0, 0, 7); cx.fill();
   cx.strokeStyle = goal.open ? '#ffd34d' : 'rgba(255,211,77,.4)'; cx.lineWidth = 6; cx.stroke();
   if (goal.open) { const k = (now / 600) % 1; cx.strokeStyle = `rgba(255,211,77,${1 - k})`; cx.lineWidth = 4; cx.beginPath(); cx.arc(g.x, g.y, gr * (1 + k * .8), 0, 7); cx.stroke(); }
   cx.font = `${gr * 1.1}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`; cx.textAlign = 'center'; cx.textBaseline = 'bottom';
   cx.fillText(goal.open ? '🚩' : '🔒', g.x + gr * .6, g.y - gr * .3);
+  }
   // 牆
   for (const w of walls) {
     const x = A.x + w.x * A.w, y = A.y + w.y * A.h, ww = w.w * A.w, hh = w.h * A.h;
@@ -194,12 +205,18 @@ function draw(now) {
     const p = P(s.fx, s.fy);
     if (s.got) { const k = (now - s.gt) / 400; if (k < 1) { cx.globalAlpha = 1 - k; cx.fillStyle = '#ffd34d'; star(p.x, p.y - k * 30, A.u * .35 * (1 + k), 0); cx.fill(); cx.globalAlpha = 1; } continue; }
     const r = A.u * .35 * (1 + Math.sin(now / 300 + s.t) * .08);
+    if (IMG.star) { const z = r * 2 * 512 / 444; cx.save(); cx.translate(p.x, p.y); cx.rotate(Math.sin(now / 900 + s.t) * .2); cx.drawImage(IMG.star, -z / 2, -z / 2, z, z); cx.restore(); continue; }
     cx.fillStyle = '#ffd34d'; star(p.x, p.y, r, Math.sin(now / 900 + s.t) * .2); cx.fill(); cx.strokeStyle = '#c98a00'; cx.lineWidth = 3; cx.stroke();
   }
   // 球
   const r = ball.r * ball.s;
   cx.fillStyle = 'rgba(0,0,0,.16)'; cx.beginPath(); cx.ellipse(ball.x + 4, ball.y + r * .7, r * .9, r * .35, 0, 0, 7); cx.fill();
   cx.save(); cx.translate(ball.x, ball.y);
+  if (IMG.ball) {
+    // 圖上的球直徑 418/512；臉不整個翻過去，只跟著速度歪一點
+    const z = r * 2 * 512 / 418, lean = Math.max(-1, Math.min(1, ball.vx / (A.u * 4))) * .35;
+    cx.rotate(lean); cx.drawImage(IMG.ball, -z / 2, -z / 2, z, z); cx.restore();
+  } else {
   cx.beginPath(); cx.arc(0, 0, r, 0, 7); cx.fillStyle = '#ff6b6b'; cx.fill();
   cx.save(); cx.clip(); cx.rotate(spin);
   cx.fillStyle = '#ffd34d'; cx.fillRect(-r, -r * .18, r * 2, r * .36);
@@ -213,6 +230,7 @@ function draw(now) {
   cx.strokeStyle = '#2b2233'; cx.lineWidth = 2.5; cx.beginPath(); cx.arc(lx * .6, r * .18 + ly * .6, r * .22, .15 * Math.PI, .85 * Math.PI); cx.stroke();
   cx.fillStyle = 'rgba(255,255,255,.5)'; cx.beginPath(); cx.arc(-r * .45, -r * .5, r * .16, 0, 7); cx.fill();
   cx.restore();
+  }
   // 手指磁鐵
   if (finger) { cx.strokeStyle = 'rgba(255,255,255,.7)'; cx.lineWidth = 4; cx.setLineDash([8, 8]); cx.beginPath(); cx.arc(finger.x, finger.y, A.u * .5, 0, 7); cx.stroke(); cx.setLineDash([]); }
   requestAnimationFrame(draw);
