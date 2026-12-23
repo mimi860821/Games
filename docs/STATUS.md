@@ -4,8 +4,11 @@
 
 |任務|狀態|已交付或依據|下一位與動作|
 |---|---|---|---|
-|協作文件|已建立，待共享|[63 款盤點](GAME-CATALOG.md) 基於 07807ed，含兩款隱藏遊戲|文件進入共同分支後，接手者確認可讀並更新此列|
-|river 小河工程師|提案，未開工|[玩法](plans/river/DESIGN.md) · [開發](plans/river/DEV.md) · [美術](plans/river/ART.md) · [驗收](plans/river/TEST.md) · [決策](plans/river/NOTES.md)|專案主人決定是否啟動。若啟動，由 Claude 先做無正式素材的玩水原型|
+|協作文件|已共享於 PR #96|[63 款盤點](GAME-CATALOG.md) 基於 07807ed，含兩款隱藏遊戲|文件進入共同分支後，接手者確認可讀並更新此列|
+|river R1 開發|待主人通知|[玩法](plans/river/DESIGN.md) · [開發](plans/river/DEV.md) · [驗收](plans/river/TEST.md)|Claude 建立原型，完成後回報分支與檢查結果|
+|river R2 繪圖|待主人通知|[五張素材](plans/river/ART.md)|Gemini 與 R1 並行，交付圖片分支或圖檔包給主人|
+|river R3 整合|等待 R1、R2|[交接方式](plans/river/NOTES.md)|主人提供圖片版本後，Claude 整合、測試並交回主人|
+|river R4 驗收|等待 R3|[驗收](plans/river/TEST.md)|主人通知 Codex 核對整合版本，再安排家庭試玩|
 
 以上只列本輪協作。舊待辦見 [Claude 筆記](../CLAUDE.md)，接手前確認是否已有其他分支處理。
 
