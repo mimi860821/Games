@@ -1,5 +1,5 @@
 // 離線快取：先用平板裡存好的版本（打開很快、沒網路也能玩），同時在背景更新。新增遊戲時把路徑加進 FILES，並把 CACHE 版本加一。
-const CACHE = 'games-v94';
+const CACHE = 'games-v96';
 const FILES = [
   './',
   './index.html',
@@ -141,6 +141,10 @@ const FILES = [
   './common/voice/garden-02.mp3',
   './common/voice/garden-03.mp3',
   './common/voice/garden-04.mp3',
+  './common/voice/magnet-01.mp3',
+  './common/voice/magnet-02.mp3',
+  './common/voice/magnet-03.mp3',
+  './common/voice/magnet-04.mp3',
   './common/voice/milk-01.mp3',
   './common/voice/milk-02.mp3',
   './common/voice/milk-03.mp3',
@@ -1101,6 +1105,13 @@ const FILES = [
   './games/snake/img/snake-head-eat.png',
   './games/snake/img/snake-head.png',
   './games/river/',
+  './games/magnet/',
+  './games/magnet/img/bar-frame.png',
+  './games/magnet/img/cart.png',
+  './games/magnet/img/iron-ring.png',
+  './games/magnet/img/iron-star.png',
+  './games/magnet/img/iron-tile.png',
+  './games/magnet/img/wood.png',
   './games/river/img/bloom.png',
   './games/river/img/bud.png',
   './games/river/img/duck.png',

@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#f3e2c2">
+<link rel="manifest" href="../../manifest.webmanifest">
+<link rel="apple-touch-icon" href="../../icons/icon-180.png">
+<link rel="stylesheet" href="../../common/kid.css">
+<title>神奇磁鐵</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#f3e2c2}
+#cv{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
+#home{position:absolute;left:max(12px,env(safe-area-inset-left));top:max(12px,env(safe-area-inset-top));z-index:8}
+#palm{position:absolute;right:max(14px,env(safe-area-inset-right));top:max(14px,env(safe-area-inset-top));z-index:8;width:64px;height:64px;font-size:34px}
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<a class="round emoji" id="home" href="../../" aria-label="回到遊戲選單">🏠</a>
+<button class="round emoji" id="palm" aria-label="放下鐵片">🖐️</button>
+<script src="../../common/kid.js"></script>
+<script>
+(() => {
+'use strict';
+// 🧲 神奇磁鐵：磁棒靠近鐵片會吸住、排成一串；點磁棒翻面，車道上的磁鐵車會被吸過來或推走。
+// 企劃：docs/plans/magnet/（PR #103）。沒有分數、輸贏或倒數。平面玩具近似，不做真的物理。
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const TAU = Math.PI * 2, clamp = (v, a, b) => v < a ? a : v > b ? b : v, R = (a, b) => a + Math.random() * (b - a);
+const hyp = Math.hypot;
+
+// ---- 美術（gemini/magnet-art 1527457）。沒載到時用程式畫的簡圖 ----
+const ART_NAMES = ['bar-frame', 'cart', 'iron-star', 'iron-ring', 'iron-tile', 'wood', 'duck'];
+const SRC = { duck: '../town/img/rubber-duck.png' };
+const ART = {};
+ART_NAMES.forEach(n => { const im = new Image(); im.onload = () => { ART[n] = im; }; im.src = SRC[n] || 'img/' + n + '.png'; });
+// 各圖在 512 畫布裡的內容範圍（x0,y0,x1,y1），用來把東西畫成一致的大小
+const BOX = { 'iron-star': [74, 66, 438, 414], 'iron-ring': [68, 68, 444, 444], 'iron-tile': [82, 82, 430, 430], wood: [54, 188, 458, 512], duck: [33, 129, 479, 494], cart: [20, 228, 492, 512] };
+// 磁棒框：外框 x 32–480、y 166–346，中間翻面圓心 (256,256) 半徑約 46。車的磁座中心：後 (58,362)、前 (454,362)
+const BAR = { x0: 32, x1: 480, y0: 166, y1: 346, cr: 46 }, SOCK = { rear: [58, 362], front: [454, 362] };
+
+// ---- 版面 ----
+let W = 0, H = 0, DPR = 1, U = 0, PORT = false;
+let BL, BH, PS, CW, CH, tableBottom, laneTop, laneY, padL, padR, windX;
+function layout() {
+  const w0 = W, h0 = H;
+  DPR = Math.min(devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight; PORT = H > W * 1.1;
+  cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR); ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  U = Math.min(W, H);
+  BL = clamp(U * .42, 170, 330); BH = BL * (BAR.y1 - BAR.y0) / (BAR.x1 - BAR.x0);
+  PS = clamp(U * .13, 56, 104);
+  CW = clamp(U * .32, 140, 250); CH = CW * (512 - 228) / 472;
+  laneY = PORT ? H * .93 : H * .955;                 // 車輪底
+  laneTop = laneY - CH - (PORT ? 24 : 18);
+  tableBottom = laneTop - 6;
+  padL = Math.max(12, W * .025); padR = W - padL; windX = W * (PORT ? .82 : .80);
+  if (w0 && h0 && st) rescale(W / w0, H / h0);
+}
+
+// ---- 狀態 ----
+let st = null;
+function fresh() {
+  st = {
+    bar: { x: W * .30, y: (PORT ? H * .30 : H * .30), tx: null, ty: null, poles: { L: 'red', R: 'blue' }, flip: 0, flipped: 0, own: null },
+    pieces: [
+      { id: 'star', img: 'iron-star', x: W * (PORT ? .80 : .62), y: H * (PORT ? .20 : .30), vx: 0, vy: 0, at: null, lock: false, own: null, wob: 0 },
+      { id: 'ring', img: 'iron-ring', x: W * (PORT ? .72 : .80), y: H * (PORT ? .40 : .22), vx: 0, vy: 0, at: null, lock: false, own: null, wob: 0 },
+      { id: 'tile', img: 'iron-tile', x: W * (PORT ? .82 : .80), y: H * (PORT ? .58 : .52), vx: 0, vy: 0, at: null, lock: false, own: null, wob: 0 },
+    ],
+    toys: [
+      { id: 'wood', img: 'wood', x: W * (PORT ? .20 : .14), y: H * (PORT ? .48 : .58), own: null, wig: 0 },
+      { id: 'duck', img: 'duck', x: W * (PORT ? .30 : .40), y: H * (PORT ? .66 : .60), own: null, wig: 0 },
+    ],
+    chain: { L: [], R: [] },
+    car: { x: W * (PORT ? .62 : .5), v: 0, own: null, squash: 0, honk: 0, force: 0, kind: 0, travel: 0, pair: null },
+    wind: { a: 0, w: .6 },
+    said: {}, idle: 0, hint: null, attaches: 0, flips: 0,
+  };
+  // 開場：磁棒尖端對著鐵星星
+  st.bar.x = Math.max(BL * .3, st.pieces[0].x - BL * .5 - BL * .92); st.bar.y = st.pieces[0].y;
+  clampAll();
+}
+function rescale(sx, sy) {
+  const b = st.bar; b.x *= sx; b.y *= sy; b.tx = null;
+  for (const o of [...st.pieces, ...st.toys]) { o.x *= sx; o.y *= sy; }
+  st.car.x *= sx; clampAll();
+}
+function clampAll() {
+  const b = st.bar; b.x = clamp(b.x, BL * .2, W - BL * .2); b.y = clamp(b.y, BH * .5 + 4, H - BH * .5 - 4);
+  for (const o of [...st.pieces, ...st.toys]) { o.x = clamp(o.x, PS * .5, W - PS * .5); o.y = clamp(o.y, PS * .5 + 4, tableBottom - PS * .5); }
+  st.car.x = clamp(st.car.x, padL + 14 + CW / 2, padR - 14 - CW / 2);
+}
+
+// ---- 磁棒幾何 ----
+const endPos = k => ({ x: st.bar.x + (k === 'L' ? -1 : 1) * BL / 2, y: st.bar.y });
+// 第 i 個吸附位置（往外排）
+const slot = (k, i) => { const e = endPos(k), s = k === 'L' ? -1 : 1; return { x: e.x + s * (PS * .42 + i * PS * .9), y: e.y }; };
+const barInLane = () => st.bar.y + BH * .3 > laneTop;
+const onBar = (x, y) => Math.abs(x - st.bar.x) < BL / 2 + 6 && Math.abs(y - st.bar.y) < BH / 2 + 10;
+
+// ---- 車的兩極：車尾紅色圓點、車頭藍色條紋 ----
+const CAR_POLE = { rear: 'red', front: 'blue' };
+function carPole(k) { const sc = CW / 472, [sx, sy] = SOCK[k]; return { x: st.car.x + (sx - 256) * sc, y: laneY - (512 - sy) * sc }; }
+
+// ---- 聲音 ----
+const snd = {
+  clack() { Kid.tone(1800, .05, 'square', .08); Kid.tone(900, .08, 'triangle', .12, 0, .02); },
+  flip() { Kid.tone(500, .12, 'sine', .12, 2); Kid.tone(1000, .1, 'sine', .08, .6, .12); },
+  whoosh() { Kid.noise(.35, 1200, 1.2, .12, 0, 'bandpass', 300); },
+  boing() { Kid.tone(260, .25, 'sine', .14, 1.8); },
+  honk() { Kid.tone(440, .14, 'square', .07); Kid.tone(440, .14, 'square', .07, 0, .2); },
+  quack() { Kid.tone(700, .09, 'sawtooth', .07, .6); Kid.tone(620, .1, 'sawtooth', .06, .6, .12); },
+  knock() { Kid.pluck(520, 'xylo', .25); },
+  drop() { Kid.pluck(880, 'bell', .12); },
+};
+
+// ---- 台詞：每局每句一次、兩句至少隔 4 秒、正在說就不插話；同一刻撞在一起只說表中較前的 ----
+const LINES = ['吸住了', '排成一串了', '車車跟過來了', '咻，推走了'];
+const talk = { busy: false, last: -1e9, want: [] };
+function sayOnce(k) { if (!st.said[k] && !talk.want.includes(k)) talk.want.push(k); }
+function flushTalk(now) {
+  if (!talk.want.length) return;
+  const w = talk.want.sort((a, b) => LINES.indexOf(a) - LINES.indexOf(b))[0]; talk.want.length = 0;
+  if (talk.busy || now - talk.last < 4000) return;         // 略過的下次同樣事件還會再觸發
+  st.said[w] = 1; talk.busy = true; talk.last = now;
+  const done = () => { talk.busy = false; };
+  clearTimeout(talk.t); talk.t = setTimeout(done, 5000);
+  if (window.KidVoice && KidVoice.has(w)) KidVoice.say(w, () => { Kid.say(w); }, done); else { Kid.say(w); talk.t = setTimeout(done, 2200); }
+}
+
+// ---- 鐵片 ----
+function attach(p, k) {
+  p.at = { k, i: st.chain[k].length }; st.chain[k].push(p); p.vx = p.vy = 0; p.wob = 0;
+  st.attaches++; snd.clack(); sayOnce('吸住了');
+  if (st.chain[k].length >= 3) sayOnce('排成一串了');
+}
+function detachFrom(k, i) { const g = st.chain[k].splice(i); g.forEach(p => { p.at = null; }); return g; }
+function dropAll(lock) {
+  for (const k of ['L', 'R']) for (const p of detachFrom(k, 0)) {
+    const s = k === 'L' ? -1 : 1; p.vx = s * R(60, 160); p.vy = R(-40, 80); p.lock = lock;
+  }
+}
+// 放開後要先遠離兩端才會再被吸
+const farFromEnds = p => ['L', 'R'].every(k => { const e = endPos(k); return hyp(p.x - e.x, p.y - e.y) > BL * .85; });
+
+function updatePieces(dt) {
+  const b = st.bar, inLane = barInLane();
+  if (inLane && (st.chain.L.length || st.chain.R.length)) {          // 磁棒進車道：鐵片留在桌上
+    for (const k of ['L', 'R']) for (const p of detachFrom(k, 0)) { p.y = Math.min(p.y, tableBottom - PS * .5); p.vy = -40; p.lock = true; }
+    snd.drop();
+  }
+  for (const k of ['L', 'R']) st.chain[k].forEach((p, i) => { p.at.i = i; const s = slot(k, i); p.x = s.x; p.y = s.y; });
+  for (const p of st.pieces) {
+    if (p.at || p.own != null) continue;
+    if (p.lock && farFromEnds(p)) p.lock = false;
+    // 找最近、還有空位的端點
+    let best = null, bd = 1e9;
+    if (!p.lock && !inLane) for (const k of ['L', 'R']) {
+      if (st.chain[k].length >= 3) continue;
+      const s = slot(k, st.chain[k].length), d = hyp(s.x - p.x, s.y - p.y);
+      if (d < bd) { bd = d; best = { k, s }; }
+    }
+    const reach = BL * .8;
+    if (best && bd < reach) {
+      const f = 1 - bd / reach;
+      if (bd < PS * .4) { attach(p, best.k); continue; }
+      if (f < .25) p.wob = Math.min(1, p.wob + dt * 3);                     // 剛進範圍：微微晃動
+      else { const a = 2600 * f * f + 300; p.vx += (best.s.x - p.x) / bd * a * dt; p.vy += (best.s.y - p.y) / bd * a * dt; }
+    } else p.wob = Math.max(0, p.wob - dt * 2);
+    const dmp = Math.exp(-5 * dt); p.vx *= dmp; p.vy *= dmp;
+    const sp = hyp(p.vx, p.vy), mx = PS * 14; if (sp > mx) { p.vx *= mx / sp; p.vy *= mx / sp; }
+    p.x += clamp(p.vx * dt, -PS * .6, PS * .6); p.y += clamp(p.vy * dt, -PS * .6, PS * .6);
+    p.x = clamp(p.x, PS * .5, W - PS * .5); p.y = clamp(p.y, PS * .5 + 4, tableBottom - PS * .5);
+  }
+}
+
+// ---- 車：只算水平方向。最近的一對端點決定吸或推；太接近中線時沿用上一次（小死區） ----
+function updateCar(dt) {
+  const c = st.car, reach = CW * 1.5;
+  let acc = 0, kind = 0;
+  if (c.own == null) {
+    const cand = [];
+    for (const bk of ['L', 'R']) for (const ck of ['rear', 'front']) {
+      const e = endPos(bk), p = carPole(ck), dx = p.x - e.x, dy = Math.abs(p.y - e.y);
+      cand.push({ bk, ck, d: Math.abs(dx) + dy * .6, dx, dy });
+    }
+    cand.sort((a, b) => a.d - b.d);
+    let pick = cand[0];
+    if (c.pair && cand[1] && cand[1].d - cand[0].d < CW * .12) pick = cand.find(q => q.bk + q.ck === c.pair) || pick;
+    c.pair = pick.bk + pick.ck;
+    const dist = Math.abs(pick.dx), vy = clamp(1 - pick.dy / (CW * .9), 0, 1);
+    if (dist < reach && vy > 0) {
+      const same = st.bar.poles[pick.bk] === CAR_POLE[pick.ck];
+      const away = Math.sign(pick.dx) || 1;              // 遠離磁棒端的方向
+      const f = Math.pow(1 - dist / reach, 1.4) * vy, A = CW * 9;
+      kind = same ? -1 : 1;
+      acc = (same ? away : -away) * A * f;
+      // 吸住後留一條看得見的縫，不撞在一起抖動
+      const gap = CW * .07;
+      if (!same && dist < gap + 2) { acc = 0; c.v *= Math.exp(-14 * dt); c.x += (away * gap - pick.dx) * Math.min(1, dt * 10); }
+      else if (!same && dist < gap * 3) acc *= (dist - gap) / (gap * 2);
+    }
+    c.force = f2(acc / (CW * 9));
+    c.v += acc * dt; c.v *= Math.exp(-2.4 * dt);
+    const vmax = CW * 2.6; c.v = clamp(c.v, -vmax, vmax);
+    const dx = clamp(c.v * dt, -CW * .2, CW * .2), x0 = c.x; c.x += dx;
+    const lo = padL + 14 + CW / 2, hi = padR - 14 - CW / 2;
+    if (c.x < lo || c.x > hi) { c.x = clamp(c.x, lo, hi); if (Math.abs(c.v) > CW * .4) { c.squash = 1; snd.boing(); } c.v = -c.v * .45; }
+    // 台詞：吸引或排斥讓車移動超過半個車身
+    if (kind !== c.kind) { c.kind = kind; c.travel = 0; }
+    if (kind) { c.travel += Math.abs(c.x - x0); if (c.travel > CW / 2) sayOnce(kind > 0 ? '車車跟過來了' : '咻，推走了'); }
+    if (kind < 0 && Math.abs(c.v) > CW * 1.4 && !c.wh) { c.wh = 1; snd.whoosh(); } if (Math.abs(c.v) < CW * .5) c.wh = 0;
+  } else { c.v = 0; c.kind = 0; c.travel = 0; c.force = 0; }
+  c.squash = Math.max(0, c.squash - dt * 3); c.honk = Math.max(0, c.honk - dt * 2.5);
+  // 風車：車經過時被帶動
+  const near = Math.abs(c.x - windX) < CW * .7 ? Math.abs(c.v) / CW : 0;
+  st.wind.w += (Math.max(.6, near * 6) - st.wind.w) * Math.min(1, dt * (near ? 4 : .8)); st.wind.a += st.wind.w * dt;
+}
+const f2 = v => Math.round(v * 100) / 100;
+
+// ---- 磁棒 ----
+function flipBar() {
+  const b = st.bar; if (b.flip > 0) return;          // 一次翻面只換一次
+  b.flip = 1; b.swapped = false; st.flips++; snd.flip();
+}
+function updateBar(dt) {
+  const b = st.bar;
+  if (b.own == null && b.tx != null) { const k = Math.min(1, dt * 9); b.x += (b.tx - b.x) * k; b.y += (b.ty - b.y) * k; if (hyp(b.tx - b.x, b.ty - b.y) < 1) b.tx = null; }
+  if (b.flip > 0) {
+    b.flip = Math.max(0, b.flip - dt / .32);
+    if (!b.swapped && b.flip < .5) { b.swapped = true; b.poles = { L: b.poles.R, R: b.poles.L }; b.flipped++; }
+  }
+  b.x = clamp(b.x, BL * .2, W - BL * .2); b.y = clamp(b.y, BH * .5 + 4, H - BH * .5 - 4);
+}
+
+// ---- 觸控：每個物件同時只由一根手指控制 ----
+const ptrs = new Map();
+function pick(x, y) {
+  // 優先序：吸住的鐵片 → 自由鐵片／玩具 → 磁棒 → 車 → 桌面
+  for (const k of ['L', 'R']) for (let i = st.chain[k].length - 1; i >= 0; i--) { const p = st.chain[k][i]; if (hyp(p.x - x, p.y - y) < PS * .55) return { t: 'chain', k, i, p }; }
+  const free = [...st.pieces.filter(p => !p.at), ...st.toys].reverse();
+  for (const o of free) if (hyp(o.x - x, o.y - y) < PS * .6) return { t: o.img === 'wood' || o.img === 'duck' ? 'toy' : 'piece', o };
+  if (onBar(x, y)) return { t: 'bar' };
+  const c = st.car; if (Math.abs(x - c.x) < CW * .55 && y > laneY - CH - 10 && y < laneY + 10) return { t: 'car' };
+  return { t: 'table' };
+}
+cv.addEventListener('pointerdown', e => {
+  e.preventDefault(); Kid.audio && Kid.audio();
+  const x = e.clientX, y = e.clientY; st.idle = 0; st.hint = null;
+  const h = pick(x, y), P = { id: e.pointerId, x0: x, y0: y, moved: 0, t0: performance.now(), h };
+  if (h.t === 'chain') {
+    if (h.p.own != null) return;
+    const g = detachFrom(h.k, h.i); P.group = g.map(p => ({ p, ox: p.x - x, oy: p.y - y })); g.forEach(p => { p.own = e.pointerId; }); P.fromK = h.k;
+  } else if (h.t === 'piece' || h.t === 'toy') { if (h.o.own != null) return; h.o.own = e.pointerId; P.ox = h.o.x - x; P.oy = h.o.y - y; }
+  else if (h.t === 'bar') { if (st.bar.own != null) return; st.bar.own = e.pointerId; st.bar.tx = null; P.ox = st.bar.x - x; P.oy = st.bar.y - y; }
+  else if (h.t === 'car') { if (st.car.own != null) return; st.car.own = e.pointerId; P.ox = st.car.x - x; }
+  else { if (st.bar.own != null) return; st.bar.own = 'table:' + e.pointerId; st.bar.tx = x; st.bar.ty = y; }
+  ptrs.set(e.pointerId, P);
+  try { cv.setPointerCapture(e.pointerId); } catch (err) {}
+});
+cv.addEventListener('pointermove', e => {
+  const P = ptrs.get(e.pointerId); if (!P) return;
+  const x = e.clientX, y = e.clientY; P.moved = Math.max(P.moved, hyp(x - P.x0, y - P.y0)); st.idle = 0;
+  const h = P.h;
+  if (P.group) P.group.forEach(g => { g.p.x = clamp(x + g.ox, PS * .5, W - PS * .5); g.p.y = clamp(y + g.oy, PS * .5, tableBottom - PS * .5); });
+  else if (h.t === 'piece' || h.t === 'toy') { h.o.x = clamp(x + P.ox, PS * .5, W - PS * .5); h.o.y = clamp(y + P.oy, PS * .5 + 4, tableBottom - PS * .5); }
+  else if (h.t === 'bar' && P.moved > 12) { st.bar.x = x + P.ox; st.bar.y = y + P.oy; }
+  else if (h.t === 'car') st.car.x = clamp(x + P.ox, padL + 14 + CW / 2, padR - 14 - CW / 2);
+  else if (h.t === 'table') { st.bar.tx = x; st.bar.ty = y; }
+});
+function endPtr(e, cancel) {
+  const P = ptrs.get(e.pointerId); if (!P) return; ptrs.delete(e.pointerId);
+  const h = P.h, tap = !cancel && P.moved < 12 && performance.now() - P.t0 < 600;
+  if (P.group) {
+    const g = P.group.map(q => q.p); g.forEach(p => { p.own = null; });
+    // 放回原端附近就接回去；放遠了就散開（先遠離才會再被吸）
+    const k = P.fromK, s = slot(k, st.chain[k].length), near = !cancel && hyp(g[0].x - s.x, g[0].y - s.y) < PS * .8 && !barInLane();
+    if (near) g.forEach(p => { p.at = { k, i: st.chain[k].length }; st.chain[k].push(p); });
+    else { g.forEach(p => { p.lock = true; p.vx = p.vy = 0; }); if (!cancel) snd.drop(); }
+  } else if (h.t === 'piece' || h.t === 'toy') {
+    h.o.own = null;
+    if (tap && h.t === 'toy') { h.o.wig = 1; h.o.img === 'duck' ? snd.quack() : snd.knock(); }
+  } else if (h.t === 'bar') { st.bar.own = null; if (tap) flipBar(); }
+  else if (h.t === 'car') { st.car.own = null; st.car.v = 0; if (tap) { st.car.honk = 1; snd.honk(); } }
+  else if (h.t === 'table') { st.bar.own = null; if (cancel) st.bar.tx = null; }
+}
+cv.addEventListener('pointerup', e => endPtr(e, false));
+cv.addEventListener('pointercancel', e => endPtr(e, true));
+function cancelAll() { for (const id of [...ptrs.keys()]) endPtr({ pointerId: id }, true); st.car.v = 0; }
+addEventListener('blur', cancelAll);
+document.addEventListener('visibilitychange', () => { if (document.hidden) { cancelAll(); window.KidVoice && KidVoice.stop(); } last = performance.now(); });
+addEventListener('pagehide', () => { window.KidVoice && KidVoice.stop(); });
+addEventListener('resize', () => { cancelAll(); layout(); });
+document.getElementById('palm').addEventListener('click', () => {
+  st.idle = 0; st.hint = null;
+  if (st.chain.L.length || st.chain.R.length) { dropAll(true); snd.drop(); } else snd.knock();
+});
+
+// ---- 八秒沒操作：只示範一個可以互動的位置 ----
+function updateHint(dt) {
+  st.idle += dt; if (st.idle < 8 || st.hint) return;
+  const free = st.pieces.find(p => !p.at && !p.lock);
+  if (!st.attaches && free) st.hint = { x: free.x, y: free.y };
+  else if (!st.flips) st.hint = { x: st.bar.x, y: st.bar.y };
+  else st.hint = { x: st.car.x, y: laneY - CH / 2 };
+}
+
+// ---- 畫面 ----
+function drawImg(n, x, y, w, anchorBottom, rot = 0, sx = 1, sy = 1) {
+  const im = ART[n], bx = BOX[n]; if (!im) return false;
+  const sc = w / (bx[2] - bx[0]), cx = (bx[0] + bx[2]) / 2, cy = anchorBottom ? bx[3] : (bx[1] + bx[3]) / 2;
+  ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.scale(sx, sy); ctx.drawImage(im, -cx * sc, -cy * sc, 512 * sc, 512 * sc); ctx.restore(); return true;
+}
+function rr(x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+// 兩極花紋：紅色＋圓點、藍色＋白條紋（不靠顏色也能分辨）
+function poleFill(kind, x, y, w, h, r) {
+  ctx.save(); rr(x, y, w, h, r); ctx.fillStyle = kind === 'red' ? '#e8483f' : '#2f74d8'; ctx.fill(); ctx.clip();
+  ctx.fillStyle = 'rgba(255,255,255,.85)';
+  if (kind === 'red') { const d = Math.max(4, h * .13); for (let yy = y + d * 1.6; yy < y + h; yy += d * 2.6) for (let xx = x + d * 1.6 + ((yy / (d * 2.6)) % 2) * d * 1.3; xx < x + w; xx += d * 2.6) { ctx.beginPath(); ctx.arc(xx, yy, d * .55, 0, TAU); ctx.fill(); } }
+  else { const s = Math.max(4, h * .14); for (let xx = x + s; xx < x + w; xx += s * 2.4) ctx.fillRect(xx, y, s, h); }
+  ctx.restore();
+}
+function drawBar() {
+  const b = st.bar, sc = BL / (BAR.x1 - BAR.x0), k = b.flip > 0 ? Math.abs(Math.cos(Math.PI * (1 - b.flip))) : 1;
+  ctx.save(); ctx.translate(b.x, b.y); ctx.scale(1, Math.max(.08, k));
+  const ix = -BL / 2 + 10 * sc, iy = -BH / 2 + 10 * sc, iw = BL - 20 * sc, ih = BH - 20 * sc;
+  poleFill(b.poles.L, ix, iy, iw / 2, ih, 24 * sc); poleFill(b.poles.R, 0, iy, iw / 2, ih, 24 * sc);
+  if (ART['bar-frame']) ctx.drawImage(ART['bar-frame'], -256 * sc, -256 * sc, 512 * sc, 512 * sc);
+  else { rr(-BL / 2, -BH / 2, BL, BH, 30 * sc); ctx.lineWidth = 8 * sc; ctx.strokeStyle = '#4a3428'; ctx.stroke(); }
+  // 中間翻面鍵
+  const cr = BAR.cr * sc * .92; ctx.beginPath(); ctx.arc(0, 0, cr, 0, TAU); ctx.fillStyle = '#fff7e6'; ctx.fill();
+  ctx.lineWidth = Math.max(3, 7 * sc); ctx.strokeStyle = '#4a3428'; ctx.stroke();
+  ctx.lineWidth = Math.max(3, 6 * sc); ctx.strokeStyle = '#8a5a3c'; ctx.lineCap = 'round';
+  for (const s of [1, -1]) { ctx.beginPath(); ctx.arc(0, 0, cr * .55, s > 0 ? -2.6 : .54, s > 0 ? -.4 : 2.74); ctx.stroke();
+    const a = s > 0 ? -.4 : 2.74, ax = Math.cos(a) * cr * .55, ay = Math.sin(a) * cr * .55; ctx.beginPath(); ctx.moveTo(ax - 7 * sc * s, ay - 9 * sc); ctx.lineTo(ax, ay); ctx.lineTo(ax + 9 * sc * s, ay - 3 * sc); ctx.stroke(); }
+  ctx.restore();
+}
+function drawPiece(p, t) {
+  const wob = p.wob ? Math.sin(t * 22 + p.x) * .12 * p.wob : 0;
+  if (!drawImg(p.img, p.x, p.y, PS, false, wob)) { ctx.beginPath(); ctx.arc(p.x, p.y, PS / 2, 0, TAU); ctx.fillStyle = '#b8c2cc'; ctx.fill(); ctx.lineWidth = 5; ctx.strokeStyle = '#4a3428'; ctx.stroke(); }
+}
+function drawToy(o, t) {
+  const w = o.wig > 0 ? Math.sin(t * 30) * .2 * o.wig : 0;
+  const ww = o.img === 'duck' ? PS * 1.05 : PS * 1.1;
+  if (!drawImg(o.img, o.x, o.y + PS * .45, ww, true, w)) { ctx.fillStyle = o.img === 'duck' ? '#ffd23f' : '#c98a4b'; rr(o.x - PS / 2, o.y - PS / 2, PS, PS, 16); ctx.fill(); }
+}
+function drawCar(t) {
+  const c = st.car, sc = CW / 472, sq = 1 + c.squash * .12 * Math.sin(c.squash * 12);
+  // 兩極先畫在磁座的位置（磁座內部是透明的淺色）
+  const sw = 66 * sc, sh = 98 * sc;
+  for (const k of ['rear', 'front']) { const p = carPole(k); poleFill(CAR_POLE[k], p.x - sw / 2, p.y - sh / 2, sw, sh, 10 * sc); }
+  ctx.save(); ctx.translate(c.x, laneY); ctx.scale(sq, 2 - sq); if (c.honk) ctx.translate(0, -Math.sin(c.honk * 14) * 3);
+  if (ART.cart) { ctx.globalAlpha = 1; ctx.save(); ctx.drawImage(ART.cart, -256 * sc, -512 * sc, 512 * sc, 512 * sc); ctx.restore(); }
+  else { ctx.fillStyle = '#f4b54a'; rr(-CW / 2 + 30 * sc, -CH, CW - 60 * sc, CH * .8, 20 * sc); ctx.fill(); }
+  ctx.restore();
+  // 磁座再補一層半透明顏色（避免被車身的淺色磁座蓋住看不出來）
+  for (const k of ['rear', 'front']) { const p = carPole(k); ctx.save(); ctx.globalAlpha = .75; poleFill(CAR_POLE[k], p.x - sw * .42, p.y - sh * .4, sw * .84, sh * .8, 8 * sc); ctx.restore(); }
+}
+function drawLane(t) {
+  // 車道（玩具軌道）
+  ctx.fillStyle = '#e7cfa3'; ctx.fillRect(0, laneTop, W, H - laneTop);
+  ctx.fillStyle = '#b9905f'; ctx.fillRect(0, laneTop, W, 5);
+  ctx.fillStyle = '#9c8f86'; rr(padL, laneY - 10, padR - padL, 20, 10); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,.5)'; for (let x = padL + 30; x < padR - 30; x += 60) ctx.fillRect(x, laneY - 2, 28, 4);
+  // 風車
+  const wy = laneTop + (laneY - laneTop) * .25, wr = Math.min(CH * .55, 46);
+  ctx.strokeStyle = '#8a6a4a'; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(windX, wy); ctx.lineTo(windX, laneY - 8); ctx.stroke();
+  ctx.save(); ctx.translate(windX, wy); ctx.rotate(st.wind.a);
+  ['#ff6b6b', '#ffd23f', '#4dabf7', '#69db7c'].forEach((col, i) => { ctx.rotate(TAU / 4); ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(wr, -wr * .15); ctx.lineTo(wr * .55, wr * .55); ctx.closePath(); ctx.fillStyle = col; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = '#4a3428'; ctx.stroke(); });
+  ctx.beginPath(); ctx.arc(0, 0, 6, 0, TAU); ctx.fillStyle = '#4a3428'; ctx.fill(); ctx.restore();
+  // 兩側軟墊
+  for (const [x, s] of [[padL, 1], [padR, -1]]) { const sq = Math.abs(st.car.x - (x + s * (CW / 2 + 14))) < 6 ? st.car.squash : 0;
+    ctx.fillStyle = '#ff9fb2'; rr(s > 0 ? x : x - 22 + sq * 6, laneY - CH * .6, 22 - sq * 6, CH * .6, 10); ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = '#4a3428'; ctx.stroke(); }
+}
+function drawField(t) {
+  // 大桌面
+  ctx.fillStyle = '#f3e2c2'; ctx.fillRect(0, 0, W, laneTop);
+  ctx.strokeStyle = 'rgba(160,120,80,.12)'; ctx.lineWidth = 2;
+  for (let y = 30; y < laneTop; y += 46) { ctx.beginPath(); ctx.moveTo(0, y); ctx.bezierCurveTo(W * .3, y + 8, W * .6, y - 8, W, y + 4); ctx.stroke(); }
+}
+function drawHint(t) {
+  if (!st.hint) return;
+  const k = (t * 1.4) % 1; ctx.save(); ctx.globalAlpha = (1 - k) * .8; ctx.lineWidth = 6; ctx.strokeStyle = '#fff';
+  ctx.beginPath(); ctx.arc(st.hint.x, st.hint.y, PS * (.4 + k * .6), 0, TAU); ctx.stroke(); ctx.restore();
+}
+// 磁力預告線：鐵片或車在範圍內時，端點和它之間有淡淡的線
+function drawLines(t) {
+  ctx.save(); ctx.setLineDash([6, 8]); ctx.lineDashOffset = -t * 40; ctx.lineWidth = 3;
+  for (const p of st.pieces) { if (p.at || p.own != null || p.lock || barInLane()) continue;
+    for (const k of ['L', 'R']) { if (st.chain[k].length >= 3) continue; const s = slot(k, st.chain[k].length), d = hyp(s.x - p.x, s.y - p.y);
+      if (d < BL * .8) { ctx.strokeStyle = `rgba(90,120,200,${.5 * (1 - d / (BL * .8))})`; ctx.beginPath(); ctx.moveTo(endPos(k).x, endPos(k).y); ctx.lineTo(p.x, p.y); ctx.stroke(); } } }
+  const c = st.car; if (c.kind) { const [bk, ck] = [c.pair.slice(0, 1), c.pair.slice(1)], e = endPos(bk), p = carPole(ck);
+    ctx.strokeStyle = c.kind > 0 ? 'rgba(90,120,200,.55)' : 'rgba(230,90,70,.55)'; ctx.beginPath(); ctx.moveTo(e.x, e.y); ctx.lineTo(p.x, p.y); ctx.stroke(); }
+  ctx.restore();
+}
+
+let last = performance.now();
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(.05, (now - last) / 1000); last = now; const t = now / 1000;
+  if (!document.hidden) {
+    updateBar(dt); updatePieces(dt); updateCar(dt); updateHint(dt);
+    for (const o of st.toys) o.wig = Math.max(0, o.wig - dt * 2.5);
+    flushTalk(now);
+  }
+  drawField(t); drawLane(t); drawCar(t);
+  for (const o of st.toys) drawToy(o, t);
+  drawLines(t);
+  for (const p of st.pieces) if (!p.at) drawPiece(p, t);
+  drawBar();
+  for (const k of ['L', 'R']) for (const p of st.chain[k]) drawPiece(p, t);
+  drawHint(t);
+}
+
+layout(); fresh(); requestAnimationFrame(frame);
+
+// 測試鉤子
+window.__magnet = {
+  get st() { return st; }, ART, ART_NAMES, LINES, talk,
+  pos(n) {
+    if (n === 'bar') return { x: st.bar.x, y: st.bar.y };
+    if (n === 'barL' || n === 'barR') return endPos(n.slice(3));
+    if (n === 'car') return { x: st.car.x, y: laneY - CH * .55 };
+    if (n === 'carRear' || n === 'carFront') return carPole(n === 'carRear' ? 'rear' : 'front');
+    if (n === 'palm') { const r = document.getElementById('palm').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }
+    if (n === 'lane') return { y: laneY, top: laneTop, table: tableBottom, CW, CH, BL, BH, PS, W, H };
+    const o = [...st.pieces, ...st.toys].find(q => q.id === n); return o && { x: o.x, y: o.y };
+  },
+  slot,
+  place(x, y) { st.bar.x = x; st.bar.y = y; st.bar.tx = null; },
+  chain() { return { L: st.chain.L.map(p => p.id), R: st.chain.R.map(p => p.id) }; },
+};
+})();
+</script>
+</body>
+</html>

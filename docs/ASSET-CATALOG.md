@@ -4,7 +4,7 @@
 > 縮圖總覽在 [`docs/assets/`](assets/)，每個遊戲一張（棋盤格表示透明、圖片底部對齊）；遊戲封面 `icons/covers/` 和共用 `common/` 各自一類。
 > 掃描範圍：`games/`、`common/`、`icons/covers/`。
 
-共 **315** 張圖、12 個資料夾、合計 16.6 MB。
+共 **322** 張圖、14 個資料夾、合計 16.8 MB。
 
 ## 總覽
 
@@ -13,15 +13,17 @@
 | 塗鴉上色 `coloring` | 14 | 153 KB | [coloring.jpg](assets/coloring.jpg) | — |
 | 恐龍樂園 `dino` | 90 | 5.3 MB | [dino.jpg](assets/dino.jpg) | — |
 | 骨牌連鎖 `domino` | 2 | 114 KB | [domino.jpg](assets/domino.jpg) | — |
+| 神奇磁鐵 `magnet` | 6 | 186 KB | [magnet.jpg](assets/magnet.jpg) | — |
 | 擠牛奶 `milk` | 8 | 522 KB | [milk.jpg](assets/milk.jpg) | — |
 | 港口大吊車 `port` | 10 | 209 KB | [port.jpg](assets/port.jpg) | — |
 | 小河工程師 `river` | 5 | 388 KB | [river.jpg](assets/river.jpg) | — |
 | 小蛇吃水果 `snake` | 8 | 533 KB | [snake.jpg](assets/snake.jpg) | — |
 | 歪歪滾球 `tilt` | 4 | 268 KB | [tilt.jpg](assets/tilt.jpg) | — |
-| 動物小鎮 `town` | 150 | 8.2 MB | [town.jpg](assets/town.jpg) | airport, bath, cars, domino, garden, lineup, mail, pet, snake, tidy-house, traffic, tunnel, weather |
+| 動物小鎮 `town` | 150 | 8.2 MB | [town.jpg](assets/town.jpg) | airport, bath, cars, domino, garden, lineup, magnet, mail, pet, snake, tidy-house, traffic, tunnel, weather |
 | 紅綠燈過馬路 `traffic` | 14 | 563 KB | [traffic.jpg](assets/traffic.jpg) | — |
 | 隧道猜猜看 `tunnel` | 1 | 1 KB | [tunnel.jpg](assets/tunnel.jpg) | — |
 | 天氣魔法師 `weather` | 9 | 452 KB | [weather.jpg](assets/weather.jpg) | — |
+| 遊戲封面 `icons/covers/` | 1 | 54 KB | [_covers.jpg](assets/_covers.jpg) | — |
 
 ## 重複的圖片（內容完全相同）
 
@@ -185,6 +187,20 @@
 | <img src="../games/domino/img/balloon.png" width="48"> | balloon.png | `games/domino/img/balloon.png` | 512×512 | 41 KB | 透明（59% 透明） | 86,36,426,476 | — |  |
 | <img src="../games/domino/img/rocket.png" width="48"> | rocket.png | `games/domino/img/rocket.png` | 512×512 | 74 KB | 透明（65% 透明） | 91,33,421,498 | — |  |
 
+### 神奇磁鐵（`games/magnet/`）
+
+<!-- sheet magnet e4a965043571e560 -->
+縮圖總覽：[assets/magnet.jpg](assets/magnet.jpg)
+
+| 預覽 | 檔名 | 路徑 | 尺寸 | 大小 | 透明 | 內容範圍 | 其他遊戲 | 重複 |
+|---|---|---|---|---:|---|---|---|---|
+| <img src="../games/magnet/img/bar-frame.png" width="48"> | bar-frame.png | `games/magnet/img/bar-frame.png` | 512×512 | 19 KB | 透明（83% 透明） | 28,164,484,348 | — |  |
+| <img src="../games/magnet/img/cart.png" width="48"> | cart.png | `games/magnet/img/cart.png` | 512×512 | 37 KB | 透明（67% 透明） | 22,230,490,512 | — |  |
+| <img src="../games/magnet/img/iron-ring.png" width="48"> | iron-ring.png | `games/magnet/img/iron-ring.png` | 512×512 | 46 KB | 透明（64% 透明） | 70,70,442,442 | — |  |
+| <img src="../games/magnet/img/iron-star.png" width="48"> | iron-star.png | `games/magnet/img/iron-star.png` | 512×512 | 32 KB | 透明（73% 透明） | 76,68,436,412 | — |  |
+| <img src="../games/magnet/img/iron-tile.png" width="48"> | iron-tile.png | `games/magnet/img/iron-tile.png` | 512×512 | 23 KB | 透明（56% 透明） | 84,84,428,428 | — |  |
+| <img src="../games/magnet/img/wood.png" width="48"> | wood.png | `games/magnet/img/wood.png` | 512×512 | 29 KB | 透明（55% 透明） | 56,190,456,512 | — |  |
+
 ### 擠牛奶（`games/milk/`）
 
 <!-- sheet milk 36ecf2c9fb0e27fe -->
@@ -297,7 +313,7 @@
 | <img src="../games/town/img/campfire-1.png" width="48"> | campfire-1.png | `games/town/img/campfire-1.png` | 512×512 | 64 KB | 透明（66% 透明） | 60,65,452,491 | — |  |
 | <img src="../games/town/img/campfire-2.png" width="48"> | campfire-2.png | `games/town/img/campfire-2.png` | 512×512 | 64 KB | 透明（68% 透明） | 60,48,452,491 | — |  |
 | <img src="../games/town/img/campfire-3.png" width="48"> | campfire-3.png | `games/town/img/campfire-3.png` | 512×512 | 64 KB | 透明（66% 透明） | 60,65,452,491 | — |  |
-| <img src="../games/town/img/car.png" width="48"> | car.png | `games/town/img/car.png` | 512×512 | 49 KB | 透明（69% 透明） | 36,212,477,491 | cars?, domino?, lineup?, tidy-house?, traffic?, tunnel?, weather? |  |
+| <img src="../games/town/img/car.png" width="48"> | car.png | `games/town/img/car.png` | 512×512 | 49 KB | 透明（69% 透明） | 36,212,477,491 | cars?, domino?, lineup?, magnet?, tidy-house?, traffic?, tunnel?, weather? |  |
 | <img src="../games/town/img/carrot-soup.png" width="48"> | carrot-soup.png | `games/town/img/carrot-soup.png` | 512×512 | 69 KB | 透明（57% 透明） | 37,88,475,424 | — |  |
 | <img src="../games/town/img/carrot.png" width="48"> | carrot.png | `games/town/img/carrot.png` | 512×512 | 49 KB | 透明（73% 透明） | 38,41,473,471 | pet? |  |
 | <img src="../games/town/img/cat.png" width="48"> | cat.png | `games/town/img/cat.png` | 512×512 | 76 KB | 透明（64% 透明） | 35,98,476,491 | airport?, bath?, mail?, pet?, traffic?, weather? |  |
@@ -317,7 +333,7 @@
 | <img src="../games/town/img/dog.png" width="48"> | dog.png | `games/town/img/dog.png` | 512×512 | 69 KB | 透明（62% 透明） | 35,109,477,491 | airport?, bath?, mail?, pet?, tidy-house?, traffic?, weather? |  |
 | <img src="../games/town/img/double-decker.png" width="48"> | double-decker.png | `games/town/img/double-decker.png` | 512×512 | 48 KB | 透明（42% 透明） | 25,104,487,493 | cars?, lineup?, tunnel? |  |
 | <img src="../games/town/img/drumstick.png" width="48"> | drumstick.png | `games/town/img/drumstick.png` | 512×512 | 43 KB | 透明（68% 透明） | 38,66,474,446 | — |  |
-| <img src="../games/town/img/duck.png" width="48"> | duck.png | `games/town/img/duck.png` | 512×512 | 62 KB | 透明（68% 透明） | 35,82,477,492 | airport?, traffic? |  |
+| <img src="../games/town/img/duck.png" width="48"> | duck.png | `games/town/img/duck.png` | 512×512 | 62 KB | 透明（68% 透明） | 35,82,477,492 | airport?, magnet?, traffic? |  |
 | <img src="../games/town/img/dump-truck.png" width="48"> | dump-truck.png | `games/town/img/dump-truck.png` | 512×512 | 61 KB | 透明（54% 透明） | 25,171,487,493 | cars?, lineup?, tunnel? |  |
 | <img src="../games/town/img/egg.png" width="48"> | egg.png | `games/town/img/egg.png` | 512×512 | 41 KB | 透明（58% 透明） | 93,38,419,474 | — |  |
 | <img src="../games/town/img/elephant.png" width="48"> | elephant.png | `games/town/img/elephant.png` | 512×512 | 69 KB | 透明（65% 透明） | 33,149,479,493 | pet? |  |
@@ -380,7 +396,7 @@
 | <img src="../games/town/img/rabbit.png" width="48"> | rabbit.png | `games/town/img/rabbit.png` | 512×512 | 66 KB | 透明（64% 透明） | 68,49,444,491 | airport?, bath?, mail?, pet?, traffic? |  |
 | <img src="../games/town/img/race-car.png" width="48"> | race-car.png | `games/town/img/race-car.png` | 512×512 | 52 KB | 透明（75% 透明） | 30,250,482,493 | cars?, domino?, lineup?, tunnel? |  |
 | <img src="../games/town/img/road-roller.png" width="48"> | road-roller.png | `games/town/img/road-roller.png` | 512×512 | 61 KB | 透明（65% 透明） | 25,145,487,493 | cars?, lineup?, tunnel? |  |
-| <img src="../games/town/img/rubber-duck.png" width="48"> | rubber-duck.png | `games/town/img/rubber-duck.png` | 512×512 | 58 KB | 透明（64% 透明） | 33,129,479,494 | bath?, tidy-house? |  |
+| <img src="../games/town/img/rubber-duck.png" width="48"> | rubber-duck.png | `games/town/img/rubber-duck.png` | 512×512 | 58 KB | 透明（64% 透明） | 33,129,479,494 | bath?, magnet, tidy-house? |  |
 | <img src="../games/town/img/sandwich.png" width="48"> | sandwich.png | `games/town/img/sandwich.png` | 512×512 | 61 KB | 透明（56% 透明） | 39,72,474,440 | — |  |
 | <img src="../games/town/img/school-bus.png" width="48"> | school-bus.png | `games/town/img/school-bus.png` | 512×512 | 48 KB | 透明（54% 透明） | 25,149,487,493 | cars?, domino?, lineup?, tunnel? |  |
 | <img src="../games/town/img/seed.png" width="48"> | seed.png | `games/town/img/seed.png` | 512×512 | 47 KB | 透明（63% 透明） | 87,39,425,474 | — |  |
@@ -465,4 +481,13 @@
 | <img src="../games/weather/img/snowman.png" width="48"> | snowman.png | `games/weather/img/snowman.png` | 512×512 | 78 KB | 透明（57% 透明） | 28,37,484,499 | — |  |
 | <img src="../games/weather/img/sun.png" width="48"> | sun.png | `games/weather/img/sun.png` | 512×512 | 79 KB | 透明（63% 透明） | 46,46,466,466 | — |  |
 | <img src="../games/weather/img/umbrella.png" width="48"> | umbrella.png | `games/weather/img/umbrella.png` | 512×512 | 49 KB | 透明（71% 透明） | 34,38,478,498 | — |  |
+
+### 遊戲封面 `icons/covers/`
+
+<!-- sheet _covers e311bb2c2c78a8ae -->
+縮圖總覽：[assets/_covers.jpg](assets/_covers.jpg)
+
+| 預覽 | 檔名 | 路徑 | 尺寸 | 大小 | 透明 | 內容範圍 | 其他遊戲 | 重複 |
+|---|---|---|---|---:|---|---|---|---|
+| <img src="../icons/covers/magnet.png" width="48"> | magnet.png | `icons/covers/magnet.png` | 512×512 | 54 KB | 有 alpha 但全不透明 | — | — |  |
 
