@@ -5,7 +5,7 @@
 給一位 2 歲多、很愛車子的小朋友玩的**無廣告**網頁小遊戲合集。
 - 網站：https://mimi860821.github.io/Games/ （GitHub Pages，main 分支直接上線）
 - 主要裝置：**iPad 橫向**，其次 iPhone；加到主畫面當 App 用（PWA，可離線）
-- 目前 63 個遊戲，清單和玩法在 `README.md`，首頁卡片在 `index.html`
+- 目前 64 個遊戲，清單和玩法在 `README.md`，首頁卡片在 `index.html`
 
 ## 使用者偏好（一定要遵守）
 - **一律用繁體中文回覆**（使用者看不懂英文）；遊戲文字、語音也都是台灣用語
@@ -23,7 +23,7 @@
   - `common/voice.js` + `common/voice/list.js` + `common/voice/*.mp3`：預錄配音，`Kid.say(字串)` 會自動找
   - `common/vehicles.js`：舊的程式畫車子（fire、carwash、road、construction、buzz 還在用）
 - 共用圖庫 `games/town/img/`（約 150 張：動物、車子、食物…），其他遊戲用 `../town/img/xxx.png` 引用
-- 只有 Claude 更新 `sw.js`。FILES 逐一列出路徑、圖片和音檔。最終驗收前同步 main，CACHE 在現行版本上加一，測試快取升級和離線重開。純文件變更不升版。
+- 只有 Claude 更新 `sw.js`。FILES 逐一列出路徑、圖片和音檔。最終驗收前同步 main，CACHE 在現行版本上加一，測試快取升級和離線重開。純文件變更不升版。（目前 main 是 games-v94）
 - 首頁 🔄 按鈕可以強制更新快取（使用者看到舊版時請他按）
 
 ## 新增遊戲的清單
