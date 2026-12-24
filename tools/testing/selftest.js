@@ -46,14 +46,15 @@ const broken = async t => {
 };
 
 (async () => {
-  const out = path.join(K.ROOT, 'test-output', 'selftest');
-  const rec = new K.Recorder(out); const server = await K.startServer(); const browser = await K.chromium.launch();
+  const out = K.makeRunDir(path.join(K.ROOT, 'test-output'), 'selftest', 5);
+  const rec = new K.Recorder(out); const server = await K.startServer(); const browser = await K.launchBrowser();
   for (const d of ['ipad', 'iphone']) {
     const t = new K.T({ browser, base: server.base, game: 'selftest', device: d, rec, out, verbose: true });
     try { await t.open('tools/testing/fixtures/touch.html'); await spec(t); await broken(t); } catch (e) { t.r.errors.push(e.message); }
     await t.close();
   }
   await browser.close(); await server.close(); rec.write();
-  console.log(rec.failed.length ? `❌ 失敗 ${rec.failed.length} 組，見 ${out}/report.md` : '✅ 測試框架自我檢查全部通過');
-  process.exit(rec.failed.length ? 1 : 0);
+  const short = rec.runs.length !== 2 || rec.runs.some(r => r.checks.length < 12);
+  console.log(rec.failed.length || short ? `❌ 失敗 ${rec.failed.length} 組${short ? '（檢查數不足）' : ''}，見 ${out}/report.md` : `✅ 測試框架自我檢查全部通過（${rec.runs.map(r => r.checks.length).join('＋')} 項）`);
+  process.exit(rec.failed.length || short ? 1 : 0);
 })();

@@ -1,7 +1,8 @@
 # 素材索引（自動產生）
 
 > ⚠️ 這份檔案由 `python3 tools/assets/catalog.py` 產生，**請不要手動修改**；改了圖片重跑一次就會更新。
-> 縮圖總覽在 [`docs/assets/`](assets/)，每個遊戲一張（棋盤格表示透明、圖片底部對齊）。
+> 縮圖總覽在 [`docs/assets/`](assets/)，每個遊戲一張（棋盤格表示透明、圖片底部對齊）；遊戲封面 `icons/covers/` 和共用 `common/` 各自一類。
+> 掃描範圍：`games/`、`common/`、`icons/covers/`。
 
 共 **310** 張圖、11 個資料夾、合計 16.2 MB。
 

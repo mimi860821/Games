@@ -12,6 +12,70 @@ const { chromium, devices } = require('playwright');
 const ROOT = path.resolve(__dirname, '..', '..');
 // 回首頁按鈕：新遊戲用 #home，舊遊戲是 href="../../" 的圓按鈕
 const HOME = '#home, a[href="../../"]';
+// 開始畫面：不少遊戲一開始有蓋住整頁的「開始」大按鈕（為了解鎖音訊），它會擋住 🏠
+const START = ['#start button', '#start'];
+
+// ───────── 瀏覽器 ─────────
+// 預設用 Playwright 自己的 Chromium。沒有的話（例如 Codex 雲端只有 /usr/bin/chromium）可以用環境變數指定：
+//   KIDTEST_CHROMIUM=/usr/bin/chromium node tools/testing/run.js
+// 也接受 CHROMIUM_PATH。沒設定、預設的又找不到時，會自動試幾個常見路徑。
+const CHROMIUM_FALLBACKS = ['/usr/bin/chromium', '/usr/bin/chromium-browser', '/usr/bin/google-chrome', '/opt/pw-browsers/chromium/chrome-linux/chrome'];
+async function launchBrowser(opts = {}) {
+  const env = process.env.KIDTEST_CHROMIUM || process.env.CHROMIUM_PATH;
+  if (env) {
+    if (!fs.existsSync(env)) throw new Error(`KIDTEST_CHROMIUM 指定的瀏覽器不存在：${env}`);
+    return chromium.launch({ ...opts, executablePath: env });
+  }
+  try { return await chromium.launch(opts); }
+  catch (e) {
+    if (!/Executable doesn't exist|executable doesn't exist|browserType\.launch/i.test(e.message)) throw e;
+    for (const f of CHROMIUM_FALLBACKS) if (fs.existsSync(f)) { console.warn(`（Playwright 預設的 Chromium 不在，改用 ${f}；可用 KIDTEST_CHROMIUM 指定）`); return chromium.launch({ ...opts, executablePath: f }); }
+    throw new Error('找不到 Chromium。請安裝 Playwright 的瀏覽器（npx playwright install chromium），或用環境變數 KIDTEST_CHROMIUM 指定瀏覽器路徑。\n原始錯誤：' + e.message.split('\n')[0]);
+  }
+}
+
+// ───────── 輸出資料夾 ─────────
+// 每次執行在輸出根目錄底下開一個新的子資料夾 run-<時間>，絕不刪除使用者的既有目錄。
+// 清理時只動「本工具建立過、裡面有標記檔」的舊 run-* 資料夾，最多保留 keep 個。
+const MARK = '.kidtest-output';
+function makeRunDir(root, prefix = 'run', keep = 10) {
+  fs.mkdirSync(root, { recursive: true });
+  const stamp = new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
+  let dir = path.join(root, `${prefix}-${stamp}`), i = 1;
+  while (fs.existsSync(dir)) dir = path.join(root, `${prefix}-${stamp}-${++i}`);
+  fs.mkdirSync(dir);
+  fs.writeFileSync(path.join(dir, MARK), `由 tools/testing 於 ${new Date().toISOString()} 建立。這個資料夾可以整個刪掉。\n`);
+  // 只清理自己建立的舊資料夾
+  const mine = fs.readdirSync(root, { withFileTypes: true })
+    .filter(d => d.isDirectory() && d.name.startsWith(prefix + '-') && path.join(root, d.name) !== dir && fs.existsSync(path.join(root, d.name, MARK)))
+    .map(d => d.name).sort();
+  for (const n of mine.slice(0, Math.max(0, mine.length - (keep - 1)))) fs.rmSync(path.join(root, n), { recursive: true, force: true });
+  // 方便找最新一次的結果
+  fs.writeFileSync(path.join(root, `LATEST-${prefix}.txt`), path.basename(dir) + '\n');
+  return dir;
+}
+
+// 有開始畫面就用觸控點它的中心進入遊戲（比 click 可靠：按鈕有脈動動畫，也不會被判定成被遮住）
+async function dismissStart(page, wait = 400) {
+  for (const sel of START) {
+    const el = await page.$(sel);
+    if (!el || !(await el.isVisible().catch(() => false))) continue;
+    const b = await el.boundingBox(); if (!b) continue;
+    await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2);
+    await page.waitForTimeout(wait);
+    return true;
+  }
+  return false;
+}
+// 用觸控點 🏠，回傳是否回到首頁
+async function tapHome(page, base, wait = 700) {
+  const h = await page.$(HOME); const b = h && await h.boundingBox();
+  if (!b) return { ok: false, why: '找不到 🏠' };
+  await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2);
+  await page.waitForTimeout(wait);
+  const at = new URL(page.url()).pathname;
+  return { ok: at === new URL(base).pathname, why: at };
+}
 
 // ───────── 裝置 ─────────
 // 主要裝置是 iPad 橫向，其次 iPhone 直向。要加別的裝置就在這裡加一行。
@@ -165,6 +229,9 @@ class T {
   }
   // 點一下；也可以傳 {x,y}：t.tap(p) 或 t.tap(p, null, 毫秒)
   async tap(x, y, ms = 60) { const f = await this.down(x, y); await this.wait(ms); await f.up(); }
+  // 有開始畫面就點掉（共用：smoke、離線測試都用這個）
+  dismissStart(wait) { return dismissStart(this.page, wait); }
+  tapHome() { return tapHome(this.page, this.base); }
   async longPress(x, y, ms = 1500) { const f = await this.down(x, y); await this.wait(ms); await f.up(); }
   async drag(from, to, { ms = 400, steps = 12, hold = 0 } = {}) { const f = await this.down(from); if (hold) await this.wait(hold); await f.move(to, { steps, ms }); await f.up(); }
   // 幾隻手指同時按下、（選擇性）一起移動、再一起放開
@@ -264,15 +331,17 @@ async function offlineTest({ browser, base, rec, out, games, device = 'ipad', ve
       try { await page.goto(base + `games/${g}/`); await page.waitForTimeout(900); } catch (e) { ok = false; r.errors.push(`離線打不開 ${g}：${e.message.split('\n')[0]}`); }
       const imgs = ok ? await page.evaluate(() => [...document.images].filter(i => i.complete && i.naturalWidth === 0).length) : -1;
       check(ok && imgs === 0 && r.errors.length === n0, `離線打開 ${g}`, ok ? (imgs ? `${imgs} 張圖沒載到` : '') : '打不開');
-    }
-    if (games.length) {
-      await page.goto(base + `games/${games[0]}/`); await page.waitForTimeout(500);
-      const home = await page.$(HOME);
-      if (home) { await home.click({ force: true }); await page.waitForTimeout(600); check(new URL(page.url()).pathname === '/', '離線時按 🏠 回得去首頁', page.url()); }
+      if (!ok) continue;
+      // 先進入遊戲（開始畫面會擋住 🏠），再按 🏠 回首頁
+      await dismissStart(page);
+      const n1 = r.errors.length;
+      const home = await tapHome(page, base);
+      check(home.ok && r.errors.length === n1, `離線時 ${g} 按 🏠 回得去首頁`, home.ok ? '' : home.why);
+      if (!home.ok) await page.goto(base).catch(() => {});
     }
   } catch (e) { r.errors.push('離線測試中斷：' + e.message.split('\n')[0]); }
   rec.end(r);
   await context.close();
 }
 
-module.exports = { ROOT, HOME, DEVICES, startServer, listGames, readSW, Recorder, T, offlineTest, chromium };
+module.exports = { ROOT, HOME, START, MARK, DEVICES, launchBrowser, makeRunDir, dismissStart, tapHome, startServer, listGames, readSW, Recorder, T, offlineTest, chromium };

@@ -8,9 +8,8 @@ module.exports = async function smoke(t, { shots = true } = {}) {
   await t.imagesOk();
   if (shots) await t.shot('1-開場');
   const { width: w, height: h } = t.size;
-  // 有些遊戲一開始有「開始」大按鈕：先按掉
-  const start = await t.page.$('#start button, #start');
-  if (start && await start.isVisible()) { const b = await start.boundingBox(); if (b) await t.tap(b.x + b.width / 2, b.y + b.height / 2); await t.wait(400); }
+  // 有些遊戲一開始有「開始」大按鈕：先按掉（共用函式，離線測試也用同一個）
+  await t.dismissStart();
   // 單指：在畫面各處點一點（避開左上角 🏠）
   for (const [fx, fy] of [[.5, .5], [.3, .7], [.75, .35], [.6, .85], [.2, .4]]) { await t.tap(w * fx, h * fy); await t.wait(150); }
   // 拖曳

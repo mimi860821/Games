@@ -30,6 +30,18 @@ node tools/testing/selftest.js
 
 需要 Playwright 和 Chromium。Claude 的雲端容器已經裝好了；其他電腦請先執行 `npm i -D playwright && npx playwright install chromium`。
 
+### 指定瀏覽器路徑
+
+如果環境裡沒有 Playwright 下載的瀏覽器，可以用環境變數指定 Chromium 的路徑。例如 Codex 雲端環境只有 `/usr/bin/chromium`：
+
+```bash
+KIDTEST_CHROMIUM=/usr/bin/chromium node tools/testing/run.js
+```
+
+- `run.js` 和 `selftest.js` 都支援，也接受 `CHROMIUM_PATH` 這個名稱。
+- 指定的路徑不存在時會直接報錯，結束碼是 2。
+- 沒有設定環境變數、Playwright 預設的瀏覽器又找不到時，會自動試 `/usr/bin/chromium` 等常見路徑，並印出改用了哪一個。
+
 ### 參數
 
 | 參數 | 說明 |
@@ -39,21 +51,34 @@ node tools/testing/selftest.js
 | `--offline` | 加做離線測試，用第一個裝置 |
 | `--offline-only` | 只做離線測試 |
 | `--smoke` | 就算有遊戲專屬 spec，也只跑基本檢查 |
-| `--out 資料夾` | 輸出位置，預設 `test-output/`（已列入 `.gitignore`，不會被提交） |
-| `--scale 2` | 截圖解析度；要給人看的截圖用 2 |
-| `--jobs 3` | 同時測幾組，預設 2 |
+| `--out 資料夾` | 輸出根目錄，預設 `test-output/`（已列入 `.gitignore`，不會被提交）。每次執行都會在裡面開一個新的子資料夾，**不會刪除既有內容** |
+| `--keep 10` | 只保留最近幾次的結果，預設 10。只清理本工具建立過的資料夾 |
+| `--scale 2` | 截圖解析度，1～3；要給人看的截圖用 2 |
+| `--jobs 3` | 同時測幾組，1～16，預設 2 |
+
+參數不合理時（例如 `--jobs bad`、`--jobs 0`、不認識的參數、找不到的遊戲或裝置），會直接報錯，結束碼是 2，不會變成「跑了 0 組卻回報成功」。
 | `-v`、`--verbose` | 每一項檢查都印出來 |
 
 ### 輸出
 
 ```text
-test-output/
-├── report.md        給人看的結果表＋失敗明細
-├── results.json     給程式讀的完整結果（每項檢查、錯誤、警告、截圖路徑）
-└── <遊戲>/<裝置>-<名稱>.png   截圖
+test-output/                       輸出根目錄（--out）
+├── LATEST-run.txt                 最新一次的子資料夾名稱
+└── run-20261224-035551/           每次執行一個子資料夾
+    ├── .kidtest-output            標記檔：本工具建立的（清理時只認這個）
+    ├── report.md                  給人看的結果表＋失敗明細
+    ├── results.json               給程式讀的完整結果（每項檢查、錯誤、警告、截圖路徑）
+    └── <遊戲>/<裝置>-<名稱>.png    截圖
 ```
 
-有任何失敗時，`run.js` 的結束碼是 1，可以拿來串自動化流程。
+`selftest.js` 的結果放在 `test-output/selftest-<時間>/`。
+
+**清理規則**：只會刪除輸出根目錄底下、名稱是 `run-*`（或 `selftest-*`）而且裡面有 `.kidtest-output` 標記檔的舊資料夾，最多保留 `--keep` 個。你自己放的檔案、別的資料夾，就算名字也叫 `run-…`，沒有標記檔就不會被動到。
+
+**結束碼**：
+- 0：全部通過。
+- 1：有任何檢查失敗、有錯誤，或實際跑的組數少於預期。
+- 2：參數錯誤或找不到瀏覽器。
 
 ## 會測什麼
 
@@ -73,7 +98,7 @@ console.error 只會記成「警告」，不算失敗。
 1. 打開首頁，等 `sw.js` 把 `FILES` 全部存好，檢查有沒有漏存。
 2. `sw.js` 列的檔案在 repo 裡都要存在，因為列了不存在的檔案會讓整個快取安裝失敗。
 3. 拔掉網路後重開首頁，逐一打開要測的遊戲，看有沒有缺檔、缺圖。
-4. 離線時按 🏠 要回得去首頁。
+4. 每款遊戲：如果有開始畫面，先用觸控點中心進入遊戲，再點 🏠，要回得去首頁。開始畫面會擋住 🏠，用的是跟基本檢查同一個 `dismissStart()`。
 
 ## 幫遊戲寫專屬檢查（spec）
 
@@ -106,6 +131,8 @@ module.exports = async t => {
 | 多指 | `const f = await t.down(x, y)` → `f.move(x, y, {steps, ms})`、`f.up()` | 每隻手指各自控制，可以一指按著、另一指去點 |
 | | `t.multiTouch([點…], {hold, moveBy})` | 幾隻手指同時按、一起移動、一起放開 |
 | 取消 | `t.cancelAll()` | 系統取消所有觸控（例如來電、下拉控制中心） |
+| 開始畫面 | `t.dismissStart()` | 有 `#start` 開始畫面就用觸控點它的中心，回傳有沒有點到。離線測試也用同一個 |
+| | `t.tapHome()` | 用觸控點 🏠，回傳 `{ok}` 表示有沒有回到首頁 |
 | 環境 | `t.rotate()` | 寬高互換，並觸發 resize 和 orientationchange |
 | | `t.background(ms)` | 模擬切到背景再回來：visibilitychange、blur、pagehide 之後，再 focus、pageshow |
 | 檢查 | `t.check(條件, 說明, 細節)` | 記一筆 PASS 或 FAIL |

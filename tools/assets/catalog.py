@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""素材索引產生器：掃描 games/ 與 common/ 的圖片，產生 docs/ASSET-CATALOG.md 和縮圖總覽。
+"""素材索引產生器：掃描 games/、common/ 與 icons/covers/ 的圖片，產生 docs/ASSET-CATALOG.md 和縮圖總覽。
 
 只讀取素材，不會搬動、刪除、壓縮或改寫任何圖片。可以重複執行：內容沒變的檔案不會被改寫。
 
@@ -20,7 +20,12 @@ from collections import defaultdict
 from PIL import Image, ImageDraw, ImageFont
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
-SCAN = ['games', 'common']
+SCAN = ['games', 'common', 'icons/covers']     # icons/covers/ 是首頁用的遊戲封面（ART-STYLE.md），還沒有也沒關係
+# 特殊分類（不是某一款遊戲）：內部代號 → (索引裡的名稱, 縮圖標題, 資料夾)
+SPECIAL = {
+    '_covers': ('遊戲封面 `icons/covers/`', 'icons/covers/', 'icons/covers'),
+    '_common': ('共用 `common/`', 'common/', 'common'),
+}
 EXTS = {'.png', '.jpg', '.jpeg', '.webp', '.gif', '.svg'}
 OUT_MD = 'docs/ASSET-CATALOG.md'
 OUT_SHEETS = 'docs/assets'            # 縮圖總覽 docs/assets/<群組>.jpg
@@ -43,6 +48,8 @@ def rel(p):
 def scan():
     files = []
     for top in SCAN:
+        if not os.path.isdir(os.path.join(ROOT, top)):
+            continue
         for d, dirs, fs in os.walk(os.path.join(ROOT, top)):
             dirs[:] = sorted(x for x in dirs if not x.startswith('.'))
             for f in sorted(fs):
@@ -52,9 +59,16 @@ def scan():
 
 
 def group_of(path):
-    """所屬遊戲：games/<遊戲>/…；common/… 歸在「共用」"""
-    parts = rel(path).split('/')
-    return parts[1] if parts[0] == 'games' else 'common'
+    """所屬：games/<遊戲>/… → 遊戲資料夾名；icons/covers/… → _covers；common/… → _common"""
+    r = rel(path)
+    if r.startswith('icons/covers/'):
+        return '_covers'
+    parts = r.split('/')
+    return parts[1] if parts[0] == 'games' else '_common'
+
+
+def is_game(g):
+    return not g.startswith('_')
 
 
 def game_names():
@@ -114,9 +128,16 @@ def usage(items):
         f = os.path.join(ROOT, 'games', g, 'index.html')
         if os.path.isfile(f):
             htmls[g] = open(f, encoding='utf-8', errors='replace').read()
+    try:
+        home = open(os.path.join(ROOT, 'index.html'), encoding='utf-8').read()
+    except OSError:
+        home = ''
     for it in items:
-        if it['group'] == 'common':
+        if it['group'] == '_common':
             it['used'] = []
+            continue
+        if it['group'] == '_covers':
+            it['used'] = ['首頁'] if it['path'] in home else []
             continue
         folder = os.path.dirname(it['path'])               # games/town/img
         sub = folder.split('/', 2)[2] if folder.count('/') >= 2 else ''   # img
@@ -202,7 +223,7 @@ def build():
     by_group = defaultdict(list)
     for it in items:
         by_group[it['group']].append(it)
-    groups = sorted(by_group, key=lambda g: (g == 'common', g))
+    groups = sorted(by_group, key=lambda g: (not is_game(g), g))
     dups = defaultdict(list)
     for it in items:
         dups[it['sha']].append(it)
@@ -221,7 +242,7 @@ def build():
         f = os.path.join(ROOT, OUT_SHEETS, g + '.jpg')
         if f'<!-- sheet {g} {sigs[g]} -->' in old_md and os.path.exists(f):
             continue        # 這組圖沒變，縮圖總覽不用重畫
-        title = 'common/' if g == 'common' else f'games/{g}/'
+        title = SPECIAL[g][1] if g in SPECIAL else f'games/{g}/'
         outputs[f'{OUT_SHEETS}/{g}.jpg'] = sheet(g, by_group[g], title)
 
     total = sum(it['bytes'] for it in items)
@@ -229,7 +250,8 @@ def build():
     L.append('# 素材索引（自動產生）')
     L.append('')
     L.append('> ⚠️ 這份檔案由 `python3 tools/assets/catalog.py` 產生，**請不要手動修改**；改了圖片重跑一次就會更新。')
-    L.append('> 縮圖總覽在 [`docs/assets/`](assets/)，每個遊戲一張（棋盤格表示透明、圖片底部對齊）。')
+    L.append('> 縮圖總覽在 [`docs/assets/`](assets/)，每個遊戲一張（棋盤格表示透明、圖片底部對齊）；遊戲封面 `icons/covers/` 和共用 `common/` 各自一類。')
+    L.append('> 掃描範圍：' + '、'.join(f'`{d}/`' for d in SCAN) + '。')
     L.append('')
     L.append(f'共 **{len(items)}** 張圖、{len(groups)} 個資料夾、合計 {fmt_size(total)}。')
     L.append('')
@@ -240,7 +262,7 @@ def build():
     for g in groups:
         its = by_group[g]
         users = sorted({u.rstrip('?') for it in its for u in it.get('used', [])})
-        label = '共用 `common/`' if g == 'common' else f"{names.get(g, g)} `{g}`"
+        label = SPECIAL[g][0] if g in SPECIAL else f"{names.get(g, g)} `{g}`"
         L.append(f"| {label} | {len(its)} | {fmt_size(sum(i['bytes'] for i in its))} | [{g}.jpg](assets/{g}.jpg) | {', '.join(users) if users else '—'} |")
     L.append('')
 
@@ -250,9 +272,9 @@ def build():
         if it['ext'] == '.svg':
             continue
         w = []
-        if (it['w'], it['h']) != SPEC and it['group'] != 'common':
+        if (it['w'], it['h']) != SPEC and it['group'] != '_common':
             w.append(f"{it['w']}×{it['h']}（規格 512×512）")
-        if it['alpha'] != '透明' and it['group'] != 'common':
+        if it['alpha'] != '透明' and is_game(it['group']):      # 封面可以不透明
             w.append(f"{it['alpha']}（規格是透明背景）")
         if it['bytes'] > BIG:
             w.append(f"{fmt_size(it['bytes'])}，檔案比較大")
@@ -283,7 +305,7 @@ def build():
     L.append('')
     for g in groups:
         its = by_group[g]
-        title = '共用 common/' if g == 'common' else f"{names.get(g, g)}（`games/{g}/`）"
+        title = SPECIAL[g][0] if g in SPECIAL else f"{names.get(g, g)}（`games/{g}/`）"
         L.append(f'### {title}')
         L.append('')
         L.append(f'<!-- sheet {g} {sigs[g]} -->')
@@ -308,12 +330,14 @@ def main():
     ap.add_argument('--check', action='store_true', help='只檢查是否最新，不寫檔')
     a = ap.parse_args()
     outputs, items, dup_sets = build()
-    # 已經不存在的群組，舊的縮圖總覽要拿掉
-    sheet_dir = os.path.join(ROOT, OUT_SHEETS)
+    # 已經不存在的群組，舊的縮圖總覽要拿掉。只刪「上一版索引裡記錄是本工具產生的」縮圖
+    # （<!-- sheet 名稱 指紋 --> 標記），別人放進 docs/assets/ 的檔案一律不碰。
     stale = []
-    if os.path.isdir(sheet_dir):
-        live = {f'{OUT_SHEETS}/{g}.jpg' for g in groups_of(items)}
-        stale = [f'{OUT_SHEETS}/{f}' for f in os.listdir(sheet_dir) if f.endswith('.jpg') and f'{OUT_SHEETS}/{f}' not in live]
+    md = os.path.join(ROOT, OUT_MD)
+    if os.path.exists(md):
+        made = set(re.findall(r'<!-- sheet (\S+) [0-9a-f]+ -->', open(md, encoding='utf-8').read()))
+        live = groups_of(items)
+        stale = [f'{OUT_SHEETS}/{g}.jpg' for g in sorted(made - live) if os.path.exists(os.path.join(ROOT, OUT_SHEETS, g + '.jpg'))]
     changed = []
     for p, data in outputs.items():
         f = os.path.join(ROOT, p)

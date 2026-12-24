@@ -4,26 +4,35 @@
 //   node tools/testing/run.js river snake         只跑這兩款（有 specs/<遊戲>.js 就用它）
 //   node tools/testing/run.js --offline           另外做 Service Worker 離線測試
 //   node tools/testing/run.js --devices ipad --out /tmp/x --verbose
+// 每次結果放在 <輸出根目錄>/run-<時間>/，不會刪除任何既有資料夾（只清理本工具建立過的舊 run-*，保留最近 10 個）
+// 瀏覽器路徑可用環境變數 KIDTEST_CHROMIUM 指定（例如 /usr/bin/chromium）
 'use strict';
 const fs = require('fs');
 const path = require('path');
 const K = require('./kidtest');
 
+// 正整數參數：不合理就直接報錯，不要默默變成 0 組測試
+function posInt(name, v, max) {
+  if (!/^\d+$/.test(String(v)) || +v < 1 || +v > max) { console.error(`${name} 要是 1～${max} 的整數，收到「${v}」`); process.exit(2); }
+  return +v;
+}
+
 function parse(argv) {
-  const o = { games: [], devices: ['ipad', 'iphone'], out: path.join(K.ROOT, 'test-output'), offline: false, offlineOnly: false, smoke: false, verbose: false, scale: 1, port: 0, jobs: 2 };
+  const o = { games: [], devices: ['ipad', 'iphone'], out: path.join(K.ROOT, 'test-output'), keep: 10, offline: false, offlineOnly: false, smoke: false, verbose: false, scale: 1, port: 0, jobs: 2 };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i], v = () => argv[++i];
-    if (a === '--devices') o.devices = v().split(',');
+    if (a === '--devices') o.devices = (v() || '').split(',').filter(Boolean);
     else if (a === '--out') o.out = path.resolve(v());
     else if (a === '--offline') o.offline = true;
     else if (a === '--offline-only') o.offline = o.offlineOnly = true;
     else if (a === '--smoke') o.smoke = true;           // 有 spec 也只跑基本檢查
     else if (a === '--verbose' || a === '-v') o.verbose = true;
-    else if (a === '--scale') o.scale = +v();          // 截圖給人看用 2
-    else if (a === '--port') o.port = +v();
-    else if (a === '--jobs') o.jobs = Math.max(1, +v());
-    else if (a === '--help' || a === '-h') { console.log(fs.readFileSync(__filename, 'utf8').split('\n').slice(1, 7).join('\n')); process.exit(0); }
-    else if (a.startsWith('--')) throw new Error('不認識的參數 ' + a);
+    else if (a === '--scale') o.scale = posInt('--scale', v(), 3);   // 截圖給人看用 2
+    else if (a === '--port') { const x = v(); o.port = x === '0' ? 0 : posInt('--port', x, 65535); }
+    else if (a === '--jobs') o.jobs = posInt('--jobs', v(), 16);
+    else if (a === '--keep') o.keep = posInt('--keep', v(), 1000);
+    else if (a === '--help' || a === '-h') { console.log(fs.readFileSync(__filename, 'utf8').split('\n').slice(1, 8).join('\n')); process.exit(0); }
+    else if (a.startsWith('--')) { console.error('不認識的參數 ' + a + '（--help 看用法）'); process.exit(2); }
     else o.games.push(...a.split(','));
   }
   return o;
@@ -42,10 +51,13 @@ function specFor(game, smokeOnly) {
   const unknown = games.filter(g => !all.includes(g));
   if (unknown.length) { console.error('找不到遊戲：' + unknown.join(', ')); process.exit(2); }
   for (const d of o.devices) if (!K.DEVICES[d]) { console.error('不認識的裝置 ' + d + '（可用：' + Object.keys(K.DEVICES).join(', ') + '）'); process.exit(2); }
-  fs.rmSync(o.out, { recursive: true, force: true });
+  if (!games.length || !o.devices.length) { console.error('沒有要測的遊戲或裝置'); process.exit(2); }
+  const outRoot = o.out;
+  o.out = K.makeRunDir(outRoot, 'run', o.keep);   // 新的子資料夾，不碰既有內容
   const rec = new K.Recorder(o.out);
   const server = await K.startServer(o.port);
-  const browser = await K.chromium.launch();
+  const browser = await K.launchBrowser();
+  const expected = (o.offlineOnly ? 0 : games.length * o.devices.length) + (o.offline ? 1 : 0);
   const t0 = Date.now();
   if (!o.offlineOnly) {
     const jobs = []; for (const g of games) for (const d of o.devices) jobs.push([g, d]);
@@ -74,6 +86,10 @@ function specFor(game, smokeOnly) {
   }
   await browser.close(); await server.close();
   rec.write();
+  // 預期要跑的組數沒跑完（或一項檢查都沒有）就算失敗，不能回報成功
+  const empty = rec.runs.filter(r => !r.checks.length && !r.errors.length).length;
+  const short = rec.runs.length !== expected || empty > 0;
+  if (short) console.error(`⚠️ 預期 ${expected} 組，實際 ${rec.runs.length} 組，其中 ${empty} 組沒有任何檢查`);
   console.log(`\n共 ${rec.runs.length} 組，失敗 ${rec.failed.length} 組，${((Date.now() - t0) / 1000).toFixed(0)} 秒。報告：${path.relative(process.cwd(), path.join(o.out, 'report.md'))}`);
-  process.exit(rec.failed.length ? 1 : 0);
+  process.exit(rec.failed.length || short ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(2); });
