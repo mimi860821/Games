@@ -5,6 +5,10 @@
 |任務|狀態|已交付或依據|下一位與動作|
 |---|---|---|---|
 |協作制度|V2.0 定案|[工作流程](WORKFLOW.md) · [美術規範](ART-STYLE.md)|新任務採 V2，以下小河紀錄保留首輪 PR 編號|
+|animal-home 🏠 我的動物小屋|R0 初稿，未開工|[企劃](plans/animal-home/DESIGN.md) · [共用條件](plans/FOUR.md)|主人選定後再通知 Claude 和 Gemini 評估|
+|beach 🏖️ 沙灘玩沙|R0 初稿，未開工|[企劃](plans/beach/DESIGN.md) · [共用條件](plans/FOUR.md)|主人選定後再通知 Claude 和 Gemini 評估|
+|color-lab 🎨 顏色實驗室|R0 初稿，未開工|[企劃](plans/color-lab/DESIGN.md) · [共用條件](plans/FOUR.md)|主人選定後再通知 Claude 和 Gemini 評估|
+|magnet 🧲 神奇磁鐵|R0 初稿，未開工|[企劃](plans/magnet/DESIGN.md) · [共用條件](plans/FOUR.md)|主人選定後再通知 Claude 和 Gemini 評估|
 |river R1 開發|已交付|[PR #97](https://github.com/mimi860821/Games/pull/97)|已整合美術|
 |river R2 繪圖|已交付|[PR #98](https://github.com/mimi860821/Games/pull/98) 745d737|新版水車已核對|
 |river R3 整合|已交付|claude/river c113077|五句語音已接入|
