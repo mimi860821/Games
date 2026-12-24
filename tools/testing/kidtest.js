@@ -116,13 +116,13 @@ function listGames() {
     .map(d => d.name).sort();
 }
 
-// sw.js 的版本與 FILES 清單（離線測試用）
+// sw.js 的版本與 FILES 清單（離線測試用）。FILES 由 tools/offline/build_sw.py 產生：{ 路徑: [雜湊, 大小] }
 function readSW() {
   const s = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  const cache = (s.match(/const CACHE\s*=\s*'([^']+)'/) || [])[1];
-  const block = (s.match(/const FILES\s*=\s*\[([\s\S]*?)\];/) || [])[1] || '';
-  const files = [...block.matchAll(/'([^']+)'/g)].map(m => m[1]);
-  return { cache, files };
+  const version = (s.match(/const VERSION\s*=\s*'([^']+)'/) || [])[1];
+  const block = (s.match(/const FILES\s*=\s*\{([\s\S]*?)\};/) || [])[1] || '';
+  const entries = [...block.matchAll(/'([^']+)':\s*\['([0-9a-f]+)',\s*(\d+)\]/g)].map(m => ({ path: m[1], hash: m[2], size: +m[3] }));
+  return { version, cache: version, files: entries.map(e => e.path), entries, unique: new Set(entries.map(e => e.hash)).size };
 }
 
 // ───────── 結果記錄 ─────────
@@ -308,25 +308,24 @@ async function offlineTest({ browser, base, rec, out, games, device = 'ipad', ve
   const sw = readSW();
   try {
     await page.goto(base);
-    const got = await page.evaluate(async ({ cache, want, timeout }) => {
-      await navigator.serviceWorker.ready;
-      const t0 = Date.now();
+    // 等新版 Service Worker 接手，且回報這一版的檔案全部存好
+    const got = await page.evaluate(async ({ version, timeout }) => {
+      const reg = await navigator.serviceWorker.ready; const t0 = Date.now(); let last = null;
+      const ask = w => new Promise(ok => { const t = setTimeout(() => ok(null), 2000);
+        navigator.serviceWorker.addEventListener('message', function on(e) { if (e.data && e.data.type === 'status') { clearTimeout(t); navigator.serviceWorker.removeEventListener('message', on); ok(e.data); } });
+        w.postMessage('status'); });
       while (Date.now() - t0 < timeout) {
-        if ((await caches.keys()).includes(cache)) {
-          const ks = await (await caches.open(cache)).keys();
-          if (ks.length >= want) return { n: ks.length, urls: ks.map(k => new URL(k.url).pathname) };
-        }
+        const w = reg.active; last = w && !reg.installing ? await ask(w) : last;
+        if (last && last.version === version && !last.syncing && last.have >= last.total) return last;
         await new Promise(r => setTimeout(r, 500));
       }
-      const ks = (await caches.keys()).includes(cache) ? await (await caches.open(cache)).keys() : [];
-      return { n: ks.length, urls: ks.map(k => new URL(k.url).pathname), timeout: true };
-    }, { cache: sw.cache, want: sw.files.length, timeout });
-    const have = new Set(got.urls);
-    const missing = sw.files.filter(f => !have.has(new URL(f, base).pathname));
-    check(!got.timeout && missing.length === 0, `Service Worker ${sw.cache} 存好全部 ${sw.files.length} 個檔案`, missing.length ? `少了：${missing.slice(0, 5).join(', ')}` : `${got.n} 個`);
-    // sw.js 列的檔案在 repo 裡都要存在（列了不存在的檔案會讓整個快取安裝失敗）
-    const notExist = sw.files.filter(f => !f.endsWith('/') && !fs.existsSync(path.join(ROOT, f)));
-    check(notExist.length === 0, 'sw.js 列的檔案都存在', notExist.slice(0, 5).join(', '));
+      return { ...(last || {}), timeout: true };
+    }, { version: sw.version, timeout });
+    check(!got.timeout && got.version === sw.version && got.have === sw.unique, `Service Worker ${sw.version} 存好全部 ${sw.unique} 份檔案（${sw.files.length} 個路徑）`, got.timeout ? `逾時：${got.have}/${got.total}，版本 ${got.version}` : `${got.have} 份`);
+    // 離線清單要是最新的（檔案改了沒重新產生，新版會因雜湊對不上而裝不起來）
+    let fresh = true, why = '';
+    try { require('child_process').execFileSync('python3', [path.join(ROOT, 'tools/offline/build_sw.py'), '--check'], { cwd: ROOT, stdio: 'pipe' }); } catch (e) { fresh = false; why = String(e.stdout || e.message).trim(); }
+    check(fresh, 'sw.js 離線清單是最新的（tools/offline/build_sw.py --check）', why);
     await page.reload(); await page.waitForTimeout(500);
     await context.setOffline(true); offline = true;
     await page.reload(); await page.waitForTimeout(500);
