@@ -97,6 +97,131 @@ module.exports = async t => {
   // 石頭離 🏠 夠遠，不會誤按
   const hb = await (await t.page.$(HOME)).boundingBox(); const r4 = await pos('rock');
   t.check(Math.hypot(r4.x - hb.x, r4.y - hb.y) > 100, '石頭離首頁鍵夠遠');
+  // ==== 擴充 A：挖河、石頭、築壩、落葉（重新開始一局） ====
+  await t.goto(`games/${t.game}/`); await t.wait(600);
+  const LAND = await st(() => innerWidth > innerHeight);
+  const X = f => t.eval(f);
+  const hb2 = await (await t.page.$(HOME)).boundingBox();
+  const tl = await X(() => Object.values(__river.TOOLS).map(p => ({ x: p.x, y: p.y })));
+  t.check(tl.every(p => Math.hypot(p.x - hb2.x - hb2.width / 2, p.y - hb2.y - hb2.height / 2) > 80), '擴充工具離首頁鍵夠遠');
+  // 挖河：選鏟子，從河岸往草地挖一條溝
+  await t.tap(await pos('shovel')); await t.wait(100);
+  t.check(await X(() => __river.X.tool) === 'shovel', '點鏟子：選到挖河');
+  const o1 = LAND ? .62 : -.62, o2 = LAND ? 1.6 : -1.25;
+  await t.drag(await pos(`main@.55,${o1}`), await pos(`main@.55,${o2}`), { ms: 500, steps: 12 }); await t.wait(1500);
+  s = await X(() => { const g = __river.grid(); let d = 0, r = 0; for (let c = 0; c < g.dug.length; c++) if (g.dug[c]) { d++; if (g.reach[c]) r++; } return { n: __river.X.strokes.length, d, r, tool: __river.X.tool, said: Object.keys(__river.st.said) }; });
+  t.check(s.n === 1 && s.d > 4 && s.r === s.d && !s.tool, '挖一條溝：接到河、水流進去、鏟子放回', JSON.stringify(s));
+  t.check(s.said.includes('小河通了'), '說「小河通了」', s.said);
+  await t.shot('4-挖河');
+  // 築壩：兩顆石頭擋住水車支流，水車那邊沒水
+  t.check(await X(() => __river.X.fed.A), '開場水流到水車');
+  for (const o of [-.33, .33]) { await t.tap(await pos('basket')); await t.wait(80); await t.tap(await pos(`A@.3,${o}`)); await t.wait(150); }
+  s = await X(() => ({ n: __river.X.stones.length, left: __river.stonesLeft(), fedA: __river.X.fed.A }));
+  t.check(s.n === 2 && s.left === 4 && !s.fedA, '兩顆石頭築壩：水車支流斷水', JSON.stringify(s));
+  await t.wait(5200);
+  t.check(await X(() => __river.st.br.A.front < .5 && __river.st.wheel.av < .6), '壩後面變乾、水車慢下來');
+  await t.shot('5-築壩');
+  // 拿走一顆：衝出一陣浪
+  await t.tap(await pos('stone0')); await t.wait(80);
+  s = await X(() => ({ n: __river.X.stones.length, fedA: __river.X.fed.A, w: __river.st.waves.filter(w => w.p === 'A').length }));
+  t.check(s.n === 1 && s.fedA && s.w >= 1, '點石頭收回：壩打開、衝出一陣浪', JSON.stringify(s));
+  await t.wait(900);
+  t.check((await X(() => Object.keys(__river.st.said))).includes('嘩，水衝出來了'), '說「嘩，水衝出來了」');
+  // 回上一步：石頭回來
+  await t.tap(await pos('undo')); await t.wait(100);
+  t.check(await X(() => __river.X.stones.length === 2 && !__river.X.fed.A), '↩️ 回上一步：石頭回到原位、又擋住');
+  await t.tap(await pos('undo')); await t.tap(await pos('undo')); await t.wait(100);
+  t.check(await X(() => __river.X.stones.length === 0 && __river.X.fed.A && __river.X.strokes.length === 1), '再回兩步：石頭都收回、溝還在');
+  // 從石籃直接拖一顆到主河；拖到草地上就回石籃
+  await t.drag(await pos('basket'), await pos('main@.7,0'), { ms: 400, steps: 10 }); await t.wait(150);
+  t.check(await X(() => __river.X.stones.length === 1 && __river.X.stones[0].a.k === 'main'), '從石籃拖一顆放進主河');
+  const sp = await pos('stone0'), gr = await pos(`main@.7,${LAND ? -2.2 : 2.2}`);
+  await t.drag(sp, gr, { ms: 400, steps: 10 }); await t.wait(150);
+  t.check(await X(() => __river.X.stones.length === 0), '把石頭拖到草地：回石籃');
+  // 最多六顆
+  // 主河比較寬：三顆排成一排才擋得住
+  for (const q of ['main@.7,-.3', 'main@.7,0']) { await t.tap(await pos('basket')); await t.wait(60); await t.tap(await pos(q)); await t.wait(100); }
+  t.check(await X(() => __river.X.fed.A && __river.X.wall.main === Infinity), '主河只放兩顆：水還從旁邊流過');
+  for (const q of ['main@.7,.3', 'A@.6,0', 'A@.8,0', 'main@.3,0', 'main@.4,0']) { await t.tap(await pos('basket')); await t.wait(60); await t.tap(await pos(q)); await t.wait(100); }
+  s = await X(() => ({ n: __river.X.stones.length, tool: __river.X.tool, fedA: __river.X.fed.A, fedB: __river.X.fed.B, wall: __river.X.wall.main }));
+  t.check(s.n === 6 && !s.tool, '石頭最多六顆，籃子空了點不到', JSON.stringify(s));
+  t.check(!s.fedA && !s.fedB && s.wall < Infinity, '主河三顆排滿：壩後兩邊都斷水', JSON.stringify(s));
+  await t.wait(2200);
+  for (let i = 0; i < 4; i++) await t.tap(await pos('undo'));   // 收回 A 路兩顆、主河上游兩顆、壩的一顆
+  await t.wait(50);
+  s = await X(() => ({ n: __river.X.stones.length, w: __river.st.waves.filter(w => w.p === 'main').length, fedA: __river.X.fed.A }));
+  t.check(s.n === 2 && s.fedA && s.w >= 1, '主河壩打開：一陣浪衝下去', JSON.stringify(s));
+  // 落葉：點樹，葉子掉進水裡漂
+  for (let i = 0; i < 2; i++) await t.tap(await pos('undo'));
+  await t.tap(await pos('tree')); await t.wait(1300);
+  const l0 = await X(() => __river.X.leaves.map(l => ({ x: l.x, y: l.y, f: l.fall })));
+  await t.wait(1500);
+  const l1 = await X(() => __river.X.leaves.map(l => ({ x: l.x, y: l.y })));
+  t.check(l0.length >= 1 && l0.length <= 2 && l0.every(l => l.f >= 1) && Math.hypot(l1[0].x - l0[0].x, l1[0].y - l0[0].y) > 20, '點樹：一兩片葉子掉進水裡往下漂', JSON.stringify([l0, l1]));
+  for (let i = 0; i < 6; i++) { await t.tap(await pos('tree')); await t.wait(60); }
+  t.check(await X(() => __river.X.leaves.length <= 8), '葉子最多八片');
+  // 旋轉：溝和石頭都在、水還接得到
+  await t.tap(await pos('basket')); await t.wait(60); await t.tap(await pos('B@.6,.33')); await t.wait(150);
+  const before = await X(() => ({ s: __river.X.strokes.length, n: __river.X.stones.length }));
+  await t.rotate(); await t.wait(400);
+  s = await X(() => { const g = __river.grid(); let d = 0, r = 0; for (let c = 0; c < g.dug.length; c++) if (g.dug[c]) { d++; if (g.reach[c]) r++; } return { s: __river.X.strokes.length, n: __river.X.stones.length, d, r }; });
+  t.check(s.s === before.s && s.n === before.n && s.d > 4 && s.r > s.d * .8, '旋轉後溝和石頭保留、水還接得到', JSON.stringify(s));
+  await t.shot('6-旋轉擴充');
+  await t.rotate(); await t.wait(400);
+  // 原本的岔口石頭照樣能改道、花田開花
+  await t.tap(await pos('rock')); await t.wait(3500);
+  s = await X(() => ({ gate: __river.st.gate, fedB: __river.X.fed.B, o: __river.st.flowers.map(f => +f.o.toFixed(2)) }));
+  t.check(s.gate === 'B' && s.fedB && s.o.every(o => o > .9), '擴充後原本的改道、花田照常', JSON.stringify(s));
+  // 長按重來：按住 1 秒出現 ✅，按下才清空
+  await t.longPress(await pos('reset'), null, 1200); await t.wait(100);
+  t.check(await X(() => __river.X.confirm > 0 && __river.X.strokes.length > 0), '長按 🌱 出現確認、還沒清空');
+  await t.tap(await pos('ok')); await t.wait(100);
+  t.check(await X(() => __river.X.strokes.length === 0 && __river.X.stones.length === 0 && __river.X.hist.length === 0), '按 ✅ 清空溝和石頭');
+  // ==== 擴充 B：青蛙、蝸牛、蝴蝶（重新開始一局） ====
+  await t.goto(`games/${t.game}/`); await t.wait(700);
+  const art2 = await st(() => __river.ART_NAMES.filter(n => !(__river.ART[n] && __river.ART[n].naturalWidth > 0)));
+  t.check(art2.length === 0, '擴充的圖都載入', art2.join(', '));
+  let fp = await pos('frog');
+  const onDry = await X(() => { const f = __river.BX.frog, c = __river.cellAt(f.x, f.y - __river.grid().GC * .4); return __river.grid().kind[c] === 0 && !__river.grid().dug[c]; });
+  t.check(onDry, '青蛙開場蹲在草地上', JSON.stringify(fp));
+  await t.tap(fp); await t.wait(700);
+  s = await X(() => ({ st: __river.BX.frog.st, n: __river.BX.frog.splashes }));
+  t.check(s.st === 'swim' && s.n === 1, '點青蛙：跳進最近的水', JSON.stringify(s));
+  await t.wait(600);
+  t.check((await X(() => Object.keys(__river.st.said))).includes('青蛙跳下去囉'), '說「青蛙跳下去囉」');
+  await t.wait(1800);
+  s = await X(() => { const f = __river.BX.frog, c = __river.cellAt(f.x, f.y - __river.grid().GC * .4); return { st: f.st, dry: __river.grid().kind[c] === 0 && !__river.grid().dug[c] }; });
+  t.check(s.st === 'sit' && s.dry, '青蛙探頭後爬回岸上', JSON.stringify(s));
+  await t.shot('7-青蛙');
+  // 在青蛙腳下挖：牠換到別的岸
+  fp = await pos('frog'); const h0 = await X(() => ({ ...__river.BX.frog.home }));
+  await t.tap(await pos('shovel')); await t.wait(80); await t.tap({ x: fp.x, y: fp.y + 10 }); await t.wait(1200);
+  s = await X(() => ({ st: __river.BX.frog.st, h: __river.BX.frog.home }));
+  t.check(s.st === 'sit' && Math.hypot(s.h.x - h0.x, s.h.y - h0.y) > 15, '腳下被挖空：青蛙換位置', JSON.stringify([h0, s]));
+  // 蝸牛：慢慢爬，點一下縮殼
+  const n0 = await X(() => ({ x: __river.BX.snail.x, y: __river.BX.snail.y }));
+  await t.wait(1500);
+  const n1 = await X(() => ({ x: __river.BX.snail.x, y: __river.BX.snail.y }));
+  t.check(Math.hypot(n1.x - n0.x, n1.y - n0.y) > 3, '蝸牛會慢慢爬', JSON.stringify([n0, n1]));
+  await t.tap(await pos('snail')); await t.wait(200);
+  t.check(await X(() => __river.BX.snail.hide > 1.5), '點蝸牛：縮進殼裡');
+  await t.wait(2400);
+  t.check(await X(() => __river.BX.snail.hide <= 0), '過一會兒探頭出來');
+  // 蝸牛前面有水溝：轉頭，不會走進水裡
+  const sp2 = await X(() => { const n = __river.BX.snail, d = (n.way[1].x - n.way[0].x) * n.dir > 0 ? 1 : -1; return { x: n.x + d * __river.sizes.WB * 1.2, y: n.y - 4 }; });
+  const d0 = await X(() => __river.BX.snail.dir);
+  await t.tap(await pos('shovel')); await t.wait(80); await t.drag({ x: sp2.x, y: sp2.y - 60 }, { x: sp2.x, y: sp2.y + 40 }, { ms: 300, steps: 8 }); await t.wait(6000);
+  s = await X(() => { const n = __river.BX.snail, c = __river.cellAt(n.x, n.y - __river.grid().GC * .3); return { dir: n.dir, dug: !!__river.grid().dug[c] }; });
+  t.check(s.dir !== d0 && !s.dug, '蝸牛遇到水溝會轉頭', JSON.stringify(s));
+  // 蝴蝶：花全開時停在花上，點牠飛到下一朵
+  await t.tap(await pos('rock')); await t.wait(4500);
+  s = await X(() => ({ a: __river.st.butterfly.a, p: __river.st.butterfly.perch }));
+  t.check(s.a > .9, '花全開：蝴蝶飛來', JSON.stringify(s));
+  await t.tap(await pos('butterfly')); await t.wait(900);
+  const p2 = await X(() => __river.st.butterfly.perch);
+  t.check(p2 === (s.p + 1) % 3, '點蝴蝶：飛到下一朵花', `${s.p}→${p2}`);
+  await t.shot('8-蝴蝶蝸牛');
+  await t.tap(await pos('rock')); await t.wait(4500);
+  t.check(await X(() => __river.st.butterfly.a < .1), '花合起來：蝴蝶飛走');
   t.noErrors();
 };
-

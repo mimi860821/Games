@@ -137,6 +137,7 @@ function resize() {
     return { x: p.x + p.nx * side * off, y: p.y + p.ny * side * off + FH * .25 };
   });
   for (const k of ['A', 'B']) { const p = at(PATH[k], PATH[k].len * .97); G.ponds[k] = { x: p.x, y: p.y, rx: WB * 2.1, ry: WB * 1.45 }; }
+  xLayout();
   drawBg();
   cancelAll();
 }
@@ -185,6 +186,8 @@ function drawBg() {
     for (const k of ['main', 'A', 'B']) { const n = nearest(PATH[k], x, y); if (n.d < (k === 'main' ? wMain(n.s) * .7 : WB * .6) + m) return false; }
     for (const k of ['A', 'B']) { const p = G.ponds[k]; if (((x - p.x) / (p.rx + m)) ** 2 + ((y - p.y) / (p.ry + m)) ** 2 < 1) return false; }
     if (Math.hypot(x - G.wheel.x, y - G.wheel.y) < WR + m) return false;
+    if (Math.hypot(x - G.tree.x, y - (G.tree.y - TS * .4)) < TS * .5 + m) return false;
+    for (const k in TOOLS) if (Math.hypot(x - TOOLS[k].x, y - TOOLS[k].y) < TR + m) return false;
     for (const f of G.flowers) if (Math.hypot(x - f.x, y - f.y + FH * .5) < FH * .7) return false;
     return !(x < 100 && y < 100);
   };
@@ -225,7 +228,7 @@ const snd = {
   splash() { Kid.noise(.35, 1200, .8, .16, 0, 'bandpass', 500); },
   boing() { Kid.tone(330, .25, 'sine', .1, 1.8); }
 };
-function sayOnce(k) { if (st.said[k]) return; st.said[k] = 1; Kid.say(k); }
+function sayOnce(k) { if (st.said[k]) return; st.said[k] = 1; X.lastSay = st.T; Kid.say(k); }
 
 // ---- 粒子 ----
 function drops(x, y, n, sp = 1) { for (let i = 0; i < n && st.drops.length < 140; i++) { const a = -Math.PI / 2 + R(-1.2, 1.2), v = R(90, 230) * S1 * sp; st.drops.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: R(.5, .9), r: R(2.5, 5) * S1 }); } }
@@ -274,7 +277,8 @@ function step(dt) {
   // 支流：開通的一邊水頭往前跑，關起來的一邊慢慢變淺
   for (const k of ['A', 'B']) {
     const b = st.br[k], len = PATH[k].len;
-    if (st.gate === k) { b.lvl += (1 - b.lvl) * Math.min(1, dt * 4); b.front = Math.min(1, b.front + 300 * S1 * Math.max(.45, qLow) * dt / len); }
+    const cap = capFront(k);
+    if (cap > 0) { b.lvl += (1 - b.lvl) * Math.min(1, dt * 4); b.front = Math.min(cap, b.front + 300 * S1 * Math.max(.45, qLow) * dt / len); }
     else { b.lvl = Math.max(0, b.lvl - dt / 1.5); if (b.lvl <= .02) b.front = 0; }
   }
   // 浪頭：到岔口才看現在石頭擋哪邊；已經進支流的就照原路走完
@@ -283,15 +287,16 @@ function step(dt) {
     w.pu = w.u; w.u += 520 * S1 * (.8 + .5 * w.str) * dt / p.len;
     const d = st.duck;
     if (!d.gone && d.p === w.p && w.pu <= d.u && w.u >= d.u) { d.boost = Math.max(d.boost, 1 + 2.2 * w.str); d.nod = .6; }
-    if (w.p !== 'main' && st.gate === w.p) st.br[w.p].front = Math.max(st.br[w.p].front, Math.min(1, w.u));
+    if (w.u * p.len >= X.wall[w.p] - SR) { const pt = at(p, X.wall[w.p] - SR); drops(pt.x, pt.y, 8, .9); ripple(pt.x, pt.y, 1.2); snd.splash(); st.waves.splice(i, 1); continue; }
+    if (w.p !== 'main' && capFront(w.p) > 0) st.br[w.p].front = Math.max(st.br[w.p].front, Math.min(capFront(w.p), w.u));
     if (Math.random() < dt * 30 && st.foam.length < 190) { const pt = w.p; st.foam.push({ p: pt, u: Math.max(0, w.u - .01), off: R(-.45, .45), k: R(.9, 1.3), l: R(.7, 1.3) }); }
     if (w.u >= 1) {
-      if (w.p === 'main') { w.p = st.gate; w.u = 0; w.pu = 0; }
+      if (w.p === 'main') { const to = X.cap[st.gate] > 0 ? st.gate : X.cap[other(st.gate)] > 0 ? other(st.gate) : st.gate; w.p = to; w.u = 0; w.pu = 0; }
       else { arrive(w.p, w.str); st.waves.splice(i, 1); }
     }
   }
   // 水車：慣性，水量決定轉速，浪頭到了加速
-  const wh = st.wheel, flowA = st.gate === 'A' && st.br.A.front >= 1;
+  const wh = st.wheel, flowA = X.fed.A && st.br.A.front >= L.wheel;
   const tgt = flowA ? 1.3 * Math.max(.2, qLow) : .06;
   wh.av += (tgt - wh.av) * Math.min(1, dt * (wh.av > tgt ? .55 : 1.6));
   wh.ang += wh.av * dt;
@@ -299,11 +304,12 @@ function step(dt) {
   if (tick !== wh.lastTick) { wh.lastTick = tick; if (wh.av > 2.4 && T - wh.tickT > .07) { wh.tickT = T; snd.clack(); } }
   if (wh.av > 2 && Math.random() < dt * wh.av * 3) { const a = R(-.4, .4) - Math.PI / 2 - .6; drops(G.wheel.x + Math.cos(wh.ang * 0 + a) * WR * .9, G.wheel.y + Math.sin(a) * WR * .9, 1, .6); }
   // 花田：通水每 0.3 秒開一朵，斷水後約 3 秒慢慢合起來
-  const flowB = st.gate === 'B' && st.br.B.front >= 1;
+  const flowB = X.fed.B && st.br.B.front >= L.flowers[0];
   st.fast = Math.max(0, st.fast - dt);
   if (flowB) {
     st.openT += dt * (st.fast > 0 ? 2 : 1);
-    if (st.openT >= .3) { st.openT = 0; const i = st.flowers.findIndex(f => !f.on); if (i >= 0) { st.flowers[i].on = true; st.flowers[i].sway = 1; snd.note(i); } }
+    st.flowers.forEach((f, i) => { if (st.br.B.front < L.flowers[i]) f.on = false; });
+    if (st.openT >= .3) { st.openT = 0; const i = st.flowers.findIndex(f => !f.on); if (i >= 0 && st.br.B.front >= L.flowers[i]) { st.flowers[i].on = true; st.flowers[i].sway = 1; snd.note(i); } }
   } else { st.flowers.forEach(f => f.on = false); st.openT = .2; }
   st.flowers.forEach(f => { f.o = clamp(f.o + (f.on ? dt / .45 : -dt / 3), 0, 1); f.sway = Math.max(0, f.sway - dt * .9); });
   const allOpen = st.flowers.every(f => f.o > .95);
@@ -320,6 +326,7 @@ function step(dt) {
     f = Math.max(f, d.p === 'main' ? .12 : .35);
     const v = 58 * S1 * f + d.boost * 120 * S1; d.boost *= Math.exp(-dt * 1.4);
     d.u += v * dt / p.len;
+    if (X.wall[d.p] < Infinity) d.u = Math.min(d.u, Math.max(0, X.wall[d.p] - SR * 1.6) / p.len);
     if (d.u >= 1) {
       if (d.p === 'main') { d.p = st.gate; d.u = 0; }
       else { d.gone = .6; const pp = G.ponds[d.p]; ripple(clamp(pp.x, 30, W - 30), clamp(pp.y, 30, H - 30)); }
@@ -333,6 +340,7 @@ function step(dt) {
     const fl = f.p === 'main' ? q : (st.gate === f.p ? q : .15);
     f.u += 150 * S1 * Math.max(.08, fl) * f.k * dt / p.len;
     if (f.p !== 'main' && f.u > st.br[f.p].front + .015 && st.gate === f.p) { st.foam.splice(i, 1); continue; }
+    if (f.u * p.len > X.wall[f.p] - SR * .5) { st.foam.splice(i, 1); continue; }
     if (f.u >= 1) {
       if (f.p === 'main') { f.p = Math.random() < .9 ? st.gate : other(st.gate); f.u = 0; if (f.p !== st.gate && Math.random() < .6) st.foam.splice(i, 1); }
       else st.foam.splice(i, 1);
@@ -348,7 +356,7 @@ function step(dt) {
     rk.anim.t += dt / .38;
     if (rk.anim.t >= 1) {
       const a = rk.anim; rk.anim = null; rk.spin = 0;
-      if (a.to !== rk.at) { rk.at = a.to; st.gate = other(a.to); st.switched++; st.flowers.forEach(f => f.sway = .6); sayOnce(st.gate === 'B' ? '水跑去花田了' : '水跑去水車了'); }
+      if (a.to !== rk.at) { rk.at = a.to; st.gate = other(a.to); st.switched++; topo(); st.flowers.forEach(f => f.sway = .6); sayOnce(st.gate === 'B' ? '水跑去花田了' : '水跑去水車了'); }
       const m = G.mouth[rk.at]; drops(m.x, m.y, 6, .7);
     }
   }
@@ -358,6 +366,7 @@ function step(dt) {
     if (st.hint.k === 'rock') rk.wob = 1.6;
   }
   if (st.hint) { st.hint.t += dt; if (st.hint.t > 2) st.hint = null; }
+  stepX(dt);
 }
 
 // ---- 畫面 ----
@@ -375,6 +384,7 @@ function waterPieces() {
     const s0 = pm.len * i / n, s1 = pm.len * (i + 1) / n, mid = (s0 + s1) / 2;
     let w = wMain(mid);
     if (st.hold) w *= mid < hs ? 1 + .22 * c : .82 + .18 * qLow;
+    if (mid > X.wall.main) w *= .42;
     out.push([pm, s0, s1, w]);
   }
   for (const k of ['A', 'B']) {
@@ -561,16 +571,7 @@ function drawFlowers() {
       if (t < 1.2) { ctx.fillStyle = `rgba(80,70,120,${.55 * (1 - t / 1.2)})`; ctx.font = `bold ${Math.round(16 * S1 + 6)}px sans-serif`; ctx.fillText('z', g.x + FH * .15 + t * 10 * S1, g.y - FH * .8 - t * 22 * S1); }
     }
   });
-  // 蝴蝶
-  const bf = st.butterfly;
-  if (bf.a > 0) {
-    const c = G.flowers[1], t = bf.t, x = c.x + Math.sin(t * .9) * FH * 1.2, y = c.y - FH * 1.2 + Math.sin(t * 1.7) * FH * .35 - (1 - bf.a) * FH * 2;
-    ctx.save(); ctx.globalAlpha = bf.a; ctx.translate(x, y); const fl = .4 + .6 * Math.abs(Math.sin(t * 14));
-    ctx.fillStyle = '#ffd34d'; ctx.strokeStyle = OUT; ctx.lineWidth = 2.5 * S1;
-    for (const sx of [-1, 1]) { ctx.beginPath(); ctx.ellipse(sx * 9 * S1 * fl, -3 * S1, 10 * S1 * fl, 8 * S1, 0, 0, TAU); ctx.fill(); ctx.stroke(); ctx.beginPath(); ctx.ellipse(sx * 7 * S1 * fl, 7 * S1, 7 * S1 * fl, 5 * S1, 0, 0, TAU); ctx.fill(); ctx.stroke(); }
-    ctx.fillStyle = OUT; ctx.fillRect(-1.5 * S1, -9 * S1, 3 * S1, 20 * S1);
-    ctx.restore();
-  }
+  drawButterfly();
 }
 function duckPos() {
   const d = st.duck, p = PATH[d.p], pt = at(p, d.u * p.len);
@@ -617,11 +618,409 @@ function drawParticles() {
 function draw() {
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   ctx.drawImage(bg, 0, 0, W, H);
-  drawWater(); drawFoam(); drawMarks(); drawWaves(); drawRipples();
+  drawDug(); drawWater(); drawFoam(); drawMarks(); drawWaves(); drawRipples(); drawXObjects();
   const dragging = st.rock.drag && st.rock.drag.moved;
   if (!dragging && !st.rock.anim) drawRock();
-  drawWheel(); drawFlowers(); drawDuck(); drawParticles();
+  drawWheel(); drawFlowers(); drawTree(); drawB(); drawDuck(); drawParticles();
   if (dragging || st.rock.anim) drawRock();
+  drawTools();
+}
+
+// ==== 擴充 A：挖河、放石、築壩、落葉（docs/plans/river/DESIGN.md「下一版」） ====
+// 原本的主河、兩條支流和池塘照舊用路徑畫；另外把畫面切成粗格網，判斷「水從水源能不能走到」：
+// 河道格（主河／支流／池塘）＋孩子挖的格，扣掉石頭佔的格和大岔口石擋住的河口。
+// 水車和花田各有取水點，取水點連得到水源才算有水（原本只看大石頭在哪邊，沒挖沒放石時結果完全一樣）。
+const XART = { shovel: 'img/shovel.png', 'stone-basket': 'img/stone-basket.png', stone: 'img/stone.png', leaf: 'img/leaf.png', tree: '../town/img/tree.png' };
+for (const n in XART) { const im = new Image(); im.onload = () => { ART[n] = im; }; im.src = XART[n]; }
+ART_NAMES.push(...Object.keys(XART));
+const STONES = 6, MAXLEAF = 8;
+const X = {
+  tool: null, strokes: [], stones: [], hist: [], leaves: [], dig: null, confirm: 0, treeShake: 0, sid: 0,
+  fed: { A: true, B: false }, cap: { main: 1, A: 1, B: 0 }, wall: { main: Infinity, A: Infinity, B: Infinity }, damT: { main: 0, A: 0, B: 0 },
+  lastSay: -9, pending: null, newFlow: 0, digs: 0,
+};
+let GC = 20, GX = 0, GY = 0, NC = 0, gKind, gS, gDug, gBlk, gReach, gDist, gArr, gVis, SR = 20, BR = 30, TS = 120, TR = 34;
+const TOOLS = {};
+const cellAt = (x, y) => { const i = Math.floor(x / GC), j = Math.floor(y / GC); return i >= 0 && j >= 0 && i < GX && j < GY ? j * GX + i : -1; };
+const ccx = c => (c % GX + .5) * GC, ccy = c => (((c / GX) | 0) + .5) * GC;
+const isWaterKind = k => k >= 1 && k <= 5;
+
+function noDig(x, y) {
+  if (x < 100 && y < 100) return true;
+  if (Math.hypot(x - G.wheel.x, y - G.wheel.y) < WR * 1.15) return true;
+  for (const f of G.flowers) if (Math.hypot(x - f.x, y - (f.y - FH * .4)) < FH * .62) return true;
+  for (const k in TOOLS) if (Math.hypot(x - TOOLS[k].x, y - TOOLS[k].y) < TR + 14) return true;
+  if (Math.hypot(x - G.tree.x, y - (G.tree.y - TS * .15)) < TS * .38) return true;
+  if (L.fall && Math.abs(x - L.fall.x * W) < WM && y < at(PATH.main, PATH.main.len * .08).y) return true;
+  return false;
+}
+function xLayout() {
+  GC = Math.max(10, Math.max(W, H) / 56); GX = Math.ceil(W / GC); GY = Math.ceil(H / GC); NC = GX * GY;
+  gKind = new Uint8Array(NC); gS = new Float32Array(NC); gDug = new Uint8Array(NC); gBlk = new Uint8Array(NC);
+  gReach = new Uint8Array(NC); gDist = new Int16Array(NC); gArr = new Float32Array(NC); gVis = new Float32Array(NC);
+  SR = WB * .3; BR = WB * .42; TS = WB * 2.3; TR = Math.max(34, WB * .5);
+  if (!PORT) { const yb = H - Math.max(TR + 14, H * .075), sp = TR * 2 + 22; Object.assign(TOOLS, { shovel: { x: 22 + TR, y: yb }, basket: { x: 22 + TR + sp, y: yb }, undo: { x: 22 + TR + sp * 2, y: yb }, reset: { x: 22 + TR + sp * 3, y: yb } }); G.tree = { x: W * .3, y: H * .3 }; TOOLS.ok = { x: TOOLS.reset.x, y: TOOLS.reset.y - TR * 2 - 18 }; }
+  else { Object.assign(TOOLS, { shovel: { x: 46, y: 152 }, basket: { x: 46, y: 244 }, undo: { x: 46, y: 328 }, reset: { x: 46, y: 404 } }); G.tree = { x: W * .82, y: H * .26 }; TOOLS.ok = { x: TOOLS.reset.x + 80, y: TOOLS.reset.y }; }
+  const KN = { main: 1, A: 2, B: 3 };
+  for (let j = 0; j < GY; j++) for (let i = 0; i < GX; i++) {
+    const x = (i + .5) * GC, y = (j + .5) * GC, c = j * GX + i; let best = 1, bk = 0, bs = 0;
+    for (const k of ['main', 'A', 'B']) { const n = nearest(PATH[k], x, y), r = n.d / ((k === 'main' ? wMain(n.s) : WB) * .5); if (r < best) { best = r; bk = KN[k]; bs = n.s; } }
+    if (bk) { gKind[c] = bk; gS[c] = bs; continue; }
+    for (const k of ['A', 'B']) { const p = G.ponds[k]; if (((x - p.x) / p.rx) ** 2 + ((y - p.y) / p.ry) ** 2 < 1) gKind[c] = k === 'A' ? 4 : 5; }
+    if (!gKind[c] && noDig(x, y)) gKind[c] = 9;
+  }
+  X.leaves = [];                         // 漂著的葉子是暫時的，換方向時重新來
+  rebuild(); recompute(true); layoutB();
+}
+
+// ---- 錨點：記在「離哪條河多遠」，橫直切換時自建的水路跟著河道走，不會被清空 ----
+function anchor(x, y) {
+  let b = null; for (const k of ['main', 'A', 'B']) { const n = nearest(PATH[k], x, y); if (!b || n.d < b.d) b = { k, s: n.s, d: n.d }; }
+  const p = PATH[b.k], pt = at(p, b.s), dx = x - pt.x, dy = y - pt.y;
+  return { k: b.k, u: b.s / p.len, o: (dx * pt.nx + dy * pt.ny) / WB, t: (dx * Math.cos(pt.a) + dy * Math.sin(pt.a)) / WB };
+}
+function unanchor(a) { const p = PATH[a.k], pt = at(p, a.u * p.len); return { x: clamp(pt.x + (pt.nx * a.o + Math.cos(pt.a) * a.t) * WB, 4, W - 4), y: clamp(pt.y + (pt.ny * a.o + Math.sin(pt.a) * a.t) * WB, 4, H - 4) }; }
+function stamp(x, y, r) {
+  const i0 = Math.max(0, Math.floor((x - r) / GC)), i1 = Math.min(GX - 1, Math.floor((x + r) / GC)), j0 = Math.max(0, Math.floor((y - r) / GC)), j1 = Math.min(GY - 1, Math.floor((y + r) / GC));
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const c = j * GX + i; if (gKind[c] === 0 && Math.hypot((i + .5) * GC - x, (j + .5) * GC - y) <= r) gDug[c] = 1; }
+}
+function stampLine(a, b, r) { const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / (GC * .5))); for (let k = 0; k <= n; k++) stamp(a.x + (b.x - a.x) * k / n, a.y + (b.y - a.y) * k / n, r); }
+function rebuild() {
+  gDug.fill(0); gBlk.fill(0);
+  for (const s of X.strokes) { const P = s.pts.map(unanchor); if (P.length === 1) stamp(P[0].x, P[0].y, s.r * WB * 1.1); for (let k = 1; k < P.length; k++) stampLine(P[k - 1], P[k], s.r * WB); }
+  for (const s of X.stones) { const p = unanchor(s.a); s.x = p.x; s.y = p.y;
+    const r = SR * 1.3, i0 = Math.max(0, Math.floor((p.x - r) / GC)), i1 = Math.min(GX - 1, Math.floor((p.x + r) / GC)), j0 = Math.max(0, Math.floor((p.y - r) / GC)), j1 = Math.min(GY - 1, Math.floor((p.y + r) / GC));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const c = j * GX + i; if ((isWaterKind(gKind[c]) || gDug[c]) && Math.hypot((i + .5) * GC - p.x, (j + .5) * GC - p.y) <= r) gBlk[c] = 1; } }
+}
+function rockBlocked(c) { const k = gKind[c], rk = st.rock.at; return ((k === 2 && rk === 'A') || (k === 3 && rk === 'B')) && gS[c] < mouthS + WB * .6; }
+const passable = c => !gBlk[c] && (isWaterKind(gKind[c]) || gDug[c]) && !rockBlocked(c);
+function recompute(init) {
+  const prev = gReach.slice();
+  gReach.fill(0); gDist.fill(-1);
+  const q = new Int32Array(NC); let h = 0, t = 0;
+  let s0 = 1e9; for (let c = 0; c < NC; c++) if (gKind[c] === 1) s0 = Math.min(s0, gS[c]);
+  for (let c = 0; c < NC; c++) if (gKind[c] === 1 && gS[c] < s0 + WB * .8 && passable(c)) { gReach[c] = 1; gDist[c] = 0; q[t++] = c; }
+  while (h < t) { const c = q[h++], i = c % GX, j = (c / GX) | 0;
+    for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const ii = i + di, jj = j + dj; if (ii < 0 || jj < 0 || ii >= GX || jj >= GY) continue; const n = jj * GX + ii; if (!gReach[n] && passable(n)) { gReach[n] = 1; gDist[n] = gDist[c] + 1; q[t++] = n; } } }
+  // 新接通的溝：水頭依距離分批出現
+  let fresh = 0, d0 = 1e9; for (let c = 0; c < NC; c++) if (gReach[c] && gDug[c] && !prev[c]) { fresh++; d0 = Math.min(d0, gDist[c]); }
+  for (let c = 0; c < NC; c++) if (gReach[c] && gDug[c] && !prev[c]) gArr[c] = init ? 0 : st.T + (gDist[c] - d0) * .04;
+  // 每條水道的水走到多遠（cap 是比例，1 = 走到底）；整條被石頭擋住的地方就是壩（wall）
+  const prevWall = { ...X.wall }, mx = { main: -1, A: -1, B: -1 }, KK = ['', 'main', 'A', 'B'];
+  for (let c = 0; c < NC; c++) if (gReach[c] && gKind[c] >= 1 && gKind[c] <= 3) { const k = KK[gKind[c]]; if (gS[c] > mx[k]) mx[k] = gS[c]; }
+  for (const k of ['main', 'A', 'B']) {
+    const len = PATH[k].len, endOk = mx[k] > len - WB * .9 || (k !== 'main' && reachPond(k));
+    X.cap[k] = mx[k] < 0 ? 0 : endOk ? 1 : clamp((mx[k] - SR * .3) / len, 0, 1);
+    X.wall[k] = X.cap[k] > 0 && X.cap[k] < 1 ? X.cap[k] * len : Infinity;
+  }
+  X.fed = { A: X.cap.A * PATH.A.len >= PATH.A.len * L.wheel - WB * .2, B: X.cap.B >= L.flowers[0] };
+  if (init) return;
+  if (fresh) { X.newFlow = 1; snd.splash(); say2('小河通了'); }
+  // 堵了一陣子再打開：從原本的壩那裡衝出一陣浪
+  for (const k of ['main', 'A', 'B']) {
+    if (X.damT[k] > 1.5 && prevWall[k] < Infinity && X.cap[k] * PATH[k].len > prevWall[k] + WB) releaseDam(k, prevWall[k]);
+    if (X.wall[k] === Infinity) X.damT[k] = 0;
+  }
+}
+function reachPond(k) { const pk = k === 'A' ? 4 : 5; for (let c = 0; c < NC; c++) if (gKind[c] === pk && gReach[c]) return true; return false; }
+function capFront(k) { return X.cap[k]; }
+function releaseDam(k, s) {
+  const p = PATH[k], u = Math.max(0, s - SR) / p.len; st.waves.push({ p: k, u, pu: u, str: .85 });
+  if (k === 'main') st.rel = { t: 0, peak: 2.2, q0: st.q };
+  const pt = at(p, s); drops(pt.x, pt.y, 14, 1.1); ripple(pt.x, pt.y, 1.6); snd.whoosh(.8); Kid.vib(30);
+  for (const lf of X.leaves) lf.boost = 1.6;
+  say2('嘩，水衝出來了');
+}
+// 新台詞：事件成立約半秒才播；和舊台詞共用冷卻，至少隔四秒；過時就丟掉，不打斷正在播的
+function say2(k) { if (st.said[k] || (X.pending && X.pending.k === k)) return; X.pending = { k, t: st.T + .5, exp: st.T + 3.5 }; }
+
+// ---- 石頭：沿河寬吸附（主河寬，位置多一點），也可以放在挖好的溝裡 ----
+function snapStone(x, y, self) {
+  let b = null;
+  for (const k of ['main', 'A', 'B']) { const n = nearest(PATH[k], x, y), w = k === 'main' ? wMain(n.s) : WB; if (n.d < w * .5 + GC && (!b || n.d < b.d)) b = { k, s: n.s, d: n.d, w }; }
+  let out = null;
+  if (b && b.s > PATH[b.k].len * (b.k === 'main' ? .1 : .02)) {
+    const p = PATH[b.k], pt = at(p, b.s), off = (x - pt.x) * pt.nx + (y - pt.y) * pt.ny;
+    const n = Math.max(2, Math.round(b.w / (SR * 1.65))), step = (b.w - SR * 1.1) / (n - 1); let bo = 0, bd = 1e9;
+    for (let i = 0; i < n; i++) { const o = -b.w / 2 + SR * .55 + i * step; if (Math.abs(o - off) < bd) { bd = Math.abs(o - off); bo = o; } }
+    out = { x: pt.x + pt.nx * bo, y: pt.y + pt.ny * bo };
+  } else { const c = cellAt(x, y); if (c >= 0 && gDug[c]) out = { x: ccx(c), y: ccy(c) }; }
+  if (out && X.stones.some(s => s !== self && Math.hypot(s.x - out.x, s.y - out.y) < SR * 1.2)) return null;
+  return out;
+}
+function addStone(p) { const s = { id: ++X.sid, a: anchor(p.x, p.y), x: p.x, y: p.y, pop: 1 }; X.stones.push(s); X.hist.push({ t: 'add', id: s.id }); splashAt(p); return s; }
+function splashAt(p) { drops(p.x, p.y, 7, .8); ripple(p.x, p.y); snd.splash(); }
+function stoneAt(x, y) { for (let i = X.stones.length - 1; i >= 0; i--) { const s = X.stones[i]; if (Math.hypot(x - s.x, y - (s.y - SR * .3)) < Math.max(SR * 1.2, 30)) return s; } return null; }
+const stonesLeft = () => STONES - X.stones.length;
+function topo() { rebuild(); recompute(false); }
+
+// ---- 落葉：點樹落一兩片，掉進最近的水，順著水往下漂 ----
+function nearestWet(x, y, river) { let b = -1, bd = 1e9; for (let c = 0; c < NC; c++) { if (!gReach[c] || gKind[c] === 4 || gKind[c] === 5 || (river && gDug[c])) continue; const d = Math.hypot(ccx(c) - x, ccy(c) - y); if (d < bd) { bd = d; b = c; } } return b; }
+function dropLeaves() {
+  X.treeShake = 1; Kid.noise(.35, 2500, .6, .08, 0, 'highpass', 1500);
+  const n = 1 + (Math.random() < .5 ? 1 : 0);
+  for (let k = 0; k < n; k++) {
+    const c = nearestWet(G.tree.x + R(-1, 1) * WB * .6, G.tree.y + WB * .4, true); if (c < 0) return;
+    if (X.leaves.length >= MAXLEAF) X.leaves.shift();
+    const sx = G.tree.x + R(-.35, .35) * TS, sy = G.tree.y - TS * R(.45, .7);
+    X.leaves.push({ sx, sy, x: sx, y: sy, c, tx: ccx(c), ty: ccy(c), fall: -k * .25, rot: R(0, TAU), spin: R(-2, 2), boost: 0, pond: 0, viaDug: false, stuck: 0 });
+  }
+}
+function leafLand(lf, c) {
+  lf.c = c; lf.n = null;
+  const k = gKind[c];
+  if (k === 4 || k === 5) { lf.pond = .01; return; }
+  if (k >= 1 && k <= 3 && !gDug[c]) { lf.k = ['', 'main', 'A', 'B'][k]; const n = nearest(PATH[lf.k], lf.x, lf.y), pt = at(PATH[lf.k], n.s), w = wAt(lf.k, n.s); lf.s = n.s; lf.off = clamp(((lf.x - pt.x) * pt.nx + (lf.y - pt.y) * pt.ny) / w, -.32, .32); }
+  else lf.k = null;
+}
+function leafNext(c, lf) {
+  const i = c % GX, j = (c / GX) | 0; let best = -1, bs = -1;
+  for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const ii = i + di, jj = j + dj; if (ii < 0 || jj < 0 || ii >= GX || jj >= GY) continue; const n = jj * GX + ii;
+    if (!gReach[n] || gDist[n] !== gDist[c] + 1) continue;
+    let w = 0; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const m = (jj + b) * GX + ii + a; if (ii + a >= 0 && ii + a < GX && jj + b >= 0 && jj + b < GY && gReach[m]) w++; }
+    const sc = w + (lf.di === di && lf.dj === dj ? .6 : 0) + Math.random() * .3; if (sc > bs) { bs = sc; best = n; lf.ndi = di; lf.ndj = dj; } }
+  return best;
+}
+function stepX(dt) {
+  X.treeShake = Math.max(0, X.treeShake - dt * 2); X.confirm = Math.max(0, X.confirm - dt); X.newFlow = Math.max(0, X.newFlow - dt);
+  for (const s of X.stones) s.pop = Math.max(0, (s.pop || 0) - dt * 3);
+  for (let c = 0; c < NC; c++) if (gDug[c]) gVis[c] += ((gReach[c] && st.T >= gArr[c] ? 1 : 0) - gVis[c]) * Math.min(1, dt * 5);
+  // 堵住的時間（開著的支流或主河被石頭擋住）
+  for (const k of ['main', 'A', 'B']) if (X.wall[k] < Infinity) X.damT[k] += dt;
+  // 葉子：在河上順著河道漂（像小鴨），在挖的溝裡順著水路格子走
+  for (let i = X.leaves.length - 1; i >= 0; i--) {
+    const lf = X.leaves[i];
+    if (lf.fall < 1) { lf.fall += dt / .9; const k = clamp(lf.fall, 0, 1); lf.x = lf.sx + (lf.tx - lf.sx) * k + Math.sin(k * 9) * WB * .25 * (1 - k); lf.y = lf.sy + (lf.ty - lf.sy) * k * k; lf.rot += lf.spin * dt; if (lf.fall >= 1) { ripple(lf.x, lf.y, .7); Kid.tone(900, .06, 'sine', .05); leafLand(lf, lf.c); } continue; }
+    if (lf.pond) { lf.pond += dt; if (lf.pond > 3) X.leaves.splice(i, 1); continue; }
+    lf.boost = Math.max(0, lf.boost - dt * .7);
+    if (lf.k) {
+      const p = PATH[lf.k], fl = lf.k === 'main' ? st.q : (X.cap[lf.k] > 0 ? st.q : .2);
+      lf.s += (46 * S1 * Math.max(.25, Math.min(1.4, fl)) + lf.boost * 140 * S1) * dt;
+      const lim = X.wall[lf.k] - SR * 1.4; if (lf.s > lim) lf.s = lim;
+      if (lf.s >= p.len) { if (lf.k === 'main') { const g = X.cap[st.gate] > 0 ? st.gate : other(st.gate); lf.k = g; lf.s = 0; } else { lf.pond = .01; continue; } }
+      const pt = at(PATH[lf.k], lf.s), w = wAt(lf.k, lf.s); lf.x = pt.x + pt.nx * lf.off * w; lf.y = pt.y + pt.ny * lf.off * w;
+      lf.rot += (pt.a + Math.sin(st.T * 1.3 + i) * .4 - lf.rot) * Math.min(1, dt * 1.2);
+      continue;
+    }
+    if (!gReach[lf.c]) { const c = nearestWet(lf.x, lf.y); if (c < 0) continue; leafLand(lf, c); continue; }
+    if (lf.n == null || !gReach[lf.n]) { lf.n = leafNext(lf.c, lf); lf.di = lf.ndi; lf.dj = lf.ndj; }
+    if (lf.n == null || lf.n < 0) { lf.n = null; lf.x += (ccx(lf.c) - lf.x) * dt * 2; lf.y += (ccy(lf.c) - lf.y) * dt * 2; continue; }
+    const tx = ccx(lf.n), ty = ccy(lf.n), dx = tx - lf.x, dy = ty - lf.y, d = Math.hypot(dx, dy), v = GC * (2.6 + 4 * lf.boost);
+    if (d <= v * dt) { lf.x = tx; lf.y = ty; lf.c = lf.n; lf.n = null; if (!gDug[lf.c]) leafLand(lf, lf.c); } else { lf.x += dx / d * v * dt; lf.y += dy / d * v * dt; }
+    lf.rot += (Math.atan2(dy, dx) - lf.rot) * Math.min(1, dt * 1.5);
+  }
+  // 浪頭經過時把葉子一起沖走
+  for (const w of st.waves) { const p = PATH[w.p], pt = at(p, w.u * p.len); for (const lf of X.leaves) if (lf.fall >= 1 && Math.hypot(lf.x - pt.x, lf.y - pt.y) < WB * 1.2) lf.boost = Math.max(lf.boost, 1.2); }
+  stepB(dt);
+  if (X.pending && st.T >= X.pending.t) { if (st.T - X.lastSay >= 4) { const k = X.pending.k; X.pending = null; sayOnce(k); } else if (st.T > X.pending.exp) X.pending = null; }
+}
+
+// ---- 畫面 ----
+function drawDug() {
+  const blob = (r, test) => { ctx.beginPath(); for (let c = 0; c < NC; c++) if (gDug[c] && test(c)) { const x = ccx(c), y = ccy(c); ctx.moveTo(x + r, y); ctx.arc(x, y, r, 0, TAU); } ctx.fill(); };
+  ctx.fillStyle = '#b89558'; blob(GC * 1.05, () => true);
+  ctx.fillStyle = '#d9b97a'; blob(GC * .86, () => true);
+  ctx.fillStyle = '#4cb6de'; blob(GC * .8, c => gVis[c] > .5);
+  // 水面上幾道流動的白線
+  ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 2.5 * S1 + 1; ctx.lineCap = 'round'; ctx.beginPath();
+  for (let c = 0; c < NC; c++) if (gDug[c] && gVis[c] > .5 && (c * 7919) % 5 === 0) { const ph = ((st.T * .8 + (c % 13) * .37) % 1) * GC, x = ccx(c) - GC * .4 + ph * .4, y = ccy(c) + ((c % 3) - 1) * GC * .25; ctx.moveTo(x, y); ctx.lineTo(x + GC * .45, y); }
+  ctx.stroke();
+  // 新接通時水頭冒白泡
+  ctx.fillStyle = 'rgba(255,255,255,.8)';
+  ctx.beginPath(); for (let c = 0; c < NC; c++) if (gDug[c] && gReach[c] && gVis[c] > .1 && gVis[c] < .9) { ctx.moveTo(ccx(c) + GC * .3, ccy(c)); ctx.arc(ccx(c), ccy(c), GC * .3, 0, TAU); } ctx.fill();
+  const D = X.dig; if (D && D.pts.length) { ctx.strokeStyle = 'rgba(150,100,55,.55)'; ctx.lineWidth = BR * 2; ctx.lineCap = ctx.lineJoin = 'round'; ctx.beginPath(); ctx.moveTo(D.pts[0].x, D.pts[0].y); for (const p of D.pts) ctx.lineTo(p.x, p.y); if (D.pts.length === 1) ctx.lineTo(D.pts[0].x + .1, D.pts[0].y); ctx.stroke(); }
+}
+function drawStone(x, y, lifted, pop, dam) {
+  const s = SR * 2.9 * (1 + (pop || 0) * .25 * Math.sin((pop || 0) * 9)), wob = dam ? Math.sin(st.T * 18) * .06 : 0;
+  ctx.fillStyle = lifted ? 'rgba(0,0,0,.16)' : 'rgba(255,255,255,.55)'; ctx.beginPath(); ctx.ellipse(x, y + SR * .25, SR * .95, SR * .28, 0, 0, TAU); ctx.fill();
+  ctx.save(); ctx.translate(x, y + SR * .35 - (lifted ? SR * .2 : 0)); ctx.rotate(wob);
+  if (!sprite('stone', 0, 0, s, 'bottom')) { ctx.fillStyle = '#b5a48f'; ctx.strokeStyle = OUT; ctx.lineWidth = 3 * S1; ctx.beginPath(); ctx.ellipse(0, -SR * .45, SR, SR * .7, 0, 0, TAU); ctx.fill(); ctx.stroke(); }
+  ctx.restore();
+}
+function drawXObjects() {
+  for (const s of X.stones) { if (s.drag) continue; const k = s.a.k, dam = X.damT[k] > .3 && Math.abs(nearest(PATH[k], s.x, s.y).s - X.wall[k]) < SR * 3; drawStone(s.x, s.y, false, s.pop, dam);
+    if (dam) { ctx.fillStyle = 'rgba(255,255,255,.85)'; for (let i = 0; i < 3; i++) { const a = st.T * 6 + i * 2.1 + s.id; ctx.beginPath(); ctx.arc(s.x + Math.cos(a) * SR * .6, s.y - SR * .8 - Math.abs(Math.sin(a)) * SR * .5, 2.5 * S1 + 1, 0, TAU); ctx.fill(); } } }
+  for (const lf of X.leaves) { const fade = lf.pond > 2 ? 3 - lf.pond : 1; ctx.save(); ctx.globalAlpha = clamp(fade, 0, 1); ctx.translate(lf.x, lf.y + (lf.fall >= 1 ? Math.sin(st.T * 3 + lf.rot) * 2 : 0)); ctx.rotate(lf.rot);
+    const s = WB * .62; if (!sprite('leaf', 0, 0, s, 'center')) { ctx.fillStyle = '#7cc35a'; ctx.beginPath(); ctx.ellipse(0, 0, s * .4, s * .22, 0, 0, TAU); ctx.fill(); } ctx.restore(); }
+}
+function drawTree() {
+  const t = G.tree, sh = X.treeShake ? Math.sin(st.T * 30) * .05 * X.treeShake : 0;
+  ctx.save(); ctx.translate(t.x, t.y); ctx.rotate(sh); if (!sprite('tree', 0, 0, TS, 'bottom')) { ctx.fillStyle = '#5a9e3e'; ctx.beginPath(); ctx.arc(0, -TS * .6, TS * .35, 0, TAU); ctx.fill(); } ctx.restore();
+}
+function drawTools() {
+  const btn = (p, on) => { ctx.fillStyle = on ? '#fff3c4' : 'rgba(255,255,255,.82)'; ctx.beginPath(); ctx.arc(p.x, p.y, TR, 0, TAU); ctx.fill(); ctx.lineWidth = on ? 5 : 3; ctx.strokeStyle = on ? OUT : 'rgba(74,50,34,.35)'; ctx.stroke(); };
+  const T = TOOLS;
+  btn(T.shovel, X.tool === 'shovel'); sprite('shovel', T.shovel.x, T.shovel.y + TR * .72, TR * 1.6, 'bottom');
+  btn(T.basket, X.tool === 'stone'); sprite('stone-basket', T.basket.x, T.basket.y + TR * .7, TR * 1.65, 'bottom');
+  ctx.fillStyle = OUT; ctx.font = `bold ${Math.round(TR * .5)}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (let i = 0; i < stonesLeft(); i++) { ctx.fillStyle = '#b5a48f'; ctx.beginPath(); ctx.arc(T.basket.x - TR * .75 + i * TR * .3, T.basket.y - TR - 7, 4.5, 0, TAU); ctx.fill(); }
+  ctx.globalAlpha = X.hist.length ? 1 : .4; btn(T.undo, false); ctx.font = `${Math.round(TR * 1.05)}px "Apple Color Emoji","Noto Color Emoji",sans-serif`; ctx.fillText('↩️', T.undo.x, T.undo.y + 2); ctx.globalAlpha = 1;
+  ctx.globalAlpha = .7; btn(T.reset, false); ctx.fillText('🌱', T.reset.x, T.reset.y + 2); ctx.globalAlpha = 1;
+  if (X.resetHold) { ctx.strokeStyle = '#4caf50'; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(T.reset.x, T.reset.y, TR + 5, -Math.PI / 2, -Math.PI / 2 + TAU * Math.min(1, (performance.now() - X.resetHold) / 1000)); ctx.stroke(); }
+  if (X.confirm > 0) { ctx.fillStyle = '#d8f5c8'; ctx.beginPath(); ctx.arc(T.ok.x, T.ok.y, TR, 0, TAU); ctx.fill(); ctx.strokeStyle = OUT; ctx.lineWidth = 4; ctx.stroke(); ctx.fillText('✅', T.ok.x, T.ok.y + 2); }
+  for (const s of X.stones) if (s.drag) drawStone(s.x, s.y, true);
+  const pv = X.preview; if (pv) { ctx.save(); ctx.setLineDash([8, 7]); ctx.strokeStyle = pv.ok ? 'rgba(255,255,255,.95)' : 'rgba(255,255,255,.4)'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(pv.x, pv.y - SR * .2, SR * 1.15, 0, TAU); ctx.stroke(); ctx.restore(); }
+  ctx.textAlign = 'start'; ctx.textBaseline = 'alphabetic';
+}
+
+// ---- 觸控：首頁與工具 → 已選工具 → 可拖物 → 原本河面 ----
+const hitT = (k, x, y) => TOOLS[k] && Math.hypot(x - TOOLS[k].x, y - TOOLS[k].y) < TR + 8;
+function xDown(e) {
+  const x = e.clientX, y = e.clientY, id = e.pointerId;
+  const grab = kind => { ptrs.set(id, kind); try { cv.setPointerCapture(id); } catch (er) {} return true; };
+  if (X.confirm > 0 && hitT('ok', x, y)) { X.confirm = 0; X.strokes = []; X.stones = []; X.hist = []; X.leaves = []; X.damT = { main: 0, A: 0, B: 0 }; topo(); snd.splash(); return true; }
+  if (hitT('shovel', x, y)) { X.tool = X.tool === 'shovel' ? null : 'shovel'; Kid.tone(700, .06, 'sine', .08); return true; }
+  if (hitT('basket', x, y)) { if (!stonesLeft()) { Kid.tone(300, .1, 'sine', .08, .8); return true; } X.sdown = { id, x0: x, y0: y }; return grab('basket'); }
+  if (hitT('undo', x, y)) { undo(); return true; }
+  if (hitT('reset', x, y)) { X.resetHold = performance.now(); clearTimeout(X.rt); X.rt = setTimeout(() => { if (X.resetHold) { X.resetHold = null; X.confirm = 4; Kid.tone(500, .1, 'sine', .1); } }, 1000); return grab('reset'); }
+  if (X.tool === 'shovel' && !X.dig) { X.dig = { id, pts: [{ x, y }] }; snd.drip(); return grab('dig'); }
+  if (X.tool === 'stone') { X.tool = null; const p = snapStone(x, y); if (p && stonesLeft()) { addStone(p); topo(); } else Kid.tone(300, .1, 'sine', .08, .8); return true; }
+  const s = stoneAt(x, y); if (s && !s.drag) { s.drag = { id, x0: x, y0: y, moved: false, from: s.a }; X.dragStone = s; Kid.tone(200, .08, 'triangle', .1); return grab('stone'); }
+  if (bfTap(x, y)) return true;
+  if (hitFrog(x, y)) { frogTap(); return true; }
+  if (hitSnail(x, y)) { snailTap(); return true; }
+  if (Math.hypot(x - G.tree.x, y - (G.tree.y - TS * .62)) < TS * .42) { dropLeaves(); return true; }
+  return false;
+}
+function xMove(e, kind) {
+  const x = e.clientX, y = e.clientY;
+  if (kind === 'dig') { const D = X.dig, l = D.pts[D.pts.length - 1]; if (Math.hypot(x - l.x, y - l.y) > GC * .45) { D.pts.push({ x, y }); if (D.pts.length % 6 === 0) Kid.noise(.08, 400, 1, .05); } return true; }
+  if (kind === 'stone') { const s = X.stones.find(q => q.drag && q.drag.id === e.pointerId); if (!s) return true; if (Math.hypot(x - s.drag.x0, y - s.drag.y0) > 12) s.drag.moved = true; if (s.drag.moved) { s.x = x; s.y = y + SR * .3; const p = snapStone(x, y, s); X.preview = p ? { ...p, ok: true } : { x, y, ok: false }; } return true; }
+  if (kind === 'basket') { const d = X.sdown; if (d && Math.hypot(x - d.x0, y - d.y0) > 14) { // 從石籃直接拖出一顆
+      const s = { id: ++X.sid, a: null, x, y, drag: { id: e.pointerId, x0: d.x0, y0: d.y0, moved: true, from: null, fresh: true }, pop: 0 }; X.stones.push(s); ptrs.set(e.pointerId, 'stone'); X.sdown = null; }
+    return true; }
+  return kind === 'reset';
+}
+function xEnd(id, kind, cancelled) {
+  X.preview = null;
+  if (kind === 'reset') { X.resetHold = null; clearTimeout(X.rt); return; }
+  if (kind === 'basket') { if (!cancelled && X.sdown) { X.tool = X.tool === 'stone' ? null : 'stone'; Kid.tone(700, .06, 'sine', .08); } X.sdown = null; return; }
+  if (kind === 'dig') { const D = X.dig; X.dig = null; if (cancelled || !D) return; commitDig(D); return; }
+  if (kind === 'stone') {
+    const s = X.stones.find(q => q.drag && q.drag.id === id); if (!s) return; const d = s.drag; s.drag = null;
+    if (cancelled) { if (d.fresh) X.stones.splice(X.stones.indexOf(s), 1); else { const p = unanchor(s.a); s.x = p.x; s.y = p.y; } return; }
+    if (!d.moved) { X.stones.splice(X.stones.indexOf(s), 1); X.hist.push({ t: 'del', a: s.a, id: s.id }); Kid.tone(500, .08, 'sine', .1, 1.3); topo(); return; }   // 點一下收回石籃
+    const p = snapStone(s.x, s.y - SR * .3, s);
+    if (p) { s.a = anchor(p.x, p.y); s.x = p.x; s.y = p.y; s.pop = 1; X.hist.push(d.fresh ? { t: 'add', id: s.id } : { t: 'move', id: s.id, a: d.from }); splashAt(p); }
+    else { X.stones.splice(X.stones.indexOf(s), 1); if (!d.fresh) X.hist.push({ t: 'del', a: d.from, id: s.id }); Kid.tone(500, .08, 'sine', .1, 1.3); }   // 放到草地上：回石籃
+    topo();
+  }
+}
+function commitDig(D) {
+  const P = D.pts.slice(), r = BR;
+  // 筆畫頭尾離水邊不遠就自動接通
+  const wetNear = (p, rad) => { let b = null, bd = rad; const i0 = Math.max(0, Math.floor((p.x - rad) / GC)), i1 = Math.min(GX - 1, Math.floor((p.x + rad) / GC)), j0 = Math.max(0, Math.floor((p.y - rad) / GC)), j1 = Math.min(GY - 1, Math.floor((p.y + rad) / GC));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const c = j * GX + i; if (!(isWaterKind(gKind[c]) || (gDug[c] && gReach[c]))) continue; const dd = Math.hypot((i + .5) * GC - p.x, (j + .5) * GC - p.y); if (dd < bd) { bd = dd; b = { x: (i + .5) * GC, y: (j + .5) * GC, d: dd }; } } return b; };
+  const a = wetNear(P[0], r * 1.9), b = P.length > 1 ? wetNear(P[P.length - 1], r * 1.9) : null;
+  if (a && a.d > r * .6) P.unshift({ x: a.x, y: a.y }); if (b && b.d > r * .6) P.push({ x: b.x, y: b.y });
+  X.strokes.push({ pts: P.map(p => anchor(p.x, p.y)), r: r / WB }); X.hist.push({ t: 'dig' }); X.digs++;
+  X.tool = null; Kid.noise(.25, 500, 1, .1); topo();
+}
+function undo() {
+  const h = X.hist.pop(); if (!h) { Kid.tone(300, .1, 'sine', .06, .8); return; }
+  if (h.t === 'dig') X.strokes.pop();
+  else if (h.t === 'add') { const i = X.stones.findIndex(s => s.id === h.id); if (i >= 0) X.stones.splice(i, 1); }
+  else if (h.t === 'del') X.stones.push({ id: h.id, a: h.a, x: 0, y: 0, pop: 1 });
+  else if (h.t === 'move') { const s = X.stones.find(q => q.id === h.id); if (s) s.a = h.a; }
+  Kid.tone(600, .1, 'sine', .1, .6); topo();
+}
+
+// ==== 擴充 B：青蛙、蝸牛、會停在花上的蝴蝶 ====
+const BART = { frog: '../town/img/frog.png', 'frog-jump': 'img/frog-jump.png', snail: 'img/snail.png', 'snail-hide': 'img/snail-hide.png' };
+for (const n in BART) { const im = new Image(); im.onload = () => { ART[n] = im; }; im.src = BART[n]; }
+ART_NAMES.push(...Object.keys(BART));
+const FROGHOME = { land: { k: 'main', u: .36, o: 1.05 }, port: { k: 'main', u: .86, o: -1.15 } };
+const SNAILWAY = { land: [[.4, .9], [.47, .84]], port: [[.42, .87], [.56, .84]] };
+const BX = { frog: { st: 'sit', x: 0, y: 0, t: 0, from: null, to: null, dir: 1, nod: 0, splashes: 0 }, snail: { x: 0, y: 0, dir: 1, hide: 0, twitch: 0, way: null, u: 0 } };
+let FS = 60, NS = 50;
+const isWetCell = c => c >= 0 && gReach[c] && !gBlk[c];
+const isDryCell = c => c >= 0 && gKind[c] === 0 && !gDug[c];
+function dryNear(x, y, maxR) {   // 最近的乾草地（不是河、不是溝）
+  let b = null, bd = 1e9; const r = maxR || WB * 3, i0 = Math.max(0, Math.floor((x - r) / GC)), i1 = Math.min(GX - 1, Math.floor((x + r) / GC)), j0 = Math.max(0, Math.floor((y - r) / GC)), j1 = Math.min(GY - 1, Math.floor((y + r) / GC));
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const c = j * GX + i; if (!isDryCell(c)) continue; let ok = true; for (const [a, b2] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const n = (j + b2) * GX + i + a; if (i + a < 0 || i + a >= GX || j + b2 < 0 || j + b2 >= GY || !(gKind[n] === 0 || gKind[n] === 9) || gDug[n]) ok = false; } if (!ok) continue; const d = Math.hypot(ccx(c) - x, ccy(c) - y); if (d < bd) { bd = d; b = { x: ccx(c), y: ccy(c) + GC * .4 }; } }
+  return b;
+}
+function wetNear(x, y, maxR) { let b = null, bd = maxR || WB * 3.2; for (let c = 0; c < NC; c++) { if (!isWetCell(c) || gKind[c] === 4 || gKind[c] === 5) continue; const d = Math.hypot(ccx(c) - x, ccy(c) - y); if (d < bd) { bd = d; b = { x: ccx(c), y: ccy(c) }; } } return b; }
+function layoutB() {
+  FS = WB * 1.05; NS = WB * .75;
+  const fh = FROGHOME[PORT ? 'port' : 'land'], p = unanchor({ k: fh.k, u: fh.u, o: fh.o, t: 0 }), f = BX.frog;
+  f.home = dryNear(p.x, p.y) || p; Object.assign(f, { st: 'sit', x: f.home.x, y: f.home.y, t: 0 });
+  const sw = SNAILWAY[PORT ? 'port' : 'land'], n = BX.snail; n.way = sw.map(([a, b]) => ({ x: a * W, y: b * H })); n.u = 0; n.x = n.way[0].x; n.y = n.way[0].y; n.dir = 1;
+}
+// 青蛙：點一下跳向最近的水；落水濺水圈，探頭一下再爬回岸。附近沒水就在草地上跳一下
+function frogTap() {
+  const f = BX.frog; if (f.st !== 'sit') return false;
+  const w = wetNear(f.x, f.y);
+  if (w) { f.from = { x: f.x, y: f.y }; f.to = w; f.st = 'jump'; f.t = 0; f.water = true; }
+  else { f.from = { x: f.x, y: f.y }; const g = dryNear(f.x + R(-1, 1) * FS, f.y + R(-.4, .4) * FS, FS * 1.2) || f.from; f.to = g; f.st = 'jump'; f.t = 0; f.water = false; }
+  f.dir = f.to.x >= f.x ? 1 : -1; Kid.tone(420, .12, 'sine', .1, 1.9); Kid.vib(10); return true;
+}
+function stepB(dt) {
+  const f = BX.frog; f.nod = Math.max(0, f.nod - dt * 2);
+  if (f.st === 'sit') { const c = cellAt(f.x, f.y - GC * .4); if (c >= 0 && (gDug[c] || isWetCell(c))) { const g = dryNear(f.x, f.y, WB * 6); if (g) { f.from = { x: f.x, y: f.y }; f.to = g; f.home = g; f.st = 'jump'; f.t = 0; f.water = false; f.dir = g.x >= f.x ? 1 : -1; } } }   // 腳下被挖空：換岸
+  else if (f.st === 'jump') {
+    f.t += dt / .55; const k = Math.min(1, f.t), h = Math.hypot(f.to.x - f.from.x, f.to.y - f.from.y);
+    f.x = f.from.x + (f.to.x - f.from.x) * k; f.y = f.from.y + (f.to.y - f.from.y) * k - Math.sin(k * Math.PI) * (FS * .7 + h * .25);
+    if (k >= 1) {
+      if (f.water) { f.st = 'swim'; f.t = 0; ripple(f.x, f.y, 1.3); drops(f.x, f.y, 12, 1); snd.splash(); Kid.vib(14); f.splashes++; say2('青蛙跳下去囉'); }
+      else { f.st = 'sit'; f.home = { x: f.x, y: f.y }; f.nod = 1; }
+    }
+  } else if (f.st === 'swim') {
+    f.t += dt;
+    const c = cellAt(f.x, f.y); if (f.t > 1.5 || !isWetCell(c)) { const g = dryNear(f.x, f.y, WB * 5) || f.home; f.from = { x: f.x, y: f.y }; f.to = g; f.home = g; f.st = 'jump'; f.t = 0; f.water = false; f.dir = g.x >= f.x ? 1 : -1; }
+    else { f.y += Math.sin(st.T * 4) * .15; if (Math.random() < dt * 1.5) ripple(f.x, f.y, .6); }
+  }
+  // 蝸牛：在兩點間慢慢爬；前面是水就觸角一抖、轉頭
+  const n = BX.snail;
+  if (n.hide > 0) n.hide -= dt;
+  else {
+    n.twitch = Math.max(0, n.twitch - dt);
+    const a = n.way[0], b = n.way[1], L2 = Math.hypot(b.x - a.x, b.y - a.y) || 1, v = 9 * S1 / L2;
+    const nu = n.u + n.dir * v * dt, nx = a.x + (b.x - a.x) * nu, ny = a.y + (b.y - a.y) * nu, ahead = cellAt(nx + n.dir * Math.sign(b.x - a.x || 1) * NS * .55, ny - GC * .3);
+    if (n.twitch <= 0 && ahead >= 0 && (gDug[ahead] || isWetCell(ahead))) { n.twitch = .8; n.dir *= -1; Kid.tone(1200, .05, 'sine', .04, 1.3); }
+    else if (n.twitch <= 0) { n.u = nu; if (n.u >= 1) { n.u = 1; n.dir = -1; } if (n.u <= 0) { n.u = 0; n.dir = 1; } n.x = nx; n.y = ny; }
+    // 被挖到腳下：搬到最近的乾地
+    const c = cellAt(n.x, n.y - GC * .3); if (c >= 0 && (gDug[c] || isWetCell(c))) { const g = dryNear(n.x, n.y, WB * 6); if (g) { n.x = g.x; n.y = g.y; n.way = [{ x: g.x - WB * .8, y: g.y }, { x: g.x + WB * .8, y: g.y }]; n.u = .5; } }
+  }
+  // 蝴蝶：花全開時飛來停在一朵上，點牠飛去下一朵；花合起來前飛走
+  const bf = st.butterfly; if (bf.perch == null) { bf.perch = 1; bf.from = null; bf.fk = 1; }
+  bf.fk = Math.min(1, (bf.fk || 0) + dt / .7);
+}
+function bfPos() {
+  const bf = st.butterfly, g = G.flowers[bf.perch], to = { x: g.x + FH * .05, y: g.y - FH * .92 };
+  if (bf.fk >= 1 || !bf.from) return { ...to, land: bf.fk >= 1 };
+  const k = smooth(bf.fk); return { x: bf.from.x + (to.x - bf.from.x) * k, y: bf.from.y + (to.y - bf.from.y) * k - Math.sin(k * Math.PI) * FH * .8, land: false };
+}
+function bfTap(x, y) {
+  const bf = st.butterfly; if (bf.a < .5) return false; const p = bfPos(); if (Math.hypot(x - p.x, y - (p.y - 8 * S1)) > Math.max(34, 26 * S1)) return false;
+  bf.from = { x: p.x, y: p.y }; bf.perch = (bf.perch + 1) % 3; bf.fk = 0; Kid.tone(1000, .08, 'sine', .06, 1.5); return true;
+}
+function hitFrog(x, y) { const f = BX.frog; return f.st === 'sit' && Math.hypot(x - f.x, y - (f.y - FS * .35)) < Math.max(FS * .55, 34); }
+function hitSnail(x, y) { const n = BX.snail; return Math.hypot(x - n.x, y - (n.y - NS * .3)) < Math.max(NS * .6, 32); }
+function snailTap() { const n = BX.snail; n.hide = 2.2; Kid.tone(240, .1, 'triangle', .08, .7); }
+function drawB() {
+  const f = BX.frog;
+  ctx.save(); ctx.translate(f.x, f.y); if (f.dir < 0) ctx.scale(-1, 1);
+  if (f.st === 'swim') {   // 只露出上半身
+    ctx.beginPath(); ctx.rect(-FS, -FS * 1.2, FS * 2, FS * .95); ctx.clip();
+    sprite('frog', 0, FS * .45, FS, 'bottom');
+  } else if (f.st === 'jump') { ctx.rotate((f.t < .5 ? -.25 : .2)); if (!sprite('frog-jump', 0, FS * .1, FS * 1.15, 'bottom')) sprite('frog', 0, 0, FS, 'bottom'); }
+  else { const sq = 1 - .08 * Math.sin(f.nod * 10) * f.nod; ctx.scale(1, sq); ctx.fillStyle = 'rgba(0,0,0,.12)'; ctx.beginPath(); ctx.ellipse(0, -2, FS * .38, FS * .1, 0, 0, TAU); ctx.fill(); sprite('frog', 0, 0, FS, 'bottom'); }
+  ctx.restore();
+  const n = BX.snail; ctx.save(); ctx.translate(n.x, n.y); const dirx = (n.way[1].x - n.way[0].x) * n.dir; if (dirx < 0) ctx.scale(-1, 1);
+  if (n.twitch > 0) ctx.rotate(Math.sin(n.twitch * 30) * .05);
+  if (n.hide > 0 && n.hide > .4) sprite('snail-hide', 0, 0, NS, 'bottom'); else sprite('snail', 0, 0, NS, 'bottom');
+  ctx.restore();
+}
+function drawButterfly() {
+  const bf = st.butterfly; if (bf.a <= 0) return;
+  const p = bfPos(), t = bf.t, x = p.x, y = p.y - (1 - bf.a) * FH * 2;
+  ctx.save(); ctx.globalAlpha = bf.a; ctx.translate(x, y);
+  const fl = p.land ? .55 + .15 * Math.sin(t * 2.2) : .4 + .6 * Math.abs(Math.sin(t * 14));
+  ctx.fillStyle = '#ffd34d'; ctx.strokeStyle = OUT; ctx.lineWidth = 2.5 * S1;
+  for (const sx of [-1, 1]) { ctx.beginPath(); ctx.ellipse(sx * 9 * S1 * fl, -3 * S1, 10 * S1 * fl, 8 * S1, 0, 0, TAU); ctx.fill(); ctx.stroke(); ctx.beginPath(); ctx.ellipse(sx * 7 * S1 * fl, 7 * S1, 7 * S1 * fl, 5 * S1, 0, 0, TAU); ctx.fill(); ctx.stroke(); }
+  ctx.fillStyle = OUT; ctx.fillRect(-1.5 * S1, -9 * S1, 3 * S1, 20 * S1);
+  ctx.restore();
 }
 
 // ---- 觸控 ----
@@ -638,6 +1037,7 @@ cv.addEventListener('pointerdown', e => {
   const x = e.clientX, y = e.clientY, id = e.pointerId;
   st.lastIn = st.T; st.hint = null; st.rock.wob = 0;
   const rk = st.rock;
+  if (xDown(e)) return;
   if (!rk.drag && !rk.anim && hitRock(x, y)) {
     rk.drag = { id, x0: x, y0: y, x, y, moved: false }; ptrs.set(id, 'rock');
     try { cv.setPointerCapture(id); } catch (er) {}
@@ -669,6 +1069,7 @@ cv.addEventListener('pointerdown', e => {
 });
 cv.addEventListener('pointermove', e => {
   const kind = ptrs.get(e.pointerId); if (!kind) return;
+  if (xMove(e, kind)) return;
   if (kind === 'rock') {
     const d = st.rock.drag; if (!d) return; d.x = e.clientX; d.y = e.clientY;
     if (!d.moved && Math.hypot(d.x - d.x0, d.y - d.y0) > 12) d.moved = true;
@@ -689,7 +1090,7 @@ function endPtr(e, cancelled) {
     else if (!d.moved) to = other(rk.at);            // 短點：換到另一邊
     else to = nearMouth(d.x, d.y);                    // 拖放：選最近的河口，原處放開就不換
     rockGo(to, from.x, from.y);
-  }
+  } else xEnd(id, kind, cancelled);
 }
 cv.addEventListener('pointerup', e => endPtr(e, false));
 cv.addEventListener('pointercancel', e => endPtr(e, true));
@@ -698,6 +1099,7 @@ function cancelAll() {
   for (const [id, kind] of [...ptrs]) endPtr({ pointerId: id }, true);
   ptrs.clear(); if (st.hold) release(true);
   if (st.rock.drag) { st.rock.drag = null; }
+  X.dig = null; X.preview = null; X.resetHold = null;
 }
 addEventListener('blur', cancelAll);
 document.addEventListener('visibilitychange', () => { if (document.hidden) cancelAll(); last = performance.now(); });
@@ -716,13 +1118,21 @@ for (let i = 0; i < 70; i++) st.foam.push({ p: Math.random() < .55 ? 'main' : 'A
 requestAnimationFrame(loop);
 
 window.__river = {
-  st, PATH, G, ART, ART_NAMES,
+  st, PATH, G, ART, ART_NAMES, X, TOOLS, BX,
+  grid: () => ({ GC, GX, GY, kind: gKind, dug: gDug, reach: gReach, blk: gBlk }), cellAt, anchor, topo, snapStone, stonesLeft,
   get sizes() { return { WM, WB, RS, DS, WR, FH }; },
   pos(name) {
     if (name === 'shallow') { const p = at(PATH.main, PATH.main.len * L.marks[0]); return { x: p.x, y: p.y }; }
     if (name === 'rock') { const p = rockPos(); return { x: p.x, y: p.y - RS * .3 }; }
     if (name === 'otherMouth') return { x: G.mouth[other(st.rock.at)].x, y: G.mouth[other(st.rock.at)].y };
     if (name === 'wheel') return { x: G.wheel.x, y: G.wheel.y };
+    if (TOOLS[name]) return { x: TOOLS[name].x, y: TOOLS[name].y };
+    if (name === 'frog') return { x: BX.frog.x, y: BX.frog.y - FS * .35 };
+    if (name === 'snail') return { x: BX.snail.x, y: BX.snail.y - NS * .3 };
+    if (name === 'butterfly') { const p = bfPos(); return { x: p.x, y: p.y - 8 * S1 }; }
+    if (name === 'tree') return { x: G.tree.x, y: G.tree.y - TS * .62 };
+    if (/^stone\d$/.test(name)) { const s = X.stones[+name[5]]; return s && { x: s.x, y: s.y - SR * .3 }; }
+    if (/^(main|A|B)@/.test(name)) { const [k, u, o] = name.split(/[@,]/); const p = at(PATH[k], PATH[k].len * +u), w = k === 'main' ? wMain(PATH[k].len * +u) : WB; return { x: p.x + p.nx * (+o || 0) * w, y: p.y + p.ny * (+o || 0) * w }; }
     if (/^flower\d$/.test(name)) { const g = G.flowers[+name[6]]; return { x: g.x, y: g.y - FH * .55 }; }
     if (name === 'duck') { const p = duckPos(); return { x: p.x, y: p.y - DS * .2 }; }
     if (/^pond[AB]$/.test(name)) { const p = G.ponds[name[4]]; return { x: clamp(p.x, 20, W - 20), y: clamp(p.y, 20, H - 20) }; }
