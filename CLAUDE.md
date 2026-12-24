@@ -23,7 +23,7 @@
   - `common/voice.js` + `common/voice/list.js` + `common/voice/*.mp3`：預錄配音，`Kid.say(字串)` 會自動找
   - `common/vehicles.js`：舊的程式畫車子（fire、carwash、road、construction、buzz 還在用）
 - 共用圖庫 `games/town/img/`（約 150 張：動物、車子、食物…），其他遊戲用 `../town/img/xxx.png` 引用
-- 只有 Claude 更新 `sw.js`。FILES 逐一列出路徑、圖片和音檔。最終驗收前同步 main，CACHE 在現行版本上加一，測試快取升級和離線重開。純文件變更不升版。（小河工程師分支 `claude/river` 的 sw.js 目前是 games-v94）
+- 只有 Claude 更新 `sw.js`。FILES 逐一列出路徑、圖片和音檔。最終驗收前同步 main，CACHE 在現行版本上加一，測試快取升級和離線重開。純文件變更不升版。（目前 main 是 games-v94）
 - 首頁 🔄 按鈕可以強制更新快取（使用者看到舊版時請他按）
 
 ## 新增遊戲的清單
