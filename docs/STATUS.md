@@ -9,7 +9,7 @@
 |river R2 繪圖|已交付|[PR #98](https://github.com/mimi860821/Games/pull/98) 745d737|新版水車已核對|
 |river R3 整合|已交付|claude/river c113077|五句語音已接入|
 |river R4 驗收|核心玩法與五句離線播放通過|[驗收紀錄](plans/river/TEST.md)|待評估快速切換截句與實機聽感|
-|共用工具（測試框架＋素材索引）|已修正第一輪審查，待複驗｜Claude|[PR #100](https://github.com/mimi860821/Games/pull/100)：`tools/testing/`、`tools/assets/`、`docs/ASSET-CATALOG.md`；63 款×2 裝置基本檢查與離線全過|Codex 複驗 PR #100 的 6 項修正，再擴充 `specs/_monkey.js` 亂按壓測|
+|共用工具（測試框架＋素材索引）|已修正第二輪意見（空測試），待複驗｜Claude|[PR #100](https://github.com/mimi860821/Games/pull/100)：`tools/testing/`、`tools/assets/`、`docs/ASSET-CATALOG.md`；63 款×2 裝置基本檢查與離線全過|Codex 複驗空測試判定，再擴充 `specs/_monkey.js` 亂按壓測|
 
 以上只列本輪協作。舊待辦見 [Claude 筆記](../CLAUDE.md)，接手前確認是否已有其他分支處理。
 

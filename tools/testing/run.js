@@ -26,6 +26,7 @@ function parse(argv) {
     else if (a === '--offline') o.offline = true;
     else if (a === '--offline-only') o.offline = o.offlineOnly = true;
     else if (a === '--smoke') o.smoke = true;           // 有 spec 也只跑基本檢查
+    else if (a === '--spec') o.spec = path.resolve(v());  // 所有遊戲都改用這個 spec 檔（試寫新 spec、自我檢查用）
     else if (a === '--verbose' || a === '-v') o.verbose = true;
     else if (a === '--scale') o.scale = posInt('--scale', v(), 3);   // 截圖給人看用 2
     else if (a === '--port') { const x = v(); o.port = x === '0' ? 0 : posInt('--port', x, 65535); }
@@ -38,7 +39,8 @@ function parse(argv) {
   return o;
 }
 
-function specFor(game, smokeOnly) {
+function specFor(game, smokeOnly, forced) {
+  if (forced) return { name: path.basename(forced), fn: require(forced) };
   const f = path.join(__dirname, 'specs', game + '.js');
   if (!smokeOnly && fs.existsSync(f)) return { name: game + '.js', fn: require(f) };
   return { name: '_smoke.js', fn: require('./specs/_smoke') };
@@ -51,6 +53,7 @@ function specFor(game, smokeOnly) {
   const unknown = games.filter(g => !all.includes(g));
   if (unknown.length) { console.error('找不到遊戲：' + unknown.join(', ')); process.exit(2); }
   for (const d of o.devices) if (!K.DEVICES[d]) { console.error('不認識的裝置 ' + d + '（可用：' + Object.keys(K.DEVICES).join(', ') + '）'); process.exit(2); }
+  if (o.spec && !fs.existsSync(o.spec)) { console.error('找不到 spec 檔 ' + o.spec); process.exit(2); }
   if (!games.length || !o.devices.length) { console.error('沒有要測的遊戲或裝置'); process.exit(2); }
   const outRoot = o.out;
   o.out = K.makeRunDir(outRoot, 'run', o.keep);   // 新的子資料夾，不碰既有內容
@@ -65,7 +68,7 @@ function specFor(game, smokeOnly) {
     const worker = async () => {
       while (next < jobs.length) {
         const [g, d] = jobs[next++];
-        const spec = specFor(g, o.smoke);
+        const spec = specFor(g, o.smoke, o.spec);
         const t = new K.T({ browser, base: server.base, game: g, device: d, rec, out: o.out, verbose: o.verbose, scale: o.scale });
         try { await t.open(); await spec.fn(t); }
         catch (e) { t.r.errors.push(`測試程式中斷（${spec.name}）：${e.message.split('\n')[0]}`); }
@@ -86,10 +89,9 @@ function specFor(game, smokeOnly) {
   }
   await browser.close(); await server.close();
   rec.write();
-  // 預期要跑的組數沒跑完（或一項檢查都沒有）就算失敗，不能回報成功
-  const empty = rec.runs.filter(r => !r.checks.length && !r.errors.length).length;
-  const short = rec.runs.length !== expected || empty > 0;
-  if (short) console.error(`⚠️ 預期 ${expected} 組，實際 ${rec.runs.length} 組，其中 ${empty} 組沒有任何檢查`);
+  // 預期要跑的組數沒跑完就算失敗（一項檢查都沒有的空測試，Recorder 已經記成錯誤）
+  const short = rec.runs.length !== expected;
+  if (short) console.error(`⚠️ 預期 ${expected} 組，實際只有 ${rec.runs.length} 組`);
   console.log(`\n共 ${rec.runs.length} 組，失敗 ${rec.failed.length} 組，${((Date.now() - t0) / 1000).toFixed(0)} 秒。報告：${path.relative(process.cwd(), path.join(o.out, 'report.md'))}`);
   process.exit(rec.failed.length || short ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(2); });

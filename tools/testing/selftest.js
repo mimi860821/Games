@@ -45,6 +45,25 @@ const broken = async t => {
   t.check(n === t.r.checks.length && !c.ok, '抓得到沒解碼的圖片');
 };
 
+// 空測試：spec 一項檢查都沒做，終端機、report.md、results.json、結束碼都要一致判定為失敗
+function emptySpecCase() {
+  const { spawnSync } = require('child_process');
+  const fs = require('fs');
+  const tmp = fs.mkdtempSync(path.join(require('os').tmpdir(), 'kidtest-empty-'));
+  const r = spawnSync(process.execPath, [path.join(__dirname, 'run.js'), 'weather', '--devices', 'ipad', '--spec', path.join(__dirname, 'fixtures', 'empty-spec.js'), '--out', tmp], { encoding: 'utf8', env: process.env, timeout: 120000 });
+  const dir = path.join(tmp, fs.readFileSync(path.join(tmp, 'LATEST-run.txt'), 'utf8').trim());
+  const md = fs.readFileSync(path.join(dir, 'report.md'), 'utf8');
+  const js = JSON.parse(fs.readFileSync(path.join(dir, 'results.json'), 'utf8'));
+  const res = [
+    ['空測試：結束碼是 1', r.status === 1, `exit ${r.status}`],
+    ['空測試：終端機顯示 ❌ 和原因', /❌ weather .*此測試未執行任何檢查/.test(r.stdout) && /失敗 1 組/.test(r.stdout), r.stdout.split('\n').filter(Boolean).slice(-2).join(' ｜ ')],
+    ['空測試：report.md 判定失敗', /\| weather \| iPad 橫向 \| ❌ \|/.test(md) && /失敗 1 組/.test(md) && md.includes(K.EMPTY), ''],
+    ['空測試：results.json 判定失敗', js.length === 1 && js[0].ok === false && js[0].errors.includes(K.EMPTY), ''],
+  ];
+  fs.rmSync(tmp, { recursive: true, force: true });   // 自己建立的暫存資料夾
+  return res;
+}
+
 (async () => {
   const out = K.makeRunDir(path.join(K.ROOT, 'test-output'), 'selftest', 5);
   const rec = new K.Recorder(out); const server = await K.startServer(); const browser = await K.launchBrowser();
@@ -53,8 +72,12 @@ const broken = async t => {
     try { await t.open('tools/testing/fixtures/touch.html'); await spec(t); await broken(t); } catch (e) { t.r.errors.push(e.message); }
     await t.close();
   }
+  // 空測試案例（另外開一個 run.js 子行程跑）
+  const t = new K.T({ browser, base: server.base, game: 'selftest-empty', device: 'ipad', rec, out, verbose: true });
+  for (const [msg, ok, detail] of emptySpecCase()) t.check(ok, msg, detail);
+  await t.close();
   await browser.close(); await server.close(); rec.write();
-  const short = rec.runs.length !== 2 || rec.runs.some(r => r.checks.length < 12);
+  const short = rec.runs.length !== 3 || rec.runs.slice(0, 2).some(r => r.checks.length < 12) || rec.runs[2].checks.length !== 4;
   console.log(rec.failed.length || short ? `❌ 失敗 ${rec.failed.length} 組${short ? '（檢查數不足）' : ''}，見 ${out}/report.md` : `✅ 測試框架自我檢查全部通過（${rec.runs.map(r => r.checks.length).join('＋')} 項）`);
   process.exit(rec.failed.length || short ? 1 : 0);
 })();

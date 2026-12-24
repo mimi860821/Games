@@ -38,6 +38,7 @@ async function launchBrowser(opts = {}) {
 // 每次執行在輸出根目錄底下開一個新的子資料夾 run-<時間>，絕不刪除使用者的既有目錄。
 // 清理時只動「本工具建立過、裡面有標記檔」的舊 run-* 資料夾，最多保留 keep 個。
 const MARK = '.kidtest-output';
+const EMPTY = '此測試未執行任何檢查';
 function makeRunDir(root, prefix = 'run', keep = 10) {
   fs.mkdirSync(root, { recursive: true });
   const stamp = new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
@@ -128,10 +129,15 @@ function readSW() {
 class Recorder {
   constructor(out) { this.out = out; this.runs = []; fs.mkdirSync(out, { recursive: true }); }
   begin(game, device) { const r = { game, device, checks: [], errors: [], warnings: [], shots: [], ms: Date.now() }; this.runs.push(r); return r; }
-  end(r) { r.ms = Date.now() - r.ms; }
+  // 結束一組。一項檢查都沒跑、也沒有錯誤的「空測試」一律算失敗（終端機、report.md、results.json 都一致）
+  end(r) {
+    if (r.done) return; r.done = true;
+    r.ms = Date.now() - r.ms;
+    if (!r.checks.length && !r.errors.length) r.errors.push(EMPTY);
+  }
   get failed() { return this.runs.filter(r => r.checks.some(c => !c.ok) || r.errors.length); }
   write() {
-    fs.writeFileSync(path.join(this.out, 'results.json'), JSON.stringify(this.runs, null, 1));
+    fs.writeFileSync(path.join(this.out, 'results.json'), JSON.stringify(this.runs.map(({ done, ...r }) => ({ ...r, ok: !r.checks.some(c => !c.ok) && !r.errors.length })), null, 1));
     const L = ['# 自動化測試結果', '', `時間：${new Date().toISOString()}　共 ${this.runs.length} 組（遊戲×裝置），失敗 ${this.failed.length} 組`, '',
       '| 遊戲 | 裝置 | 結果 | 檢查 | 錯誤 | 秒 |', '|---|---|---|---|---|---|'];
     for (const r of this.runs) {
@@ -344,4 +350,4 @@ async function offlineTest({ browser, base, rec, out, games, device = 'ipad', ve
   await context.close();
 }
 
-module.exports = { ROOT, HOME, START, MARK, DEVICES, launchBrowser, makeRunDir, dismissStart, tapHome, startServer, listGames, readSW, Recorder, T, offlineTest, chromium };
+module.exports = { ROOT, HOME, START, MARK, EMPTY, DEVICES, launchBrowser, makeRunDir, dismissStart, tapHome, startServer, listGames, readSW, Recorder, T, offlineTest, chromium };
