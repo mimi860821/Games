@@ -734,5 +734,10 @@ window.KID_VOICE_LIST = {
 "水車轉好快": "river-02",
 "花開了": "river-03",
 "水跑去花田了": "river-04",
-"水跑去水車了": "river-05"
+"水跑去水車了": "river-05",
+"一起看雨吧": "animal-home-01",
+"小熊濕答答": "animal-home-02",
+"吹乾了": "animal-home-03",
+"晚安，做個好夢": "animal-home-04",
+"一起坐": "animal-home-05"
 };
