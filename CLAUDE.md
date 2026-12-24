@@ -44,6 +44,8 @@
 - 已完成到 art7（`docs/gemini-art6.md`、`gemini-art7.md` 可當範本）；art9 恐龍已收 9 種（Gemini 放在 `gemini/art8` 分支），只剩牛角龍 torosaurus（`games/dino/` 的 `WAITING`）；隧道山 `games/tunnel/img/tunnel.png`（art8）還沒畫；art10（港口大吊車＋小蛇）、art11（歪歪滾球＋天氣魔法師＋骨牌連鎖）已收圖並接進遊戲；小河工程師的圖在 `gemini/river-art`（三方協作流程，見 PR #96 的 docs/），下一批是 **art12**
 
 ## 測試方式
+- **共用測試框架 `tools/testing/`**（見其 README）：`node tools/testing/run.js [遊戲…] [--offline]` 會自己開伺服器、跑 iPad 橫向＋iPhone 直向的基本操作與錯誤收集，輸出 `test-output/report.md`＋截圖；遊戲專屬檢查寫在 `tools/testing/specs/<遊戲>.js`（範例 weather、river）
+- **素材索引**：加圖/換圖後跑 `python3 tools/assets/catalog.py` 更新 `docs/ASSET-CATALOG.md` 和 `docs/assets/*.jpg` 縮圖總覽；找可重用的圖先看這裡
 - 本機：`python3 -m http.server 8765`（在 repo 根目錄），Playwright（容器已裝好，`require('playwright')`）
 - 裝置：`devices['iPad (gen 7) landscape']` 和 `devices['iPhone 13']`，收集 `pageerror` 和 4xx 回應
 - 截圖自己看用 `deviceScaleFactor: 1`

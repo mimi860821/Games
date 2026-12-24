@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>測試框架自我檢查</title>
+<style>html,body{margin:0;height:100%;touch-action:none}</style></head>
+<body><a id="home" href="../../../" style="position:absolute;left:12px;top:12px;width:56px;height:56px;background:#eee;border-radius:50%"></a>
+<script>
+// 只給 tools/testing/selftest.js 用：把收到的觸控 / pointer / 視窗事件記下來
+const L = window.__log = { touch: [], pointer: [], max: 0, vis: [], resize: 0, orient: 0 };
+for (const k of ['touchstart', 'touchmove', 'touchend', 'touchcancel'])
+  addEventListener(k, e => { L.touch.push({ k, n: e.touches.length, ch: e.changedTouches.length }); L.max = Math.max(L.max, e.touches.length); }, { passive: false });
+for (const k of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'])
+  addEventListener(k, e => L.pointer.push({ k, id: e.pointerId, x: Math.round(e.clientX), y: Math.round(e.clientY), t: e.pointerType }));
+document.addEventListener('visibilitychange', () => L.vis.push(document.hidden ? 'hidden' : 'visible'));
+addEventListener('resize', () => L.resize++);
+addEventListener('orientationchange', () => L.orient++);
+</script></body></html>
