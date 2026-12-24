@@ -223,5 +223,43 @@ module.exports = async t => {
   await t.shot('8-蝴蝶蝸牛');
   await t.tap(await pos('rock')); await t.wait(4500);
   t.check(await X(() => __river.st.butterfly.a < .1), '花合起來：蝴蝶飛走');
+  // ==== 擴充 C：小船送客、漂木、鴨媽媽（重新開始一局） ====
+  await t.goto(`games/${t.game}/`); await t.wait(700);
+  const until = async (f, ms) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await X(f)) return true; await t.wait(200); } return false; };
+  await t.tap(await pos('rabbit')); await t.wait(300);
+  t.check(await X(() => __river.CX.boat.rider.join() === 'rabbit'), '點碼頭的兔子：跳上船');
+  // 把青蛙拖上船
+  await t.drag(await pos('frog'), await pos('boat'), { ms: 500, steps: 12 }); await t.wait(300);
+  s = await X(() => ({ r: __river.CX.boat.rider, f: __river.BX.frog.st }));
+  t.check(s.r.length === 2 && s.r.includes('frog') && s.f === 'boat', '把青蛙拖到船上：一起坐船', JSON.stringify(s));
+  await t.shot('9-上船');
+  await t.tap(await pos('boat')); await t.wait(800);
+  t.check(await X(() => __river.CX.boat.st === 'go'), '點船：出發');
+  t.check((await X(() => Object.keys(__river.st.said))).includes('坐好，出發囉'), '說「坐好，出發囉」');
+  t.check(await until(() => __river.CX.boat.st === 'arrive', 15000), '船跟著水到岸');
+  await t.wait(1200);
+  s = await X(() => ({ r: __river.CX.boat.rider.length, rb: __river.CX.rabbit.st, f: __river.BX.frog.st }));
+  t.check(s.r === 0 && s.rb === 'play' && s.f === 'sit', '到岸：兔子和青蛙跳上岸玩', JSON.stringify(s));
+  await t.tap(await pos('boat')); await t.wait(900);
+  s = await X(() => ({ b: __river.CX.boat.st, rb: __river.CX.rabbit.st }));
+  t.check(s.b === 'dock' && s.rb === 'dock', '點空船：回到碼頭，兔子跟著回來', JSON.stringify(s));
+  // 漂木：拖下水會漂；一顆石頭擋在中間會卡住，點一下推過去
+  await t.tap(await pos('basket')); await t.wait(60); await t.tap(await pos('main@.82,0')); await t.wait(150);
+  await t.drag(await pos('log0'), await pos('main@.62,0'), { ms: 400, steps: 10 }); await t.wait(200);
+  t.check(await X(() => __river.CX.logs[0].st === 'float'), '把漂木拖下水：浮起來漂');
+  t.check(await until(() => __river.CX.logs[0].stuck === 1, 8000), '漂木被石頭卡住');
+  const lg = await X(() => ({ s: __river.CX.logs[0].s, k: __river.CX.logs[0].k }));
+  await t.tap(await pos('log0')); await t.wait(1500);
+  s = await X(() => ({ s: __river.CX.logs[0].s, k: __river.CX.logs[0].k, st: __river.CX.logs[0].st }));
+  t.check(s.k !== lg.k || s.s > lg.s + 20 || s.st === 'gone', '點漂木：推過窄口繼續漂', JSON.stringify([lg, s]));
+  // 鴨媽媽：在花田那邊的池塘；拖到水車那邊，小鴨游過去就相遇
+  t.check(await X(() => __river.CX.mama.pond === 'B'), '鴨媽媽在花田池塘');
+  await t.drag(await pos('mama'), await pos('spotA'), { ms: 500, steps: 12 }); await t.wait(200);
+  t.check(await X(() => __river.CX.mama.pond === 'A'), '把鴨媽媽拖到水車池塘');
+  await X(() => { const d = __river.st.duck; d.p = 'A'; d.u = .9; d.gone = 0; });
+  t.check(await until(() => __river.CX.mama.meets === 1, 6000), '小鴨游到媽媽身邊：相遇');
+  await t.shot('10-相遇');
+  await t.wait(900);
+  t.check((await X(() => Object.keys(__river.st.said))).includes('找到媽媽了'), '說「找到媽媽了」');
   t.noErrors();
 };

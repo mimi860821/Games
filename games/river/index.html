@@ -329,7 +329,7 @@ function step(dt) {
     if (X.wall[d.p] < Infinity) d.u = Math.min(d.u, Math.max(0, X.wall[d.p] - SR * 1.6) / p.len);
     if (d.u >= 1) {
       if (d.p === 'main') { d.p = st.gate; d.u = 0; }
-      else { d.gone = .6; const pp = G.ponds[d.p]; ripple(clamp(pp.x, 30, W - 30), clamp(pp.y, 30, H - 30)); }
+      else { d.gone = meetCheck(d.p) ? 3.1 : .6; const pp = G.ponds[d.p]; ripple(clamp(pp.x, 30, W - 30), clamp(pp.y, 30, H - 30)); }
     }
   }
   // 泡沫：跟著水流跑，水越多越密
@@ -621,7 +621,7 @@ function draw() {
   drawDug(); drawWater(); drawFoam(); drawMarks(); drawWaves(); drawRipples(); drawXObjects();
   const dragging = st.rock.drag && st.rock.drag.moved;
   if (!dragging && !st.rock.anim) drawRock();
-  drawWheel(); drawFlowers(); drawTree(); drawB(); drawDuck(); drawParticles();
+  drawWheel(); drawFlowers(); drawTree(); drawB(); drawC(); drawDuck(); drawParticles();
   if (dragging || st.rock.anim) drawRock();
   drawTools();
 }
@@ -670,7 +670,7 @@ function xLayout() {
     if (!gKind[c] && noDig(x, y)) gKind[c] = 9;
   }
   X.leaves = [];                         // 漂著的葉子是暫時的，換方向時重新來
-  rebuild(); recompute(true); layoutB();
+  rebuild(); recompute(true); layoutB(); layoutC();
 }
 
 // ---- 錨點：記在「離哪條河多遠」，橫直切換時自建的水路跟著河道走，不會被清空 ----
@@ -732,7 +732,11 @@ function releaseDam(k, s) {
   say2('嘩，水衝出來了');
 }
 // 新台詞：事件成立約半秒才播；和舊台詞共用冷卻，至少隔四秒；過時就丟掉，不打斷正在播的
-function say2(k) { if (st.said[k] || (X.pending && X.pending.k === k)) return; X.pending = { k, t: st.T + .5, exp: st.T + 3.5 }; }
+function say2(k) {
+  const P = X.pending; if (st.said[k] || (P && P.k === k)) return;
+  if (P && sayPri.indexOf(P.k) < sayPri.indexOf(k)) return;   // 已經有更重要的一句在等
+  X.pending = { k, t: st.T + .5, exp: st.T + 3.5 };
+}
 
 // ---- 石頭：沿河寬吸附（主河寬，位置多一點），也可以放在挖好的溝裡 ----
 function snapStone(x, y, self) {
@@ -811,7 +815,7 @@ function stepX(dt) {
   }
   // 浪頭經過時把葉子一起沖走
   for (const w of st.waves) { const p = PATH[w.p], pt = at(p, w.u * p.len); for (const lf of X.leaves) if (lf.fall >= 1 && Math.hypot(lf.x - pt.x, lf.y - pt.y) < WB * 1.2) lf.boost = Math.max(lf.boost, 1.2); }
-  stepB(dt);
+  stepB(dt); stepC(dt);
   if (X.pending && st.T >= X.pending.t) { if (st.T - X.lastSay >= 4) { const k = X.pending.k; X.pending = null; sayOnce(k); } else if (st.T > X.pending.exp) X.pending = null; }
 }
 
@@ -876,14 +880,16 @@ function xDown(e) {
   if (X.tool === 'shovel' && !X.dig) { X.dig = { id, pts: [{ x, y }] }; snd.drip(); return grab('dig'); }
   if (X.tool === 'stone') { X.tool = null; const p = snapStone(x, y); if (p && stonesLeft()) { addStone(p); topo(); } else Kid.tone(300, .1, 'sine', .08, .8); return true; }
   const s = stoneAt(x, y); if (s && !s.drag) { s.drag = { id, x0: x, y0: y, moved: false, from: s.a }; X.dragStone = s; Kid.tone(200, .08, 'triangle', .1); return grab('stone'); }
+  if (cDown(x, y, id, grab)) return true;
   if (bfTap(x, y)) return true;
-  if (hitFrog(x, y)) { frogTap(); return true; }
+  if (hitFrog(x, y)) { BX.frog.st = 'held'; CX.carry = { who: 'frog', id, x, y, x0: x, y0: y, moved: false }; return grab('frogdrag'); }
   if (hitSnail(x, y)) { snailTap(); return true; }
   if (Math.hypot(x - G.tree.x, y - (G.tree.y - TS * .62)) < TS * .42) { dropLeaves(); return true; }
   return false;
 }
 function xMove(e, kind) {
   const x = e.clientX, y = e.clientY;
+  if (cMove(e, kind)) return true;
   if (kind === 'dig') { const D = X.dig, l = D.pts[D.pts.length - 1]; if (Math.hypot(x - l.x, y - l.y) > GC * .45) { D.pts.push({ x, y }); if (D.pts.length % 6 === 0) Kid.noise(.08, 400, 1, .05); } return true; }
   if (kind === 'stone') { const s = X.stones.find(q => q.drag && q.drag.id === e.pointerId); if (!s) return true; if (Math.hypot(x - s.drag.x0, y - s.drag.y0) > 12) s.drag.moved = true; if (s.drag.moved) { s.x = x; s.y = y + SR * .3; const p = snapStone(x, y, s); X.preview = p ? { ...p, ok: true } : { x, y, ok: false }; } return true; }
   if (kind === 'basket') { const d = X.sdown; if (d && Math.hypot(x - d.x0, y - d.y0) > 14) { // 從石籃直接拖出一顆
@@ -893,6 +899,7 @@ function xMove(e, kind) {
 }
 function xEnd(id, kind, cancelled) {
   X.preview = null;
+  if (cEnd(id, kind, cancelled)) return;
   if (kind === 'reset') { X.resetHold = null; clearTimeout(X.rt); return; }
   if (kind === 'basket') { if (!cancelled && X.sdown) { X.tool = X.tool === 'stone' ? null : 'stone'; Kid.tone(700, .06, 'sine', .08); } X.sdown = null; return; }
   if (kind === 'dig') { const D = X.dig; X.dig = null; if (cancelled || !D) return; commitDig(D); return; }
@@ -1000,6 +1007,7 @@ function hitSnail(x, y) { const n = BX.snail; return Math.hypot(x - n.x, y - (n.
 function snailTap() { const n = BX.snail; n.hide = 2.2; Kid.tone(240, .1, 'triangle', .08, .7); }
 function drawB() {
   const f = BX.frog;
+  if (f.st === 'boat' || (f.st === 'held' && CX.carry && CX.carry.moved)) { drawSnail(); return; }
   ctx.save(); ctx.translate(f.x, f.y); if (f.dir < 0) ctx.scale(-1, 1);
   if (f.st === 'swim') {   // 只露出上半身
     ctx.beginPath(); ctx.rect(-FS, -FS * 1.2, FS * 2, FS * .95); ctx.clip();
@@ -1007,6 +1015,9 @@ function drawB() {
   } else if (f.st === 'jump') { ctx.rotate((f.t < .5 ? -.25 : .2)); if (!sprite('frog-jump', 0, FS * .1, FS * 1.15, 'bottom')) sprite('frog', 0, 0, FS, 'bottom'); }
   else { const sq = 1 - .08 * Math.sin(f.nod * 10) * f.nod; ctx.scale(1, sq); ctx.fillStyle = 'rgba(0,0,0,.12)'; ctx.beginPath(); ctx.ellipse(0, -2, FS * .38, FS * .1, 0, 0, TAU); ctx.fill(); sprite('frog', 0, 0, FS, 'bottom'); }
   ctx.restore();
+  drawSnail();
+}
+function drawSnail() {
   const n = BX.snail; ctx.save(); ctx.translate(n.x, n.y); const dirx = (n.way[1].x - n.way[0].x) * n.dir; if (dirx < 0) ctx.scale(-1, 1);
   if (n.twitch > 0) ctx.rotate(Math.sin(n.twitch * 30) * .05);
   if (n.hide > 0 && n.hide > .4) sprite('snail-hide', 0, 0, NS, 'bottom'); else sprite('snail', 0, 0, NS, 'bottom');
@@ -1021,6 +1032,178 @@ function drawButterfly() {
   for (const sx of [-1, 1]) { ctx.beginPath(); ctx.ellipse(sx * 9 * S1 * fl, -3 * S1, 10 * S1 * fl, 8 * S1, 0, 0, TAU); ctx.fill(); ctx.stroke(); ctx.beginPath(); ctx.ellipse(sx * 7 * S1 * fl, 7 * S1, 7 * S1 * fl, 5 * S1, 0, 0, TAU); ctx.fill(); ctx.stroke(); }
   ctx.fillStyle = OUT; ctx.fillRect(-1.5 * S1, -9 * S1, 3 * S1, 20 * S1);
   ctx.restore();
+}
+
+// ==== 擴充 C：小船送客、漂木、鴨媽媽 ====
+const CART = { 'boat-back': 'img/boat-back.png', 'boat-front': 'img/boat-front.png', dock: 'img/dock.png', 'duck-mama': 'img/duck-mama.png', log: 'img/log.png', rabbit: '../town/img/rabbit.png' };
+for (const n in CART) { const im = new Image(); im.onload = () => { ART[n] = im; }; im.src = CART[n]; }
+ART_NAMES.push(...Object.keys(CART));
+const CPOS = {
+  land: { dock: { k: 'main', u: .78, o: -1.02 }, logs: [{ k: 'main', u: .52, o: 1.3 }, { k: 'B', u: .2, o: -1.25 }] },
+  port: { dock: { k: 'main', u: .5, o: -1.08 }, logs: [{ k: 'A', u: .22, o: 1.3 }, { k: 'B', u: .62, o: -1.3 }] }
+};
+const CX = {
+  boat: { st: 'dock', k: 'main', s: 0, rider: [], hop: 0, wait: 0, trips: 0, bob: 0 },
+  rabbit: { st: 'dock', x: 0, y: 0, t: 0, from: null, to: null, play: 0 },
+  logs: [], mama: { pond: 'B', drag: null, wave: 0, meet: 0, meets: 0, heart: 0 }, dock: null, carry: null
+};
+let BS = 80, LS = 90, MS = 80, KS = 100;
+function layoutC() {
+  BS = WB * 1.35; LS = WB * 1.25; MS = DS * 1.25; KS = WB * 1.6;
+  const cp = CPOS[PORT ? 'port' : 'land'], d = cp.dock, pt = at(PATH.main, PATH.main.len * d.u), w = wMain(PATH.main.len * d.u);
+  CX.dock = { x: pt.x + pt.nx * d.o * w, y: pt.y + pt.ny * d.o * w, s: PATH.main.len * d.u, side: Math.sign(d.o), wx: pt.x + pt.nx * Math.sign(d.o) * w * .22, wy: pt.y + pt.ny * Math.sign(d.o) * w * .22 };
+  const b = CX.boat; if (b.st === 'dock' || b.st === 'back') { b.st = 'dock'; b.k = 'main'; b.s = CX.dock.s; }
+  const r = CX.rabbit; if (r.st !== 'boat') { r.st = 'dock'; r.x = CX.dock.x + KS * .05; r.y = CX.dock.y - KS * .12; }
+  CX.logs = cp.logs.map((a, i) => { const old = CX.logs[i], p = unanchor({ ...a, t: 0 }), home = { x: p.x, y: p.y }; return old && old.st === 'float' ? { ...old, home } : { st: 'bank', home, x: home.x, y: home.y, k: null, s: 0, off: 0, rot: 0, push: 0, cross: 0, fade: 1 }; });
+}
+function boatPos() {
+  const b = CX.boat;
+  if (b.st === 'dock') return { x: CX.dock.wx, y: CX.dock.wy, a: 0 };
+  const p = PATH[b.k], pt = at(p, b.s); return { x: pt.x, y: pt.y, a: pt.a };
+}
+const sayPri = ['找到媽媽了', '小河通了', '嘩，水衝出來了', '坐好，出發囉', '青蛙跳下去囉'];
+function boatGo() {
+  const b = CX.boat; if (b.st !== 'dock') return false;
+  b.st = 'go'; b.k = 'main'; b.s = CX.dock.s; snd.whoosh(.3); Kid.tone(660, .12, 'sine', .08); b.trips++;
+  if (b.rider.length) say2('坐好，出發囉');
+  return true;
+}
+function board(who) {
+  const b = CX.boat; if (b.st !== 'dock' || b.rider.includes(who) || b.rider.length >= 2) return false;
+  b.rider.push(who); b.hop = 1; Kid.tone(520, .1, 'sine', .1, 1.4); Kid.vib(8);
+  if (who === 'rabbit') CX.rabbit.st = 'boat';
+  if (who === 'frog') BX.frog.st = 'boat';
+  return true;
+}
+function unload(at) {   // 到岸：乘客跳到岸上玩
+  const b = CX.boat;
+  for (const who of b.rider) {
+    const g = dryNear(at.x, at.y, WB * 4) || { x: at.x, y: at.y };
+    if (who === 'rabbit') { const r = CX.rabbit; Object.assign(r, { st: 'hop', from: { x: at.x, y: at.y - BS * .3 }, to: g, t: 0, play: 3 }); }
+    if (who === 'frog') { const f = BX.frog; Object.assign(f, { st: 'jump', from: { x: at.x, y: at.y - BS * .3 }, to: g, t: 0, water: false, dir: g.x >= at.x ? 1 : -1 }); f.home = g; }
+  }
+  b.rider = [];
+}
+function logFloat(l, k, s, off) { Object.assign(l, { st: 'float', k, s, off: clamp(off, -.3, .3), push: 0, cross: 0, fade: 1, stuck: 0 }); splashAt({ x: l.x, y: l.y }); }
+function stoneAhead(k, s0, s1, half) { for (const st0 of X.stones) { if (st0.a.k !== k) continue; const n = nearest(PATH[k], st0.x, st0.y); if (n.s > s0 && n.s < s1 && n.d < half) return n.s; } return -1; }
+function stepC(dt) {
+  const b = CX.boat; b.hop = Math.max(0, b.hop - dt * 3); b.bob += dt;
+  if (b.st === 'go' || b.st === 'back') {
+    const p = PATH[b.k], fl = b.k === 'main' || X.cap[b.k] > 0 ? st.q : .3;
+    let boost = 0; for (const w of st.waves) if (w.p === b.k && Math.abs(w.u * p.len - b.s) < WB * 1.2) boost = Math.max(boost, w.str);
+    b.s += (95 * S1 * Math.max(.3, Math.min(1.4, fl)) + boost * 160 * S1) * dt * (b.st === 'back' ? 2.4 : 1);
+    const lim = X.wall[b.k] - SR * 2.2; if (b.s > lim) b.s = Math.max(0, lim);
+    if (b.s >= p.len - (b.k === 'main' ? 0 : WB * 1.6)) {
+      if (b.k === 'main') { b.k = X.cap[st.gate] > 0 ? st.gate : other(st.gate); b.s = 0; }
+      else if (b.st === 'go') { b.st = 'arrive'; b.wait = 0; const bp = boatPos(); unload(bp); snd.boing(); }
+    }
+  } else if (b.st === 'arrive') b.wait += dt;
+  // 兔子
+  const r = CX.rabbit;
+  if (r.st === 'hop' || r.st === 'home') {
+    r.t += dt / .5; const k = Math.min(1, r.t); r.x = r.from.x + (r.to.x - r.from.x) * k; r.y = r.from.y + (r.to.y - r.from.y) * k - Math.sin(k * Math.PI) * KS * .35;
+    if (k >= 1) { if (r.st === 'home') r.st = 'dock'; else { r.st = 'play'; r.t = 0; } }
+  } else if (r.st === 'play') { r.play -= dt; r.t += dt; }
+  // 漂木：順著河漂；石頭擋住會橫住，浪可以推它過窄口，過不了完整的壩
+  for (const l of CX.logs) {
+    if (l.st === 'float') {
+      const p = PATH[l.k]; let boost = 0; for (const w of st.waves) if (w.p === l.k && Math.abs(w.u * p.len - l.s) < WB * 1.2) boost = Math.max(boost, w.str);
+      l.push = Math.max(0, l.push - dt * 1.2);
+      const v = (40 * S1 * Math.max(.25, Math.min(1.4, st.q)) + (boost + l.push) * 150 * S1) * dt;
+      const sa = stoneAhead(l.k, l.s, l.s + LS * .55 + v, wAt(l.k, l.s) * .55);
+      if (sa >= 0 && !(boost > .3 || l.push > .3)) { l.stuck = 1; l.cross = Math.min(1, l.cross + dt * 2); }
+      else { l.stuck = 0; l.cross = Math.max(0, l.cross - dt * 2); l.s += v; }
+      const lim = X.wall[l.k] - SR * 1.8; if (l.s > lim) { l.s = Math.max(0, lim); l.cross = Math.min(1, l.cross + dt * 2); }
+      if (l.s >= p.len) { if (l.k === 'main') { l.k = X.cap[st.gate] > 0 ? st.gate : other(st.gate); l.s = 0; } else { l.st = 'gone'; l.fade = 1; } }
+      if (l.st === 'float') { const pt = at(PATH[l.k], l.s), w = wAt(l.k, l.s); l.x = pt.x + pt.nx * l.off * w; l.y = pt.y + pt.ny * l.off * w; l.rot = pt.a + l.cross * Math.PI / 2 * .9; }
+    } else if (l.st === 'gone') { l.fade -= dt / 1.2; if (l.fade <= -1.5) { l.st = 'bank'; l.x = l.home.x; l.y = l.home.y; l.rot = 0; l.fade = 1; } }
+  }
+  // 鴨媽媽
+  const m = CX.mama; m.wave += dt; m.heart = Math.max(0, m.heart - dt); if (m.meet > 0) m.meet -= dt;
+}
+function meetCheck(pk) {   // 小鴨游到媽媽的池塘：蹭蹭頭、冒愛心、一起游一圈
+  const m = CX.mama; if (m.pond !== pk || m.drag) return false;
+  m.meet = 3; m.heart = 2.5; m.meets++; const p = mamaPos(); Kid.burst(p.x, p.y - MS * .6, ['💛', '💕'], 4, 30 * S1 + 10); snd.quack(); setTimeout(() => snd.quack(), 250);
+  say2('找到媽媽了'); return true;
+}
+function pondSpot(pk) { const p = G.ponds[pk]; return { x: clamp(p.x, MS * .8, W - MS * .8), y: clamp(p.y + (PORT ? 0 : (p.y < H / 2 ? .55 : -.5) * p.ry), MS * .9, H - MS * .2) }; }
+function mamaPos() { const m = CX.mama; if (m.drag) return { x: m.drag.x, y: m.drag.y + MS * .4 }; const p = pondSpot(m.pond); return { x: p.x - (m.pond === 'A' && !PORT ? MS * .3 : -MS * .3) * 0, y: p.y }; }
+function drawC() {
+  // 碼頭和兔子（碼頭畫在船下面）
+  const d = CX.dock; sprite('dock', d.x, d.y + KS * .28, KS, 'bottom');
+  for (const l of CX.logs) {
+    if (l.st === 'gone' && l.fade <= 0) continue;
+    ctx.save(); ctx.globalAlpha = clamp(l.fade, 0, 1); ctx.translate(l.x, l.y + (l.st === 'float' ? Math.sin(st.T * 2.5 + l.home.x) * 2 : 0)); ctx.rotate(l.rot || 0);
+    if (l.st === 'float' || l.drag) { ctx.fillStyle = 'rgba(255,255,255,.45)'; ctx.beginPath(); ctx.ellipse(0, LS * .08, LS * .5, LS * .14, 0, 0, TAU); ctx.fill(); }
+    if (!sprite('log', 0, LS * .21, LS, 'center')) { ctx.fillStyle = '#a0703c'; ctx.fillRect(-LS * .45, -LS * .12, LS * .9, LS * .24); }
+    ctx.restore();
+  }
+  const b = CX.boat, bp = boatPos(), bob = Math.sin(b.bob * 2.4) * 2 * S1, flip = Math.cos(bp.a) < -.25 ? -1 : 1;
+  const drawRider = (who, i) => { const dx = (i - (b.rider.length - 1) / 2) * BS * .3, hop = -Math.sin(b.hop * Math.PI) * BS * .25; sprite(who === 'rabbit' ? 'rabbit' : 'frog', dx, -BS * .2 + hop, BS * .55, 'bottom'); };
+  ctx.save(); ctx.translate(bp.x, bp.y + BS * .12 + bob); if (flip < 0) ctx.scale(-1, 1); ctx.rotate(Math.sin(bp.a) * .12 * flip);
+  ctx.fillStyle = 'rgba(255,255,255,.5)'; ctx.beginPath(); ctx.ellipse(0, -BS * .02, BS * .52, BS * .12, 0, 0, TAU); ctx.fill();
+  sprite('boat-back', 0, 0, BS, 'bottom'); b.rider.forEach(drawRider); sprite('boat-front', 0, 0, BS, 'bottom');
+  ctx.restore();
+  const r = CX.rabbit;
+  if (r.st !== 'boat') { const jump = r.st === 'play' ? Math.abs(Math.sin(r.t * 5)) * KS * .1 : 0; sprite('rabbit', r.x, r.y - jump, KS * .5, 'bottom'); }
+  // 鴨媽媽和相遇時一起游一圈
+  const m = CX.mama, mp = mamaPos(), wv = Math.sin(m.wave * 3) * .12;
+  if (m.meet > 0) {
+    const k = 1 - m.meet / 3, ang = k * TAU, rr = MS * .35;
+    for (const [nm, sz, ph] of [['duck-mama', MS, 0], ['duck', DS * .8, -.9]]) { ctx.save(); ctx.translate(mp.x + Math.cos(ang + ph) * rr, mp.y + Math.sin(ang + ph) * rr * .5); if (-Math.sin(ang + ph) < 0) ctx.scale(-1, 1); sprite(nm, 0, 0, sz, 'bottom'); ctx.restore(); }
+  } else { ctx.save(); ctx.translate(mp.x, mp.y); if (m.pond === 'A' && !PORT) ctx.scale(-1, 1); ctx.rotate(m.drag ? 0 : wv); ctx.fillStyle = 'rgba(255,255,255,.5)'; ctx.beginPath(); ctx.ellipse(0, -MS * .04, MS * .45, MS * .12, 0, 0, TAU); ctx.fill(); sprite('duck-mama', 0, 0, MS, 'bottom'); ctx.restore(); }
+  if (m.heart > 0) { ctx.globalAlpha = Math.min(1, m.heart); ctx.font = `${Math.round(26 * S1 + 8)}px "Apple Color Emoji","Noto Color Emoji",sans-serif`; ctx.textAlign = 'center'; ctx.fillText('💕', mp.x, mp.y - MS * 1.05 - (2.5 - m.heart) * 16 * S1); ctx.textAlign = 'start'; ctx.globalAlpha = 1; }
+  if (CX.carry && CX.carry.moved) { const c = CX.carry; ctx.save(); ctx.globalAlpha = .9; sprite(c.who === 'rabbit' ? 'rabbit' : 'frog', c.x, c.y + KS * .2, KS * .5, 'bottom'); ctx.restore(); }
+}
+function hitBoat(x, y) { const p = boatPos(); return Math.hypot(x - p.x, y - (p.y - BS * .05)) < Math.max(BS * .5, 36); }
+function hitRabbit(x, y) { const r = CX.rabbit; return r.st !== 'boat' && r.st !== 'hop' && Math.hypot(x - r.x, y - (r.y - KS * .22)) < Math.max(KS * .3, 32); }
+function hitLog(x, y) { for (const l of CX.logs) if ((l.st === 'bank' || l.st === 'float') && Math.hypot(x - l.x, y - l.y) < Math.max(LS * .45, 34)) return l; return null; }
+function hitMama(x, y) { const p = mamaPos(); return CX.mama.meet <= 0 && Math.hypot(x - p.x, y - (p.y - MS * .35)) < Math.max(MS * .5, 36); }
+function riverAt(x, y) { let b = null; for (const k of ['main', 'A', 'B']) { const n = nearest(PATH[k], x, y), w = wAt(k, n.s); if (n.d < w * .55 && (!b || n.d < b.d)) { const pt = at(PATH[k], n.s); b = { k, s: n.s, d: n.d, off: ((x - pt.x) * pt.nx + (y - pt.y) * pt.ny) / w }; } } return b; }
+function cDown(x, y, id, grab) {
+  const b = CX.boat;
+  if (hitMama(x, y)) { CX.mama.drag = { id, x, y, x0: x, y0: y, moved: false }; return grab('mama'); }
+  const l = hitLog(x, y); if (l) { l.drag = { id, x0: x, y0: y, moved: false, was: l.st }; CX.dragLog = l; return grab('log'); }
+  if (hitRabbit(x, y)) { CX.carry = { who: 'rabbit', id, x, y, x0: x, y0: y, moved: false }; return grab('carry'); }
+  if (hitBoat(x, y)) {
+    if (b.st === 'dock') boatGo();
+    else if (b.st === 'arrive') { b.st = 'dock'; b.k = 'main'; b.s = CX.dock.s; ripple(CX.dock.wx, CX.dock.wy); snd.whoosh(.25); if (CX.rabbit.st === 'play' || CX.rabbit.st === 'dock') { const r = CX.rabbit; Object.assign(r, { st: 'home', from: { x: r.x, y: r.y }, to: { x: CX.dock.x + KS * .05, y: CX.dock.y - KS * .12 }, t: 0 }); } }
+    else { b.hop = 1; Kid.tone(700, .08, 'sine', .06); }
+    return true;
+  }
+  return false;
+}
+function cMove(e, kind) {
+  const x = e.clientX, y = e.clientY;
+  if (kind === 'mama') { const d = CX.mama.drag; if (!d) return true; d.x = x; d.y = y; if (Math.hypot(x - d.x0, y - d.y0) > 12) d.moved = true; return true; }
+  if (kind === 'log') { const l = CX.dragLog; if (!l || !l.drag) return true; if (Math.hypot(x - l.drag.x0, y - l.drag.y0) > 12) { l.drag.moved = true; l.st = 'held'; } if (l.drag.moved) { l.x = x; l.y = y; } return true; }
+  if (kind === 'carry') { const c = CX.carry; if (!c) return true; c.x = x; c.y = y; if (Math.hypot(x - c.x0, y - c.y0) > 12) c.moved = true; return true; }
+  if (kind === 'frogdrag') { const c = CX.carry; if (!c) return true; c.x = x; c.y = y; if (Math.hypot(x - c.x0, y - c.y0) > 12) c.moved = true; return true; }
+  return false;
+}
+function cEnd(id, kind, cancelled) {
+  if (kind === 'mama') {
+    const m = CX.mama, d = m.drag; m.drag = null; if (!d || cancelled) return true;
+    if (!d.moved) { m.wave = 0; snd.quack(); return true; }
+    const pa = pondSpot('A'), pb = pondSpot('B'); const to = Math.hypot(d.x - pa.x, d.y - pa.y) < Math.hypot(d.x - pb.x, d.y - pb.y) ? 'A' : 'B';
+    if (to !== m.pond) { m.pond = to; splashAt(pondSpot(to)); } return true;
+  }
+  if (kind === 'log') {
+    const l = CX.dragLog; CX.dragLog = null; if (!l || !l.drag) return true; const d = l.drag; l.drag = null;
+    if (!d.moved) { if (l.st === 'float') { l.push = 1.2; drops(l.x, l.y, 5, .7); Kid.tone(300, .08, 'triangle', .1); } else Kid.tone(260, .08, 'triangle', .08); return true; }
+    const r = cancelled ? null : riverAt(l.x, l.y);
+    if (r) logFloat(l, r.k, r.s, r.off); else { l.st = 'bank'; l.x = l.home.x; l.y = l.home.y; l.rot = 0; }
+    return true;
+  }
+  if (kind === 'carry' || kind === 'frogdrag') {
+    const c = CX.carry; CX.carry = null; if (!c) return true;
+    if (kind === 'frogdrag' && !c.moved) { BX.frog.st = 'sit'; if (CX.boat.st === 'dock' && Math.hypot(BX.frog.x - CX.dock.x, BX.frog.y - CX.dock.y) < KS * 1.3) board('frog'); else frogTap(); return true; }
+    if (kind === 'carry' && !c.moved) { if (!board('rabbit')) Kid.tone(400, .08, 'sine', .08); return true; }
+    const bp = boatPos(), near = !cancelled && Math.hypot(c.x - bp.x, c.y - bp.y) < BS * .9;
+    if (!(near && board(c.who)) && kind === 'frogdrag') BX.frog.st = 'sit';
+    return true;
+  }
+  return false;
 }
 
 // ---- 觸控 ----
@@ -1118,7 +1301,7 @@ for (let i = 0; i < 70; i++) st.foam.push({ p: Math.random() < .55 ? 'main' : 'A
 requestAnimationFrame(loop);
 
 window.__river = {
-  st, PATH, G, ART, ART_NAMES, X, TOOLS, BX,
+  st, PATH, G, ART, ART_NAMES, X, TOOLS, BX, CX,
   grid: () => ({ GC, GX, GY, kind: gKind, dug: gDug, reach: gReach, blk: gBlk }), cellAt, anchor, topo, snapStone, stonesLeft,
   get sizes() { return { WM, WB, RS, DS, WR, FH }; },
   pos(name) {
@@ -1127,6 +1310,12 @@ window.__river = {
     if (name === 'otherMouth') return { x: G.mouth[other(st.rock.at)].x, y: G.mouth[other(st.rock.at)].y };
     if (name === 'wheel') return { x: G.wheel.x, y: G.wheel.y };
     if (TOOLS[name]) return { x: TOOLS[name].x, y: TOOLS[name].y };
+    if (name === 'boat') { const p = boatPos(); return { x: p.x, y: p.y - BS * .05 }; }
+    if (name === 'rabbit') return { x: CX.rabbit.x, y: CX.rabbit.y - KS * .22 };
+    if (name === 'dock') return { x: CX.dock.x, y: CX.dock.y };
+    if (/^log\d$/.test(name)) { const l = CX.logs[+name[3]]; return { x: l.x, y: l.y }; }
+    if (name === 'mama') { const p = mamaPos(); return { x: p.x, y: p.y - MS * .35 }; }
+    if (/^spot[AB]$/.test(name)) return pondSpot(name[4]);
     if (name === 'frog') return { x: BX.frog.x, y: BX.frog.y - FS * .35 };
     if (name === 'snail') return { x: BX.snail.x, y: BX.snail.y - NS * .3 };
     if (name === 'butterfly') { const p = bfPos(); return { x: p.x, y: p.y - 8 * S1 }; }
