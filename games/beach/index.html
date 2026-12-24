@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#f1d49a">
+<link rel="manifest" href="../../manifest.webmanifest">
+<link rel="apple-touch-icon" href="../../icons/icon-180.png">
+<link rel="stylesheet" href="../../common/kid.css">
+<title>沙灘玩沙</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#f1d49a}
+#cv{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
+#home{position:absolute;left:max(12px,env(safe-area-inset-left));top:max(12px,env(safe-area-inset-top));z-index:8}
+#tools{position:absolute;z-index:8;display:flex;gap:10px;left:max(12px,env(safe-area-inset-left));top:calc(max(12px,env(safe-area-inset-top)) + 80px);flex-direction:column}
+body.port #tools{flex-direction:row;top:max(12px,env(safe-area-inset-top));left:calc(max(12px,env(safe-area-inset-left)) + 76px)}
+.tool{width:72px;height:72px;border-radius:20px;border:4px solid rgba(74,52,40,.25);background:rgba(255,250,240,.85);padding:4px;display:flex;align-items:center;justify-content:center;box-shadow:0 3px 0 rgba(74,52,40,.2)}
+.tool img{width:100%;height:100%;object-fit:contain;pointer-events:none}
+.tool.on{border-color:#4a3428;background:#fff3c4;transform:translateY(-2px)}
+body.port .tool{width:62px;height:62px}
+#wave{position:absolute;z-index:8;right:max(16px,env(safe-area-inset-right));bottom:max(16px,env(safe-area-inset-bottom));width:80px;height:80px;font-size:44px;background:rgba(255,255,255,.85)}
+#reset{position:absolute;z-index:8;right:max(12px,env(safe-area-inset-right));top:max(12px,env(safe-area-inset-top));width:58px;height:58px;font-size:30px;opacity:.75}
+#ok{position:absolute;z-index:9;right:calc(max(12px,env(safe-area-inset-right)) + 70px);top:max(12px,env(safe-area-inset-top));width:58px;height:58px;font-size:30px;display:none;background:#d8f5c8}
+#ok.show{display:flex}
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<a class="round emoji" id="home" href="../../" aria-label="回到遊戲選單">🏠</a>
+<div id="tools">
+  <button class="tool on" data-tool="spade" aria-label="小鏟子"><img src="img/spade.png" alt=""></button>
+  <button class="tool" data-tool="truck" aria-label="工程車"><img src="../town/img/excavator.png" alt=""></button>
+  <button class="tool" data-tool="bucket" aria-label="城堡桶"><img src="img/bucket.png" alt=""></button>
+</div>
+<button class="round emoji" id="wave" aria-label="漲潮">🌊</button>
+<button class="round emoji" id="reset" aria-label="長按整理沙灘">🏖️</button>
+<button class="round emoji" id="ok" aria-label="確定整理沙灘">✅</button>
+<script src="../../common/kid.js"></script>
+<script>
+(() => {
+'use strict';
+// 🏖️ 沙灘玩沙：挖一條到海邊的小溝，讓玩具船漂進自己蓋的港口。用工程車搬沙、用桶子翻沙堡，點 🌊 才漲潮。
+// 企劃：docs/plans/beach/（PR #103）。沒有分數、時間壓力或失敗。
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const TAU = Math.PI * 2, clamp = (v, a, b) => v < a ? a : v > b ? b : v, R = (a, b) => a + Math.random() * (b - a), hyp = Math.hypot;
+
+// ---- 美術：gemini/beach-art d75cf37＋沿用動物小鎮的挖土機、砂石車、玩具船 ----
+const ART_NAMES = ['spade', 'bucket', 'castle', 'castle-wet', 'castle-worn', 'flag', 'shell', 'crab', 'dump-truck-empty', 'excavator', 'dump-truck', 'toy-boat'];
+const TOWN = { excavator: 1, 'dump-truck': 1, 'toy-boat': 1 };
+const BOX = { castle: [50, 124, 462, 512], 'castle-wet': [34, 124, 478, 512], 'castle-worn': [38, 222, 474, 512], flag: [226, 52, 468, 512], shell: [48, 94, 464, 512], crab: [33, 85, 479, 509],
+  'dump-truck-empty': [23, 204, 489, 495], 'dump-truck': [23, 169, 489, 495], excavator: [22, 117, 489, 496], 'toy-boat': [30, 109, 482, 496] };
+const ART = {};
+ART_NAMES.forEach(n => { const im = new Image(); im.onload = () => { ART[n] = im; }; im.src = (TOWN[n] ? '../town/img/' : 'img/') + n + '.png'; });
+
+// ---- 地形：48×32 邏輯格。0 深坑、1 淺溝、2 原沙、3 高堤；海在下面四分之一（-1） ----
+const GW = 48, GH = 32, SEA0 = 24, N = GW * GH;
+const L = new Int8Array(N), Wt = new Uint8Array(N), conn = new Uint8Array(N), dug = new Uint8Array(N), wet = new Float32Array(N), arrive = new Float64Array(N), vis = new Float32Array(N);
+const idx = (c, j) => j * GW + c, inG = (c, j) => c >= 0 && c < GW && j >= 0 && j < GH;
+let W = 0, H = 0, DPR = 1, U = 0, PORT = false, cw = 1, ch = 1, VS, BS, CS, SS, BR;
+function layout() {
+  DPR = Math.min(devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight; PORT = H > W * 1.1; U = Math.min(W, H);
+  document.body.classList.toggle('port', PORT);
+  cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR); ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  cw = W / GW; ch = H / GH;
+  VS = clamp(U * .21, 92, 175); BS = clamp(U * .15, 64, 120); CS = clamp(U * .14, 62, 115); SS = clamp(U * .075, 46, 64); BR = clamp(U * .05, 20, 36);
+}
+const gx = x => x / cw, gy = y => y / ch, px = c => c * cw, py = j => j * ch;
+const cellAt = (x, y) => { const c = Math.floor(x / cw), j = Math.floor(y / ch); return inG(c, j) ? [c, j] : null; };
+
+// ---- 狀態 ----
+let st = null;
+function fresh() {
+  for (let j = 0; j < GH; j++) for (let c = 0; c < GW; c++) L[idx(c, j)] = j >= SEA0 ? -1 : 2;
+  Wt.fill(0); conn.fill(0); dug.fill(0); wet.fill(0); arrive.fill(0); vis.fill(0);
+  // 潮線旁預留一條快挖通的淺溝（末端隔兩格沙）
+  for (let j = 9; j <= 21; j++) { const c = Math.round(21 + Math.sin((j - 9) / 12 * Math.PI) * 3 + (j - 9) * .25); for (let d = -1; d <= 1; d++) L[idx(c + d, j)] = 1; }
+  st = {
+    tool: 'spade', said: {}, idle: 0, hint: null, mounds: [], parts: [],
+    castles: [{ c: 43.5, j: 6.5, kind: 'dry', flag: false, shell: false, hits: 0, hit: 0, pulse: 0 }],
+    shells: [], flags: [], crabs: [],
+    bubbles: [{ c: 9, j: 15 }, { c: 33, j: 9 }, { c: 37, j: 19 }],
+    boat: { c: 24, j: 27.5, float: true, path: [], own: null, tilt: 0, bob: 0 },
+    ex: { c: PORT ? 8 : 11, j: PORT ? 9 : 10, face: 1, arm: 0, own: null }, truck: { c: PORT ? 8 : 10, j: PORT ? 15 : 17, face: 1, load: 0, tip: 0, shake: 0 },
+    job: null, next: null, tide: null, tides: 0, connectedDug: false, lastFlow: 0,
+  };
+  for (let i = 0; i < N; i++) if (L[i] < 0) { Wt[i] = 1; conn[i] = 1; vis[i] = 1; }
+  recompute(0);
+}
+
+// ---- 水：從海重算。四鄰連通，平潮只灌低於原沙的格；漲潮時下方的原沙也會被淹（高堤擋水） ----
+let tideLine = SEA0;
+function passable(i, j) { return L[i] < 0 || L[i] < 2 || (L[i] === 2 && j >= tideLine); }
+function recompute(now) {
+  const seen = new Uint8Array(N), q = new Int32Array(N); let h = 0, t = 0;
+  for (let c = 0; c < GW; c++) for (let j = SEA0; j < GH; j++) { const i = idx(c, j); seen[i] = 1; q[t++] = i; }
+  while (h < t) { const i = q[h++], c = i % GW, j = (i / GW) | 0;
+    for (const [dc, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const cc = c + dc, jj = j + dj; if (!inG(cc, jj)) continue; const k = idx(cc, jj); if (!seen[k] && passable(k, jj)) { seen[k] = 1; q[t++] = k; } } }
+  // 水頭：從原本有水的地方往新格擴散，按距離分批出現
+  const dist = new Int16Array(N).fill(-1); h = 0; t = 0;
+  for (let i = 0; i < N; i++) if (seen[i] && Wt[i] && conn[i]) { dist[i] = 0; q[t++] = i; }
+  while (h < t) { const i = q[h++], c = i % GW, j = (i / GW) | 0;
+    for (const [dc, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const cc = c + dc, jj = j + dj; if (!inG(cc, jj)) continue; const k = idx(cc, jj); if (seen[k] && dist[k] < 0) { dist[k] = dist[i] + 1; q[t++] = k; } } }
+  const added = [];
+  for (let i = 0; i < N; i++) {
+    if (seen[i]) { if (!Wt[i]) { Wt[i] = 1; arrive[i] = now + Math.max(0, dist[i]) * 55; added.push(i); } conn[i] = 1; }
+    else { conn[i] = 0; if (Wt[i] && L[i] >= 2) { Wt[i] = 0; wet[i] = 1; } }            // 填高就排水，留下濕沙
+  }
+  if (added.length && now) {
+    if (now - st.lastFlow > 700) { snd.flow(); st.lastFlow = now; }
+    if (!st.tide && added.some(i => dug[i])) sayOnce('水流進來了');
+    boatFollow(added);
+  }
+  // 擱淺的船附近進水就浮起來
+  const b = st.boat; if (!b.float && b.own == null && waterNear(b.c, b.j)) { b.float = true; b.tilt = 0; snd.bell(); sayOnce('開船囉'); }
+  return added;
+}
+function waterNear(c, j) { const c0 = Math.floor(c), j0 = Math.floor(j); for (let dj = -1; dj <= 1; dj++) for (let dc = -1; dc <= 1; dc++) { const cc = c0 + dc, jj = j0 + dj; if (inG(cc, jj) && Wt[idx(cc, jj)]) return true; } return false; }
+
+// ---- 船：跟著新進水的方向走，岔路先走最寬的；沒有新水就原地浮動 ----
+function boatFollow(added) {
+  const b = st.boat; if (!b.float || b.own != null) return;
+  const s0 = idx(clamp(Math.floor(b.c), 0, GW - 1), clamp(Math.floor(b.j), 0, GH - 1)); if (!Wt[s0]) return;
+  const par = new Int32Array(N).fill(-2), dd = new Int16Array(N), q = new Int32Array(N); let h = 0, t = 0; par[s0] = -1; q[t++] = s0;
+  while (h < t) { const i = q[h++], c = i % GW, j = (i / GW) | 0;
+    for (const [dc, dj] of [[0, -1], [1, 0], [-1, 0], [0, 1]]) { const cc = c + dc, jj = j + dj; if (!inG(cc, jj)) continue; const k = idx(cc, jj); if (par[k] === -2 && Wt[k]) { par[k] = i; dd[k] = dd[i] + 1; q[t++] = k; } } }
+  let best = -1, bs = -1;
+  for (const i of added) { if (par[i] === -2 || L[i] < 0) continue; const c = i % GW, j = (i / GW) | 0;
+    let wd = 0; for (let d = -2; d <= 2; d++) { if (inG(c + d, j) && Wt[idx(c + d, j)]) wd++; if (inG(c, j + d) && Wt[idx(c, j + d)]) wd++; }
+    const sc = dd[i] + wd * 1.5; if (sc > bs) { bs = sc; best = i; } }
+  if (best < 0) return;
+  const path = []; for (let i = best; i >= 0 && i !== s0; i = par[i]) path.push(i); path.reverse();
+  b.path = path.filter((_, k) => k % 2 === 1 || k === path.length - 1);
+}
+
+// ---- 聲音 ----
+const snd = {
+  dig() { Kid.noise(.12, 500 + Math.random() * 300, 1, .09); },
+  flow() { Kid.noise(.7, 900, .6, .07, 0, 'lowpass', 400); },
+  plop() { Kid.tone(320, .12, 'sine', .18, .5); Kid.pluck(660, 'xylo', .12, .05); },
+  flag() { Kid.pluck(988, 'bell', .14); },
+  splash() { Kid.noise(.3, 1600, .8, .1, 0, 'bandpass', 700); },
+  tide() { Kid.noise(2.6, 700, .4, .1, 0, 'lowpass', 1500); },
+  engine() { Kid.tone(90, .5, 'sawtooth', .04, 1.2); },
+  scoop() { Kid.noise(.25, 400, 1, .1); Kid.tone(180, .15, 'square', .04, .7, .1); },
+  dump() { Kid.noise(.45, 300, .8, .12, 0, 'lowpass', 150); },
+  crab() { for (let k = 0; k < 4; k++) Kid.tone(1500 + k * 80, .03, 'square', .04, 0, k * .07); },
+  bell() { Kid.pluck(1175, 'bell', .14); Kid.pluck(1568, 'bell', .1, .12); },
+  nope() { Kid.tone(300, .1, 'sine', .08, .8); },
+  honk() { Kid.tone(440, .12, 'square', .06); Kid.tone(440, .12, 'square', .06, 0, .18); },
+};
+
+// ---- 台詞：每局每句一次、隔 4 秒、播放中不插話不排隊；同一刻撞在一起只說表中較前的 ----
+const LINES = ['水流進來了', '開船囉', '滿滿一車沙', '沙堡蓋好囉', '螃蟹躲在這裡'];
+const talk = { busy: false, last: -1e9, want: [] };
+function sayOnce(k) { if (!st.said[k] && !talk.want.includes(k)) talk.want.push(k); }
+function flushTalk(now) {
+  if (!talk.want.length) return;
+  const w = talk.want.sort((a, b) => LINES.indexOf(a) - LINES.indexOf(b))[0]; talk.want.length = 0;
+  if (talk.busy || now - talk.last < 4000) return;
+  st.said[w] = 1; talk.busy = true; talk.last = now;
+  const done = () => { talk.busy = false; }; clearTimeout(talk.t); talk.t = setTimeout(done, 5000);
+  if (window.KidVoice && KidVoice.has(w)) KidVoice.say(w, () => Kid.say(w), done); else { Kid.say(w); talk.t = setTimeout(done, 2500); }
+}
+function stopTalk() { talk.want.length = 0; window.KidVoice && KidVoice.stop(); talk.busy = false; }
+
+// ---- 挖、堆 ----
+function onCastle(c, j) { return st.castles.some(k => Math.abs(px(k.c) - px(c + .5)) < CS * .32 && Math.abs(py(k.j) - py(j + .5)) < CS * .3); }
+function brushCells(x, y, r, fn) {
+  const rx = r / cw, ry = r / ch, c0 = gx(x), j0 = gy(y);
+  for (let j = Math.floor(j0 - ry); j <= Math.ceil(j0 + ry); j++) for (let c = Math.floor(c0 - rx); c <= Math.ceil(c0 + rx); c++) {
+    if (!inG(c, j)) continue; const dx = (c + .5 - c0) / rx, dy = (j + .5 - j0) / ry;
+    if (dx * dx + dy * dy <= 1 || (Math.floor(c0) === c && Math.floor(j0) === j)) fn(idx(c, j), c, j);
+  }
+}
+function dig(x, y, stroke, r = BR) {
+  let n = 0;
+  brushCells(x, y, r, (i, c, j) => { if (L[i] < 0 || stroke.has(i) || onCastle(c, j)) return; stroke.add(i); if (L[i] > 0) { L[i]--; dug[i] = 1; n++; } });
+  if (n) { crabCheck(x, y, r); }
+  return n;
+}
+function pile(x, y, r) { let n = 0; brushCells(x, y, r, i => { if (L[i] >= 0 && L[i] < 3) { L[i]++; n++; } }); return n; }
+function addMound(x, y, s) { st.mounds.push({ c: gx(x), j: gy(y), s }); if (st.mounds.length > 30) st.mounds.shift(); }
+
+// ---- 螃蟹：挖到冒小泡泡的沙點，抱著貝殼鑽出來 ----
+function crabCheck(x, y, r) {
+  for (const b of st.bubbles) { if (b.done) continue; if (hyp(px(b.c) - x, py(b.j) - y) < r + SS * .4) { b.done = true;
+    st.crabs.push({ c: b.c, j: b.j, t: 0, face: b.c < GW / 2 ? -1 : 1, shell: st.shells.length + st.castles.filter(k => k.shell).length < 3 });
+    snd.crab(); sayOnce('螃蟹躲在這裡'); } }
+  st.bubbles = st.bubbles.filter(b => !b.done);
+}
+
+// ---- 沙堡 ----
+function nearWater(c, j, r) { for (let dj = -r; dj <= r; dj++) for (let dc = -r; dc <= r; dc++) { const cc = Math.floor(c) + dc, jj = Math.floor(j) + dj; if (inG(cc, jj) && (Wt[idx(cc, jj)] || wet[idx(cc, jj)] > .3)) return true; } return false; }
+function castleAt(x, y) { for (let k = st.castles.length - 1; k >= 0; k--) { const q = st.castles[k]; if (Math.abs(px(q.c) - x) < CS * .5 && y < py(q.j) + CS * .12 && y > py(q.j) - CS * .95) return q; } return null; }
+function makeCastle(x, y, S) {
+  const cl = cellAt(x, y); if (!cl) return 'none';
+  const i = idx(cl[0], cl[1]);
+  if (L[i] < 0 || Wt[i]) { splash(x, y); return 'water'; }
+  if (st.castles.some(q => hyp(px(q.c) - x, (py(q.j) - y) * 1.3) < CS * .85)) return 'near';
+  if (st.castles.length >= 8) { if (!S.warned) { S.warned = true; st.castles.forEach(q => { q.pulse = 1; }); snd.nope(); } return 'full'; }
+  const c = gx(x), j = clamp(gy(y) + CS * .25 / ch, 1, SEA0 - .3);
+  const kind = nearWater(c, j, 2) || j > SEA0 - 3 ? 'wet' : 'dry';
+  st.castles.push({ c, j, kind, flag: false, shell: false, hits: 0, hit: 0, pulse: 0, pop: 1 });
+  snd.plop(); burstSand(x, y, 10); sayOnce('沙堡蓋好囉'); return 'ok';
+}
+function splash(x, y) { for (let k = 0; k < 12; k++) st.parts.push({ x, y, vx: R(-120, 120), vy: R(-260, -80), life: R(.4, .8), col: 'rgba(120,200,255,.9)', r: R(3, 7) }); snd.splash(); }
+function burstSand(x, y, n) { for (let k = 0; k < n; k++) st.parts.push({ x, y, vx: R(-110, 110), vy: R(-200, -40), life: R(.3, .6), col: '#e2bd7a', r: R(3, 6) }); }
+
+// ---- 潮水：點 🌊 才漲潮。約三秒，泡沫先沿岸鋪開再進入相通的溝 ----
+function startTide() {
+  if (st.tide) return;
+  st.tide = { t: 0 }; st.castles.forEach(q => { q.hit = 0; }); snd.tide();
+}
+function updateTide(dt, now) {
+  const T = st.tide; if (!T) return;
+  T.t += dt; const t = T.t, amp = t < 1.2 ? t / 1.2 : t < 1.8 ? 1 : Math.max(0, (3 - t) / 1.2);
+  const line = SEA0 - Math.round(8 * amp);
+  if (line !== tideLine) { tideLine = line; recompute(now); for (const q of st.castles) if (waterNear(q.c, q.j - .4, 0) || waterNear(q.c - .6, q.j - .3, 0) || waterNear(q.c + .6, q.j - .3, 0)) q.hit = 1; }
+  if (t >= 3) {
+    st.tide = null; tideLine = SEA0; st.tides++;
+    for (let i = 0; i < N; i++) if (Wt[i] && L[i] === 2) wet[i] = 1;
+    recompute(now);
+    // 第一波把低處沙堡沖圓，第二波變回沙堆，旗和貝殼漂到近岸
+    for (const q of st.castles.slice()) { if (!q.hit) continue; q.hits++;
+      if (q.hits === 1) q.kind = 'worn';
+      else { st.castles.splice(st.castles.indexOf(q), 1); const x = px(q.c), y = py(q.j); addMound(x, y - CS * .1, CS * .5);
+        const cl = cellAt(x, y - 2); if (cl) L[idx(cl[0], cl[1])] = 3;
+        const sy = SEA0 - .7; if (q.shell) st.shells.push({ c: clamp(q.c + R(-2, 2), 2, GW - 2), j: sy, own: null });
+        if (q.flag) st.flags.push({ c: clamp(q.c + R(-2, 2), 2, GW - 2), j: sy, own: null }); }
+      q.hit = 0; }
+    recompute(now);
+  }
+}
+
+// ---- 工程車：空斗點沙地 → 挖土機去挖、砂石車來裝；滿斗點另一處 → 砂石車開過去卸沙 ----
+const SPEED = () => U * .45;
+function truckTarget(x, y) {
+  const c = clamp(gx(x), 1.5, GW - 1.5), j = clamp(gy(y), 2, SEA0 - .8);    // 車子靠岸停，不開進海裡
+  const job = { type: st.truck.load ? 'dump' : 'dig', c, j, phase: 'move', t: 0 };
+  if (st.job && st.job.phase === 'work') st.next = job; else st.job = job;   // 移動中只留最後一個目標
+  snd.engine();
+}
+function moveTo(o, c, j, dt) {
+  const dx = px(c) - px(o.c), dy = py(j) - py(o.j), d = hyp(dx, dy); if (d < 3) { o.c = c; o.j = j; return true; }
+  const s = Math.min(d, SPEED() * dt); o.c += dx / d * s / cw; o.j += dy / d * s / ch; if (Math.abs(dx) > 4) o.face = dx > 0 ? 1 : -1; return false;
+}
+function updateJob(dt, now) {
+  const J = st.job, ex = st.ex, tr = st.truck;
+  tr.shake = Math.max(0, tr.shake - dt * 3);
+  if (!J) { ex.arm = Math.max(0, ex.arm - dt * 2); tr.tip = Math.max(0, tr.tip - dt * 2); return; }
+  if (J.type === 'dig') {
+    if (J.side == null) J.side = px(ex.c) < px(J.c) ? -1 : 1;
+    const side = J.side, sc = clamp(J.c + side * VS * .55 / cw, 1, GW - 1), sj = clamp(J.j + .3, 2, SEA0 - .6);
+    const a = J.phase === 'move' ? moveTo(ex, sc, sj, dt) : true;
+    moveTo(tr, clamp(sc + side * VS * .95 / cw, 1, GW - 1), clamp(sj + .4, 2, SEA0 - .6), dt);
+    if (a && J.phase === 'move') { J.phase = 'work'; J.t = 0; ex.face = -side; }
+    if (J.phase === 'work') { J.t += dt; ex.arm = Math.sin(Math.min(1, J.t / .9) * Math.PI);
+      if (J.t > .45 && !J.dug) { J.dug = true; const s = new Set(); let n = 0;
+        brushCells(px(J.c), py(J.j), BR * 1.2, (i, c, j) => { if (L[i] > 0 && !onCastle(c, j)) { L[i]--; dug[i] = 1; n++; } });
+        J.got = n > 0; if (n) { snd.scoop(); burstSand(px(J.c), py(J.j), 8); crabCheck(px(J.c), py(J.j), BR); recompute(now); } else { tr.shake = 1; snd.nope(); } }
+      if (J.t > .9 && J.dug) {
+        const tNear = hyp(px(tr.c) - px(ex.c), py(tr.j) - py(ex.j)) < VS * 1.3;
+        if (!J.got) finishJob();
+        else if (tNear) { tr.load = 1; for (let k = 0; k < 10; k++) st.parts.push({ x: px(ex.c), y: py(ex.j) - VS * .45, vx: (px(tr.c) - px(ex.c)) * R(.8, 1.4), vy: R(-160, -60), life: .6, col: '#d9b06c', r: R(3, 6) }); snd.dump(); sayOnce('滿滿一車沙'); finishJob(); }
+      }
+    }
+  } else {
+    if (J.face == null) { J.face = px(J.c) >= px(tr.c) ? 1 : -1; J.sc = clamp(J.c + J.face * VS * .3 / cw, 1, GW - 1); J.sj = clamp(J.j + .3, 2, SEA0 - .6); }   // 停車點只算一次
+    if (J.phase === 'move' && moveTo(tr, J.sc, J.sj, dt)) { J.phase = 'work'; J.t = 0; tr.face = J.face; }
+    if (J.phase === 'work') { J.t += dt; tr.tip = Math.sin(Math.min(1, J.t / .9) * Math.PI);
+      if (J.t > .45 && !J.done) { J.done = true; const x = px(tr.c) - tr.face * VS * .38, y = py(J.j); pile(x, y, BR * 1.25); addMound(x, y, BR * 1.6); tr.load = 0; snd.dump(); burstSand(x, y, 10); recompute(now); }
+      if (J.t > .9) finishJob(); }
+  }
+}
+function finishJob() { st.job = st.next; st.next = null; if (st.job) { st.job.type = st.truck.load ? 'dump' : 'dig'; } }
+
+// ---- 觸控 ----
+const ptrs = new Map();
+const boatHit = (x, y) => hyp(x - px(st.boat.c), y - (py(st.boat.j) - BS * .25)) < BS * .55;
+const itemHit = (arr, x, y) => { for (let k = arr.length - 1; k >= 0; k--) { const o = arr[k]; if (hyp(px(o.c) - x, py(o.j) - SS * .4 - y) < Math.max(32, SS * .6)) return o; } return null; };
+const truckHit = (x, y) => Math.abs(x - px(st.truck.c)) < VS * .5 && y < py(st.truck.j) + 6 && y > py(st.truck.j) - VS * .55;
+cv.addEventListener('pointerdown', e => {
+  e.preventDefault(); const x = e.clientX, y = e.clientY; st.idle = 0; st.hint = null;
+  const P = { id: e.pointerId, x0: x, y0: y, lx: x, ly: y, moved: 0, t0: performance.now(), stroke: new Set(), segs: 0 };
+  if (boatHit(x, y) && st.boat.own == null) { P.kind = 'boat'; st.boat.own = e.pointerId; st.boat.path = []; P.ox = px(st.boat.c) - x; P.oy = py(st.boat.j) - y; }
+  else { const it = itemHit(st.shells, x, y) || itemHit(st.flags, x, y);
+    if (it && it.own == null) { P.kind = 'item'; P.it = it; it.own = e.pointerId; }
+    else if (st.tool === 'truck') P.kind = truckHit(x, y) ? 'truckTap' : 'truck';
+    else if (st.tool === 'bucket') { const q = castleAt(x, y); if (q) { P.kind = 'castle'; P.q = q; } else { P.kind = 'bucket'; P.last = null; tryCastle(P, x, y); } }
+    else { P.kind = 'spade'; spadeAt(P, x, y, x, y); } }
+  ptrs.set(e.pointerId, P); try { cv.setPointerCapture(e.pointerId); } catch (err) {}
+});
+function spadeAt(P, x0, y0, x1, y1) {
+  const cl = cellAt(x1, y1); if (cl && L[idx(cl[0], cl[1])] < 0 && !P.moved) { splash(x1, y1); return; }
+  const d = hyp(x1 - x0, y1 - y0), n = Math.max(1, Math.ceil(d / (Math.min(cw, ch) * .5)));
+  let got = 0; for (let k = 1; k <= n; k++) got += dig(x0 + (x1 - x0) * k / n, y0 + (y1 - y0) * k / n, P.stroke);
+  if (got) { P.got = (P.got || 0) + got; if (Math.random() < .4 || !P.moved) snd.dig();
+    // 沙推到溝外（裝飾，不改地形，避免自動封路）
+    P.segs++; if (!P.moved) addMound(x1 + BR * 1.6, y1 - BR * .3, BR * .9);
+    else if (P.segs % 6 === 0 && d > 0) { const nx = -(y1 - y0) / d, ny = (x1 - x0) / d, s = (P.segs / 6) % 2 ? 1 : -1; addMound(x1 + nx * s * BR * 1.7, y1 + ny * s * BR * 1.7, BR * .8); }
+    const now = performance.now(); if (!P.rt || now - P.rt > 90) { P.rt = now; recompute(now); } }
+}
+function tryCastle(P, x, y) { const r = makeCastle(x, y, P); if (r === 'ok' || r === 'water') P.last = { x, y }; }
+cv.addEventListener('pointermove', e => {
+  const P = ptrs.get(e.pointerId); if (!P) return; const x = e.clientX, y = e.clientY; st.idle = 0;
+  P.moved = Math.max(P.moved, hyp(x - P.x0, y - P.y0));
+  if (P.kind === 'boat') { st.boat.c = clamp(gx(x + P.ox), 1, GW - 1); st.boat.j = clamp(gy(y + P.oy), 1, GH - .5); }
+  else if (P.kind === 'item') { P.it.c = clamp(gx(x), .5, GW - .5); P.it.j = clamp(gy(y + SS * .4), 1, SEA0 - .2); }
+  else if (P.kind === 'spade') spadeAt(P, P.lx, P.ly, x, y);
+  else if (P.kind === 'bucket') { if (!P.last || hyp(x - P.last.x, y - P.last.y) > CS * 1.15) tryCastle(P, x, y); }
+  P.lx = x; P.ly = y;
+});
+function endPtr(e, cancel) {
+  const P = ptrs.get(e.pointerId); if (!P) return; ptrs.delete(e.pointerId);
+  const x = P.lx, y = P.ly, tap = !cancel && P.moved < 14, now = performance.now();
+  if (P.kind === 'boat') { const b = st.boat; b.own = null; b.float = waterNear(b.c, b.j) && Wt[idx(clamp(Math.floor(b.c), 0, GW - 1), clamp(Math.floor(b.j), 0, GH - 1))];
+    if (!b.float) { b.tilt = .25; b.j = Math.min(b.j, SEA0 - .2); snd.nope(); } else snd.bell(); if (tap) b.bob = 1; }
+  else if (P.kind === 'item') { const it = P.it; it.own = null; const q = castleAt(px(it.c), py(it.j) - CS * .5);
+    if (q && !cancel) { const arr = st.shells.includes(it) ? 'shells' : 'flags'; if (arr === 'shells' && !q.shell) { q.shell = true; st.shells.splice(st.shells.indexOf(it), 1); snd.flag(); } else if (arr === 'flags' && !q.flag) { q.flag = true; st.flags.splice(st.flags.indexOf(it), 1); snd.flag(); } } }
+  else if (P.kind === 'truck' && !cancel) { const cl = cellAt(x, y); if (cl && L[idx(cl[0], cl[1])] < 0 && tap && !st.truck.load) splash(x, y); else truckTarget(x, y); }
+  else if (P.kind === 'truckTap' && tap) { if (st.truck.load) truckTarget(px(st.truck.c) - st.truck.face * VS * .7, py(st.truck.j) - 4); else { st.truck.shake = 1; snd.honk(); } }
+  else if (P.kind === 'castle' && tap) { P.q.flag = !P.q.flag; P.q.pop = .6; snd.flag(); }
+  else if (P.kind === 'spade' && P.got) recompute(now);
+}
+cv.addEventListener('pointerup', e => endPtr(e, false));
+cv.addEventListener('pointercancel', e => endPtr(e, true));
+function cancelAll() { for (const id of [...ptrs.keys()]) endPtr({ pointerId: id }, true); }
+addEventListener('blur', cancelAll);
+document.addEventListener('visibilitychange', () => { if (document.hidden) { cancelAll(); stopTalk(); } last = performance.now(); });
+addEventListener('pagehide', stopTalk);
+addEventListener('resize', () => { cancelAll(); layout(); });
+
+// 工具列（切換不清場）、浪花、復原
+document.querySelectorAll('.tool').forEach(b => b.addEventListener('click', () => {
+  st.tool = b.dataset.tool; st.idle = 0; document.querySelectorAll('.tool').forEach(o => o.classList.toggle('on', o === b)); Kid.tone(700, .06, 'sine', .08);
+}));
+document.getElementById('wave').addEventListener('click', () => { st.idle = 0; st.hint = null; startTide(); });
+const rs = document.getElementById('reset'), ok = document.getElementById('ok'); let rsT = 0, okT = 0;
+rs.addEventListener('pointerdown', () => { clearTimeout(rsT); rsT = setTimeout(() => { ok.classList.add('show'); Kid.tone(500, .1, 'sine', .1); clearTimeout(okT); okT = setTimeout(() => ok.classList.remove('show'), 4000); }, 900); });
+['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => rs.addEventListener(ev, () => clearTimeout(rsT)));
+ok.addEventListener('click', () => { ok.classList.remove('show'); const said = st.said, tool = st.tool; fresh(); st.said = said; st.tool = tool; snd.splash(); });
+
+// ---- 更新 ----
+function update(dt, now) {
+  updateTide(dt, now); updateJob(dt, now);
+  for (let i = 0; i < N; i++) { const target = Wt[i] && now >= arrive[i] ? 1 : 0; vis[i] += (target - vis[i]) * Math.min(1, dt * 7); if (wet[i] > 0 && !Wt[i]) wet[i] = Math.max(0, wet[i] - dt / 25); }
+  // 船沿路徑漂
+  const b = st.boat; b.bob = Math.max(0, b.bob - dt * 2);
+  if (b.float && b.own == null && b.path.length) { const i = b.path[0], c = i % GW + .5, j = ((i / GW) | 0) + .5;
+    if (!Wt[i]) b.path = []; else { const dx = px(c) - px(b.c), dy = py(j) - py(b.j), d = hyp(dx, dy), s = U * .16 * dt; if (d <= s) { b.c = c; b.j = j; b.path.shift(); } else { b.c += dx / d * s / cw; b.j += dy / d * s / ch; } } }
+  // 螃蟹：探頭、放下貝殼、橫著走回沙裡
+  for (const k of st.crabs) { k.t += dt;
+    if (k.t > 1.4 && k.shell) { k.shell = false; st.shells.push({ c: clamp(k.c + k.face * -1.2, 1, GW - 1), j: k.j + .4, own: null }); Kid.tone(900, .06, 'sine', .08); }
+    if (k.t > 1.8) k.c += k.face * dt * 5; }
+  st.crabs = st.crabs.filter(k => k.t < 4.5);
+  for (const q of st.castles) { q.pulse = Math.max(0, q.pulse - dt * 1.2); q.pop = Math.max(0, (q.pop || 0) - dt * 3); }
+  for (const p of st.parts) { p.vy += 700 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt; } st.parts = st.parts.filter(p => p.life > 0);
+  st.mounds = st.mounds.filter(m => { const cl = cellAt(px(m.c), py(m.j)); return !cl || !Wt[idx(cl[0], cl[1])]; });
+  st.idle += dt;
+  if (st.idle > 8 && !st.hint) st.hint = !st.said['水流進來了'] ? gapPos() : { x: W - 56, y: H - 56 };
+  flushTalk(now);
+}
+function gapPos() { for (let j = SEA0 - 1; j >= 0; j--) for (let c = 0; c < GW; c++) if (L[idx(c, j)] < 2 && !Wt[idx(c, j)]) return { x: px(c + .5), y: py((j + SEA0) / 2 + .5) }; return { x: W / 2, y: py(SEA0 - 1) }; }
+
+// ---- 畫面 ----
+const tc = document.createElement('canvas'), wc = document.createElement('canvas'); tc.width = wc.width = GW; tc.height = wc.height = GH;
+const tg = tc.getContext('2d'), wg = wc.getContext('2d'), tImg = tg.createImageData(GW, GH), wImg = wg.createImageData(GW, GH);
+const SAND = [[165, 116, 66], [204, 152, 92], [241, 212, 154], [252, 234, 192]], WETS = [[140, 98, 56], [176, 130, 78], [214, 180, 124], [228, 200, 148]];
+function drawTerrain(t) {
+  const d = tImg.data, w = wImg.data;
+  for (let i = 0; i < N; i++) {
+    const j = (i / GW) | 0, l = L[i], o = i * 4;
+    if (l < 0) { d[o] = 92; d[o + 1] = 190; d[o + 2] = 230; d[o + 3] = 255; }
+    else { const k = Math.max(wet[i], j >= SEA0 - 2 ? .8 : j === SEA0 - 3 ? .4 : 0, Wt[i] ? 1 : 0), a = SAND[l], b = WETS[l]; for (let n = 0; n < 3; n++) d[o + n] = a[n] + (b[n] - a[n]) * k; d[o + 3] = 255; }
+    const v = l < 0 ? 1 : vis[i]; if (conn[i] || l < 0) { w[o] = 70; w[o + 1] = 176; w[o + 2] = 232; } else { w[o] = 52; w[o + 1] = 150; w[o + 2] = 212; }
+    w[o + 3] = l < 0 ? 0 : v * (l === 0 ? 235 : l === 1 ? 215 : 180);
+  }
+  tg.putImageData(tImg, 0, 0); wg.putImageData(wImg, 0, 0);
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(tc, 0, 0, W, H); ctx.drawImage(wc, 0, 0, W, H);
+  // 海
+  const sy = py(SEA0), tl = st.tide ? py(tideLine) : sy;
+  const g = ctx.createLinearGradient(0, sy, 0, H); g.addColorStop(0, '#6cc8ec'); g.addColorStop(1, '#2f8fd0'); ctx.fillStyle = g; ctx.fillRect(0, sy + ch * .35, W, H - sy);
+  ctx.beginPath(); ctx.moveTo(0, H); for (let x = 0; x <= W; x += 12) ctx.lineTo(x, sy + ch * .35 + Math.sin(x / 40 + t * 1.6) * 4); ctx.lineTo(W, H); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,.8)'; ctx.lineWidth = 4; ctx.beginPath(); for (let x = 0; x <= W; x += 10) { const yy = sy + ch * .35 + Math.sin(x / 40 + t * 1.6) * 4; x ? ctx.lineTo(x, yy) : ctx.moveTo(x, yy); } ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 3; for (let k = 1; k < 4; k++) { ctx.beginPath(); for (let x = 0; x <= W; x += 14) { const yy = sy + ch * (1.6 + k * 1.9) + Math.sin(x / 55 - t * 1.2 + k) * 5; x ? ctx.lineTo(x, yy) : ctx.moveTo(x, yy); } ctx.stroke(); }
+  // 泡沫：相通、正在流動的水邊才有；隔離的水坑不冒泡
+  ctx.fillStyle = 'rgba(255,255,255,.85)';
+  const now = performance.now();
+  for (let i = 0; i < N; i++) { if (!conn[i] || L[i] < 0 || vis[i] < .5) continue; const c = i % GW, j = (i / GW) | 0;
+    const fresh = now - arrive[i] < 900, edge = (c > 0 && !Wt[i - 1]) || (c < GW - 1 && !Wt[i + 1]) || (j > 0 && !Wt[i - GW]);
+    if (fresh || (edge && ((c * 7 + j * 13 + Math.floor(t * 3)) % 5 === 0))) { ctx.globalAlpha = fresh ? 1 : .6; ctx.beginPath(); ctx.arc(px(c + .5) + Math.sin(t * 4 + i) * cw * .2, py(j + .5), Math.min(cw, ch) * (fresh ? .32 : .18), 0, TAU); ctx.fill(); } }
+  ctx.globalAlpha = 1;
+  // 浪頭
+  if (st.tide) { ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = 6; ctx.beginPath(); for (let x = 0; x <= W; x += 10) { const yy = tl + ch * .5 + Math.sin(x / 30 + t * 5) * 5; x ? ctx.lineTo(x, yy) : ctx.moveTo(x, yy); } ctx.stroke(); }
+}
+function sprite(n, x, y, w, flip = 1, rot = 0, alpha = 1) {
+  const im = ART[n], bx = BOX[n] || [0, 0, 512, 512]; if (!im) return false;
+  const sc = w / (bx[2] - bx[0]), cx = (bx[0] + bx[2]) / 2;
+  ctx.save(); ctx.globalAlpha = alpha; ctx.translate(x, y); ctx.rotate(rot); ctx.scale(flip, 1); ctx.drawImage(im, -cx * sc, -bx[3] * sc, 512 * sc, 512 * sc); ctx.restore(); return true;
+}
+function shadow(x, y, w) { ctx.fillStyle = 'rgba(90,60,30,.18)'; ctx.beginPath(); ctx.ellipse(x, y, w * .45, w * .1, 0, 0, TAU); ctx.fill(); }
+function drawThings(t) {
+  // 沙堆、泡泡沙點
+  for (const m of st.mounds) { const x = px(m.c), y = py(m.j); ctx.fillStyle = '#e8c88a'; ctx.beginPath(); ctx.ellipse(x, y, m.s * .7, m.s * .42, 0, Math.PI, 0); ctx.fill(); ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.beginPath(); ctx.ellipse(x - m.s * .15, y - m.s * .2, m.s * .25, m.s * .1, 0, 0, TAU); ctx.fill(); }
+  for (const b of st.bubbles) { const x = px(b.c), y = py(b.j); ctx.fillStyle = 'rgba(160,120,80,.35)'; ctx.beginPath(); ctx.ellipse(x, y, SS * .45, SS * .2, 0, 0, TAU); ctx.fill();
+    for (let k = 0; k < 3; k++) { const p = (t * .8 + k / 3) % 1; ctx.strokeStyle = `rgba(255,255,255,${1 - p})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x + (k - 1) * SS * .2, y - p * SS * .6, 3 + k, 0, TAU); ctx.stroke(); } }
+  // 依 y 排序畫：沙堡、車、貝殼、旗、螃蟹、船
+  const list = [];
+  for (const q of st.castles) list.push([py(q.j), () => drawCastle(q, t)]);
+  list.push([py(st.ex.j), () => { const e = st.ex; shadow(px(e.c), py(e.j), VS); sprite('excavator', px(e.c), py(e.j), VS, e.face, -e.arm * .08 * e.face); }]);
+  list.push([py(st.truck.j), () => { const r = st.truck, sh = r.shake ? Math.sin(t * 50) * 3 * r.shake : 0; shadow(px(r.c), py(r.j), VS); sprite(r.load ? 'dump-truck' : 'dump-truck-empty', px(r.c) + sh, py(r.j), VS * .95, r.face, r.tip * .12 * r.face); }]);
+  for (const s of st.shells) list.push([py(s.j), () => sprite('shell', px(s.c), py(s.j), SS)]);
+  for (const f of st.flags) list.push([py(f.j), () => sprite('flag', px(f.c), py(f.j), SS * .7, 1, .9)]);
+  for (const k of st.crabs) list.push([py(k.j), () => { const up = Math.min(1, k.t / .4), out = k.t > 3.6 ? Math.max(0, 1 - (k.t - 3.6) / .9) : 1, w = SS * 1.5 * up * out;
+    if (w > 2) { sprite('crab', px(k.c), py(k.j) + (1 - up) * 10, w, 1, Math.sin(t * 16) * .05 * (k.t > 1.8 ? 1 : 0)); if (k.shell) sprite('shell', px(k.c), py(k.j) - w * .25, SS * .7 * up); } }]);
+  const b = st.boat; list.push([py(b.j) + (b.float ? 0 : 0), () => { const bob = b.float ? Math.sin(t * 2.4) * 3 - b.bob * 8 : 0, rot = b.float ? Math.sin(t * 1.8) * .05 : b.tilt; sprite('toy-boat', px(b.c), py(b.j) + bob + BS * .12, BS, 1, rot); }]);
+  list.sort((a, c) => a[0] - c[0]).forEach(d => d[1]());
+  // 工程車的落點投影
+  const J = st.job; if (J) { ctx.save(); ctx.setLineDash([8, 8]); ctx.lineDashOffset = -t * 30; ctx.strokeStyle = J.type === 'dig' ? 'rgba(120,80,40,.6)' : 'rgba(200,120,40,.7)'; ctx.lineWidth = 4; ctx.beginPath(); ctx.ellipse(px(J.c), py(J.j), BR * 1.3, BR * .7, 0, 0, TAU); ctx.stroke(); ctx.restore(); }
+  for (const p of st.parts) { ctx.globalAlpha = clamp(p.life * 2, 0, 1); ctx.fillStyle = p.col; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, TAU); ctx.fill(); } ctx.globalAlpha = 1;
+}
+function drawCastle(q, t) {
+  const x = px(q.c), y = py(q.j), s = 1 + (q.pop || 0) * .25 * Math.sin((q.pop || 0) * 9), pulse = q.pulse ? 1 + Math.sin(t * 14) * .06 * q.pulse : 1;
+  const n = q.kind === 'worn' ? 'castle-worn' : q.kind === 'wet' ? 'castle-wet' : 'castle', w = CS * s * pulse * (q.kind === 'wet' ? 1.15 : 1);
+  if (!sprite(n, x, y, w)) { ctx.fillStyle = '#e6c27c'; ctx.fillRect(x - CS * .4, y - CS * .7, CS * .8, CS * .7); }
+  const top = y - w * (q.kind === 'worn' ? .5 : .78);
+  if (q.shell) sprite('shell', x - w * .02, y - w * (q.kind === 'worn' ? .3 : .4), SS * .7);
+  if (q.flag) sprite('flag', x + w * .02, top + 4, SS * .85);
+}
+function drawHint(t) { if (!st.hint) return; const k = (t * 1.4) % 1; ctx.save(); ctx.globalAlpha = (1 - k) * .85; ctx.lineWidth = 6; ctx.strokeStyle = '#fff'; ctx.beginPath(); ctx.arc(st.hint.x, st.hint.y, 30 + k * 40, 0, TAU); ctx.stroke(); ctx.restore(); }
+
+let last = performance.now();
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(.05, (now - last) / 1000); last = now; const t = now / 1000;
+  if (!document.hidden) update(dt, now);
+  drawTerrain(t); drawThings(t); drawHint(t);
+}
+layout(); fresh(); requestAnimationFrame(frame);
+
+// 測試鉤子
+window.__beach = {
+  get st() { return st; }, ART, ART_NAMES, LINES, talk, GW, GH, SEA0,
+  L: (c, j) => L[idx(c, j)], W: (c, j) => Wt[idx(c, j)], conn: (c, j) => conn[idx(c, j)],
+  cell: (c, j) => ({ x: px(c + .5), y: py(j + .5) }),
+  gap() { return gapPos(); },
+  trenchEnd() { for (let j = SEA0 - 1; j >= 0; j--) for (let c = 0; c < GW; c++) if (L[idx(c, j)] === 1) return { c, j, x: px(c + .5), y: py(j + .5) }; return null; },
+  pos(n) {
+    if (n === 'boat') return { x: px(st.boat.c), y: py(st.boat.j) - BS * .2 };
+    if (n === 'truck') return { x: px(st.truck.c), y: py(st.truck.j) - VS * .25 };
+    if (n === 'ex') return { x: px(st.ex.c), y: py(st.ex.j) - VS * .25 };
+    return null;
+  },
+  water: () => { let w = 0, p = 0; for (let i = 0; i < N; i++) if (L[i] >= 0 && Wt[i]) { w++; if (!conn[i]) p++; } return { w, pool: p }; },
+  sizes: () => ({ W, H, cw, ch, VS, BS, CS, SS, BR }),
+};
+})();
+</script>
+</body>
+</html>

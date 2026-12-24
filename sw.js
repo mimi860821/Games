@@ -1,5 +1,5 @@
 // 離線快取：先用平板裡存好的版本（打開很快、沒網路也能玩），同時在背景更新。新增遊戲時把路徑加進 FILES，並把 CACHE 版本加一。
-const CACHE = 'games-v94';
+const CACHE = 'games-v98';
 const FILES = [
   './',
   './index.html',
@@ -53,6 +53,11 @@ const FILES = [
   './common/voice/art10-01.mp3',
   './common/voice/art10-02.mp3',
   './common/voice/band-01.mp3',
+  './common/voice/beach-01.mp3',
+  './common/voice/beach-02.mp3',
+  './common/voice/beach-03.mp3',
+  './common/voice/beach-04.mp3',
+  './common/voice/beach-05.mp3',
   './common/voice/bedtime-01.mp3',
   './common/voice/bedtime-02.mp3',
   './common/voice/bedtime-03.mp3',
@@ -1101,6 +1106,16 @@ const FILES = [
   './games/snake/img/snake-head-eat.png',
   './games/snake/img/snake-head.png',
   './games/river/',
+  './games/beach/',
+  './games/beach/img/bucket.png',
+  './games/beach/img/castle-wet.png',
+  './games/beach/img/castle-worn.png',
+  './games/beach/img/castle.png',
+  './games/beach/img/crab.png',
+  './games/beach/img/dump-truck-empty.png',
+  './games/beach/img/flag.png',
+  './games/beach/img/shell.png',
+  './games/beach/img/spade.png',
   './games/river/img/bloom.png',
   './games/river/img/bud.png',
   './games/river/img/duck.png',
