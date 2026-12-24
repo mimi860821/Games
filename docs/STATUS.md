@@ -9,6 +9,7 @@
 |river R2 繪圖|已交付|[PR #98](https://github.com/mimi860821/Games/pull/98) 745d737|新版水車已核對|
 |river R3 整合|已交付|claude/river c113077|五句語音已接入|
 |river R4 驗收|核心玩法與五句離線播放通過|[驗收紀錄](plans/river/TEST.md)|待評估快速切換截句與實機聽感|
+|river R6 發布|已上線（main 4f016f7，CACHE v94）|[PR #97](https://github.com/mimi860821/Games/pull/97) 發布版本 1a6f3fd，主人同意發布。全站 128 組＋離線 131/131、v91→v94 升級實測通過；Pages 上 iPad／iPhone 進入、五圖、放水、離線重開、回首頁皆正常|主人做 R5 五分鐘家庭試玩；Claude 待改：快速改道只播最後方向的台詞、斷流後小鴨漂回加快（R4 建議）|
 |共用工具（測試框架＋素材索引）|已上線（main 5ab57cc）|[PR #100](https://github.com/mimi860821/Games/pull/100) 驗收版本 3c54e84，Codex 第三輪 55/55 通過，主人同意發布。`tools/testing/`、`tools/assets/`、`docs/ASSET-CATALOG.md`|Codex 擴充 `specs/_monkey.js` 幼兒亂按壓力測試；加圖後跑 `python3 tools/assets/catalog.py`|
 
 以上只列本輪協作。舊待辦見 [Claude 筆記](../CLAUDE.md)，接手前確認是否已有其他分支處理。
