@@ -1,6 +1,6 @@
 # 專案說明（給 Claude 的快速上手筆記）
 
-開始協作前先讀 [目前進度](docs/STATUS.md) 和 [分工](docs/PROJECT.md)，再讀該任務的企劃。以使用者本次指示為準。完成後記錄測試、未完成事項與下一位接手者。下方舊待辦供參考，避免重複開工。
+開始前先讀 [V2 開發流程](docs/WORKFLOW.md)、[目前進度](docs/STATUS.md) 與該任務的企劃。完成後記錄測試、未完成事項與接手者。下方舊待辦只供參考。
 
 給一位 2 歲多、很愛車子的小朋友玩的**無廣告**網頁小遊戲合集。
 - 網站：https://mimi860821.github.io/Games/ （GitHub Pages，main 分支直接上線）
@@ -9,7 +9,7 @@
 
 ## 使用者偏好（一定要遵守）
 - **一律用繁體中文回覆**（使用者看不懂英文）；遊戲文字、語音也都是台灣用語
-- 自己開 PR、自己 squash merge 到 main，**不用先問**
+- 一般小修在既有授權內自行處理。新遊戲必須 R4 通過且主人明確同意後才可合併。使用者要求暫緩時不得合併。
 - 不要廣告、不要任何外部連線（不用 CDN、字型、統計），全部檔案放 repo 裡
 - 語音用 BreezyVoice 台灣腔預錄（見 `tools/voice/README.md`），沒錄到的才用內建 TTS
 - 注意 GitHub 容量（repo 1 GB 上限、Pages 網站 1 GB）：**接近 500 MB 就要提醒**。目前約 25 MB
@@ -23,7 +23,7 @@
   - `common/voice.js` + `common/voice/list.js` + `common/voice/*.mp3`：預錄配音，`Kid.say(字串)` 會自動找
   - `common/vehicles.js`：舊的程式畫車子（fire、carwash、road、construction、buzz 還在用）
 - 共用圖庫 `games/town/img/`（約 150 張：動物、車子、食物…），其他遊戲用 `../town/img/xxx.png` 引用
-- `sw.js`：離線快取。**FILES 要逐一列出每個檔案（含每張 png、mp3）**，少列會離線缺圖；列了不存在的檔案會讓整個快取安裝失敗。**每次改任何檔案都要把 `CACHE = 'games-vNN'` 加一**（目前 v91）
+- 只有 Claude 更新 `sw.js`。FILES 逐一列出路徑、圖片和音檔。最終驗收前同步 main，CACHE 在現行版本上加一，測試快取升級和離線重開。純文件變更不升版。
 - 首頁 🔄 按鈕可以強制更新快取（使用者看到舊版時請他按）
 
 ## 新增遊戲的清單
@@ -39,8 +39,8 @@
 - 程式裡常用 bbox 裁切來 drawImage（每張圖留白不同）
 
 ### Gemini 合作流程
-- Gemini **讀不到 Claude 的暫存資料夾**。繪圖清單要寫成 `docs/gemini-artN.md` 推到 main，**同時把清單貼在對話裡**
-- Gemini 會開 `gemini/artN` 分支、只加圖片。使用者說「推送好了」→ `git checkout origin/gemini/artN -- <路徑>` 把圖拿進來，先拼成縮圖總覽看一遍品質，再接進遊戲
+- 新遊戲讀 `docs/plans/<game>/ART.md` 和 [美術規範](docs/ART-STYLE.md)。Codex 寫初稿，Claude 補錨點、尺寸和原型截圖，舊批次清單保留。
+- Gemini 只推 `gemini/<game>-art` 素材分支，附情境和 64 px 預覽。Claude 核對提交、只取指定圖檔，整合到同一個遊戲 PR。
 - 已完成到 art7（`docs/gemini-art6.md`、`gemini-art7.md` 可當範本）；art9 恐龍已收 9 種（Gemini 放在 `gemini/art8` 分支），只剩牛角龍 torosaurus（`games/dino/` 的 `WAITING`）；隧道山 `games/tunnel/img/tunnel.png`（art8）還沒畫；art10（港口大吊車＋小蛇）、art11（歪歪滾球＋天氣魔法師＋骨牌連鎖）已收圖並接進遊戲；小河工程師的圖在 `gemini/river-art`（三方協作流程，見 PR #96 的 docs/），下一批是 **art12**
 
 ## 測試方式
@@ -53,8 +53,8 @@
 
 ## Git / PR 流程
 - 開發分支依 session 指示；commit 和 PR 用中文寫
-- PR：`gh api repos/mimi860821/games/pulls -f title=… -f head=<分支> -f base=main -F body=@pr.md`，等 `mergeable_state` 變 `clean` 後 `gh api -X PUT …/pulls/N/merge -f merge_method=squash`
-- 合併後同步分支：`git fetch origin main && git merge --no-edit -X ours origin/main && git push`
+- R1 先做原型、截圖和配音，R3 維護唯一的遊戲 PR。合併前依 V2 確認審查、驗收版本及發布授權，再 squash merge。
+- 同步 main 時逐項處理衝突，保留雙方更新。若快取或資源改動，重新測試。發布後核對 Pages。
 - 容量：`gh api repos/mimi860821/games --jq .size`（KB）、`du -sh --exclude=.git .`
 
 ## 目前狀態與待辦（2026-12）
