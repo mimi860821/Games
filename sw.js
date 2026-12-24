@@ -1,5 +1,5 @@
 // 離線快取：先用平板裡存好的版本（打開很快、沒網路也能玩），同時在背景更新。新增遊戲時把路徑加進 FILES，並把 CACHE 版本加一。
-const CACHE = 'games-v94';
+const CACHE = 'games-v97';
 const FILES = [
   './',
   './index.html',
@@ -64,6 +64,11 @@ const FILES = [
   './common/voice/cars-01.mp3',
   './common/voice/cars-02.mp3',
   './common/voice/carwash-01.mp3',
+  './common/voice/color-lab-01.mp3',
+  './common/voice/color-lab-02.mp3',
+  './common/voice/color-lab-03.mp3',
+  './common/voice/color-lab-04.mp3',
+  './common/voice/color-lab-05.mp3',
   './common/voice/cooking-01.mp3',
   './common/voice/cooking-02.mp3',
   './common/voice/cooking-03.mp3',
@@ -1101,6 +1106,15 @@ const FILES = [
   './games/snake/img/snake-head-eat.png',
   './games/snake/img/snake-head.png',
   './games/river/',
+  './games/color-lab/',
+  './games/color-lab/img/berry.png',
+  './games/color-lab/img/bottle.png',
+  './games/color-lab/img/bowl.png',
+  './games/color-lab/img/foam.png',
+  './games/color-lab/img/print-mask.png',
+  './games/color-lab/img/tap.png',
+  './games/color-lab/img/toy-mask.png',
+  './games/color-lab/img/toy-outline.png',
   './games/river/img/bloom.png',
   './games/river/img/bud.png',
   './games/river/img/duck.png',
