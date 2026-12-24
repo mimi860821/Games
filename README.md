@@ -1,5 +1,9 @@
 # Games
 
+[三方開發流程 V2.0](docs/WORKFLOW.md) · [美術規範](docs/ART-STYLE.md)
+
+[協作進度與下一步](docs/STATUS.md) · [分工與文件索引](docs/PROJECT.md) · [玩法盤點](docs/GAME-CATALOG.md)
+
 給平板玩的簡單小遊戲合集。全部是純 HTML 單檔、無廣告、無外部連線、無追蹤，點開就能玩。
 
 - 首頁選單：`index.html`
@@ -81,7 +85,7 @@
 ## 新增遊戲
 
 1. 在 `games/` 下建立新資料夾，放一個 `index.html`（不要引用外部腳本、字型或廣告）。
-2. 在 `sw.js` 的 `FILES` 加上新遊戲路徑，並把 `CACHE` 版本號加 1（讓平板離線也能玩）。
+2. 由 Claude 在 `sw.js` 的 `FILES` 加入遊戲及全部資源，最終驗收前依 V2 統一升版並測試離線更新。
 3. 在根目錄 `index.html` 的選單複製一張卡片，改連結、圖示和名稱。
 4. 遊戲左上角可放 `<a href="../../">🏠</a>` 讓小朋友回到選單。
 
