@@ -4,7 +4,7 @@
 > 縮圖總覽在 [`docs/assets/`](assets/)，每個遊戲一張（棋盤格表示透明、圖片底部對齊）；遊戲封面 `icons/covers/` 和共用 `common/` 各自一類。
 > 掃描範圍：`games/`、`common/`、`icons/covers/`。
 
-共 **310** 張圖、11 個資料夾、合計 16.2 MB。
+共 **315** 張圖、12 個資料夾、合計 16.6 MB。
 
 ## 總覽
 
@@ -15,6 +15,7 @@
 | 骨牌連鎖 `domino` | 2 | 114 KB | [domino.jpg](assets/domino.jpg) | — |
 | 擠牛奶 `milk` | 8 | 522 KB | [milk.jpg](assets/milk.jpg) | — |
 | 港口大吊車 `port` | 10 | 209 KB | [port.jpg](assets/port.jpg) | — |
+| 小河工程師 `river` | 5 | 388 KB | [river.jpg](assets/river.jpg) | — |
 | 小蛇吃水果 `snake` | 8 | 533 KB | [snake.jpg](assets/snake.jpg) | — |
 | 歪歪滾球 `tilt` | 4 | 268 KB | [tilt.jpg](assets/tilt.jpg) | — |
 | 動物小鎮 `town` | 150 | 8.2 MB | [town.jpg](assets/town.jpg) | airport, bath, cars, domino, garden, lineup, mail, pet, snake, tidy-house, traffic, tunnel, weather |
@@ -217,6 +218,19 @@
 | <img src="../games/port/img/crane-spreader.png" width="48"> | crane-spreader.png | `games/port/img/crane-spreader.png` | 512×256 | 16 KB | 透明（49% 透明） | 7,14,505,253 | — |  |
 | <img src="../games/port/img/crane-trolley.png" width="48"> | crane-trolley.png | `games/port/img/crane-trolley.png` | 512×512 | 49 KB | 透明（45% 透明） | 70,37,442,503 | — |  |
 | <img src="../games/port/img/ship.png" width="48"> | ship.png | `games/port/img/ship.png` | 1024×512 | 45 KB | 透明（60% 透明） | 44,85,981,509 | — |  |
+
+### 小河工程師（`games/river/`）
+
+<!-- sheet river 373ce89cf9e9452d -->
+縮圖總覽：[assets/river.jpg](assets/river.jpg)
+
+| 預覽 | 檔名 | 路徑 | 尺寸 | 大小 | 透明 | 內容範圍 | 其他遊戲 | 重複 |
+|---|---|---|---|---:|---|---|---|---|
+| <img src="../games/river/img/bloom.png" width="48"> | bloom.png | `games/river/img/bloom.png` | 512×512 | 75 KB | 透明（69% 透明） | 95,32,417,512 | — |  |
+| <img src="../games/river/img/bud.png" width="48"> | bud.png | `games/river/img/bud.png` | 512×512 | 53 KB | 透明（79% 透明） | 95,88,417,512 | — |  |
+| <img src="../games/river/img/duck.png" width="48"> | duck.png | `games/river/img/duck.png` | 512×512 | 66 KB | 透明（58% 透明） | 30,85,482,512 | — |  |
+| <img src="../games/river/img/rock.png" width="48"> | rock.png | `games/river/img/rock.png` | 512×512 | 45 KB | 透明（48% 透明） | 31,130,482,512 | — |  |
+| <img src="../games/river/img/wheel.png" width="48"> | wheel.png | `games/river/img/wheel.png` | 512×512 | 148 KB | 透明（52% 透明） | 32,32,480,480 | — |  |
 
 ### 小蛇吃水果（`games/snake/`）
 
