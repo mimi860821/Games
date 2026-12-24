@@ -734,5 +734,10 @@ window.KID_VOICE_LIST = {
 "水車轉好快": "river-02",
 "花開了": "river-03",
 "水跑去花田了": "river-04",
-"水跑去水車了": "river-05"
+"水跑去水車了": "river-05",
+"紅色加黃色，變橘色": "color-lab-01",
+"變綠色了": "color-lab-02",
+"紫色出來了": "color-lab-03",
+"顏色變淺了": "color-lab-04",
+"留下小腳印": "color-lab-05"
 };
