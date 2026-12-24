@@ -1,5 +1,5 @@
 // 離線快取：先用平板裡存好的版本（打開很快、沒網路也能玩），同時在背景更新。新增遊戲時把路徑加進 FILES，並把 CACHE 版本加一。
-const CACHE = 'games-v94';
+const CACHE = 'games-v95';
 const FILES = [
   './',
   './index.html',
@@ -7,6 +7,11 @@ const FILES = [
   './icons/icon-180.png',
   './icons/icon-192.png',
   './icons/icon-512.png',
+  './icons/covers/home/aquarium.jpg',
+  './icons/covers/home/carwash.jpg',
+  './icons/covers/home/river.jpg',
+  './icons/covers/home/road.jpg',
+  './icons/covers/home/town.jpg',
   './games/fruit-slice/',
   './games/bubble-pop/',
   './games/pet/',
