@@ -19,7 +19,7 @@
    ```bash
    python3 tools/voice/build_voice.py <wav 輸出目錄> <lines.json ...>
    ```
-   會保留 list.js 裡原有的項目。之後記得把 `sw.js` 的 `CACHE` 版本加一。
+   會保留 list.js 裡原有的項目。腳本最後會自動跑 `tools/offline/build_sw.py` 更新離線清單。
 
 mp3 處理：音調 ×1.12、速度 ×1.08（比較像跟小朋友說話）、去頭尾靜音、音量標準化，64k 單聲道。需要有 rubberband 的 ffmpeg。
 
