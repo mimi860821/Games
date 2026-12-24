@@ -7,8 +7,8 @@
 |協作文件|已共享於 PR #96|[63 款盤點](GAME-CATALOG.md) 基於 07807ed，含兩款隱藏遊戲|文件進入共同分支後，接手者確認可讀並更新此列|
 |river R1 開發|已交付|[PR #97](https://github.com/mimi860821/Games/pull/97)|已整合美術|
 |river R2 繪圖|已交付|[PR #98](https://github.com/mimi860821/Games/pull/98) 745d737|新版水車已核對|
-|river R3 整合|已交付|claude/river 5a158a8|Claude 另加語音，完成後提供新版提交|
-|river R4 驗收|核心玩法通過，待語音回歸與實機確認|[驗收紀錄](plans/river/TEST.md)|語音整合後由主人通知 Codex 補測，未發布|
+|river R3 整合|已交付|claude/river c113077|五句語音已接入|
+|river R4 驗收|核心玩法與五句離線播放通過|[驗收紀錄](plans/river/TEST.md)|待評估快速切換截句與實機聽感|
 
 以上只列本輪協作。舊待辦見 [Claude 筆記](../CLAUDE.md)，接手前確認是否已有其他分支處理。
 
