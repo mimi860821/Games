@@ -31,7 +31,7 @@ const TAU = Math.PI * 2, clamp = (v, a, b) => v < a ? a : v > b ? b : v, R = (a,
 const smooth = k => k * k * (3 - 2 * k);
 
 // ---- 美術位置：docs/plans/river/ART.md 的五張圖 ----
-// R3：載入 Gemini 畫的 img/<名>.png（gemini/river-art ad330e7）。
+// R3：載入 Gemini 畫的 img/<名>.png（gemini/river-art ad330e7，水車 745d737）。
 // 載入失敗或還沒載好時一律用下面程式畫的簡圖。
 const ART_NAMES = ['duck', 'rock', 'wheel', 'bud', 'bloom'];
 const ART_ON = ART_NAMES.slice();
