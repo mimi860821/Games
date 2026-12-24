@@ -24,3 +24,15 @@
 |bud.png、bloom.png|同一株橘粉色花，兩片綠葉，盛開時露出金黃花心。先畫一張再沿用莖葉，只替換花頭|根部 (256, 512)，兩張莖葉像素位置一致，不要各自重新裁邊|
 
 下緣貼齊指最後一列可見像素完整保留。程式負責水花、背景、花朵排列和水車支架。請勿另畫整張背景。交付建議分支 gemini/river-art，僅含 games/river/img/ 下上述五檔。若無 GitHub 寫入能力，交付同名 PNG 壓縮包。附檔名、實際尺寸、透明度檢查與未完成項目，不合併至 main。
+
+## 擴充 R0｜分批素材草案，待原型確認
+
+採機關主導流程。先看 Claude 提供的可挖區與兩種方向截圖，再畫固定造型。遵循 [美術規範](../../ART-STYLE.md)，物件放 games/river/img/，預設 512×512 透明圖。既有圖先套用，避免多畫一套。
+
+|批次|先試既有資源|缺口與辨識要求|
+|---|---|---|
+|A|[岔口石](../../../games/river/img/rock.png)、[樹](../../../games/town/img/tree.png)、[葉](../../../games/town/img/leaves.png)|新增 shovel.png、stone-basket.png。鏟頭寬大，籃子可見圓石。可搬石較小且偏暖灰，避免與大岔口石混淆。若原葉是一叢，另畫單葉 leaf.png，中心錨點。|
+|B|[青蛙](../../../games/town/img/frog.png)、現有程式蝴蝶與花|snail.png、snail-hide.png 兩態同殼同底線，觸角縮入。蝴蝶先沿用程式展翅與收翅。青蛙若缺跳姿再補 frog-jump.png。|
+|C|[玩具船](../../../games/town/img/toy-boat.png)、[兔子](../../../games/town/img/rabbit.png)、[小鴨](../../../games/river/img/duck.png)、[媽媽候選](../../../games/town/img/duck.png)|漂木 log.png 橫向、中心旋轉、有年輪，避免像石頭。dock.png 為短木棧板。船若擋乘客，改用 boat-back.png 和 boat-front.png 夾角色，兩層共用畫布及座位中心。若兩鴨差異不足，補 duck-mama.png，白羽、橘嘴、較大身形。|
+
+壩由多顆可移石組成，水位、流向、泡沫與陰影交給程式。現有封面方向沿用。交付時附 64 px 縮圖、河岸實際底色與單手遮住落點的橫直示意。以一筆能從草地連到河岸為構圖優先條件。
