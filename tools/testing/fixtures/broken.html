@@ -1,0 +1,4 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>故意壞掉的頁面（selftest 用）</title></head>
+<body><img src="no-such-image.png" alt="">
+<script>setTimeout(() => { throw new Error('故意的錯誤'); }, 50);</script></body></html>
