@@ -5,10 +5,10 @@
 |任務|狀態|已交付或依據|下一位與動作|
 |---|---|---|---|
 |協作文件|已共享於 PR #96|[63 款盤點](GAME-CATALOG.md) 基於 07807ed，含兩款隱藏遊戲|文件進入共同分支後，接手者確認可讀並更新此列|
-|river R1 開發|待主人通知|[玩法](plans/river/DESIGN.md) · [開發](plans/river/DEV.md) · [驗收](plans/river/TEST.md)|Claude 建立原型，完成後回報分支與檢查結果|
-|river R2 繪圖|待主人通知|[五張素材](plans/river/ART.md)|Gemini 與 R1 並行，交付圖片分支或圖檔包給主人|
-|river R3 整合|等待 R1、R2|[交接方式](plans/river/NOTES.md)|主人提供圖片版本後，Claude 整合、測試並交回主人|
-|river R4 驗收|等待 R3|[驗收](plans/river/TEST.md)|主人通知 Codex 核對整合版本，再安排家庭試玩|
+|river R1 開發|已交付|[PR #97](https://github.com/mimi860821/Games/pull/97)|已整合美術|
+|river R2 繪圖|已交付|[PR #98](https://github.com/mimi860821/Games/pull/98) 745d737|新版水車已核對|
+|river R3 整合|已交付|claude/river 5a158a8|Claude 另加語音，完成後提供新版提交|
+|river R4 驗收|核心玩法通過，待語音回歸與實機確認|[驗收紀錄](plans/river/TEST.md)|語音整合後由主人通知 Codex 補測，未發布|
 
 以上只列本輪協作。舊待辦見 [Claude 筆記](../CLAUDE.md)，接手前確認是否已有其他分支處理。
 
