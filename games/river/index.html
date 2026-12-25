@@ -278,7 +278,8 @@ function step(dt) {
   for (const k of ['A', 'B']) {
     const b = st.br[k], len = PATH[k].len;
     const cap = capFront(k);
-    if (cap > 0) { b.lvl += (1 - b.lvl) * Math.min(1, dt * 4); b.front = Math.min(cap, b.front + 300 * S1 * Math.max(.45, qLow) * dt / len); }
+    // 壩前積水；通到底時水深看剩下的寬度
+    if (cap > 0) { const tl = cap < 1 ? 1 : Math.max(.22, X.flow[k]); b.lvl += (tl - b.lvl) * Math.min(1, dt * 4); b.front = Math.min(cap, b.front + 300 * S1 * Math.max(.45, qLow) * dt / len); }
     else { b.lvl = Math.max(0, b.lvl - dt / 1.5); if (b.lvl <= .02) b.front = 0; }
   }
   // 浪頭：到岔口才看現在石頭擋哪邊；已經進支流的就照原路走完
@@ -287,7 +288,7 @@ function step(dt) {
     w.pu = w.u; w.u += 520 * S1 * (.8 + .5 * w.str) * dt / p.len;
     const d = st.duck;
     if (!d.gone && d.p === w.p && w.pu <= d.u && w.u >= d.u) { d.boost = Math.max(d.boost, 1 + 2.2 * w.str); d.nod = .6; }
-    if (w.u * p.len >= X.wall[w.p] - SR) { const pt = at(p, X.wall[w.p] - SR); drops(pt.x, pt.y, 8, .9); ripple(pt.x, pt.y, 1.2); snd.splash(); st.waves.splice(i, 1); continue; }
+    if (w.u * p.len >= stopS(w.p) - SR) { const pt = at(p, stopS(w.p) - SR); drops(pt.x, pt.y, 8, .9); ripple(pt.x, pt.y, 1.2); snd.splash(); st.waves.splice(i, 1); continue; }
     if (w.p !== 'main' && capFront(w.p) > 0) st.br[w.p].front = Math.max(st.br[w.p].front, Math.min(capFront(w.p), w.u));
     if (Math.random() < dt * 30 && st.foam.length < 190) { const pt = w.p; st.foam.push({ p: pt, u: Math.max(0, w.u - .01), off: R(-.45, .45), k: R(.9, 1.3), l: R(.7, 1.3) }); }
     if (w.u >= 1) {
@@ -297,7 +298,7 @@ function step(dt) {
   }
   // 水車：慣性，水量決定轉速，浪頭到了加速
   const wh = st.wheel, flowA = X.fed.A && st.br.A.front >= L.wheel;
-  const tgt = flowA ? 1.3 * Math.max(.2, qLow) : .06;
+  const tgt = flowA ? Math.max(.06, 1.3 * Math.max(.2, qLow) * X.flow.A) : .06;
   wh.av += (tgt - wh.av) * Math.min(1, dt * (wh.av > tgt ? .55 : 1.6));
   wh.ang += wh.av * dt;
   const tick = Math.floor(wh.ang / (TAU / 8));
@@ -307,7 +308,7 @@ function step(dt) {
   const flowB = X.fed.B && st.br.B.front >= L.flowers[0];
   st.fast = Math.max(0, st.fast - dt);
   if (flowB) {
-    st.openT += dt * (st.fast > 0 ? 2 : 1);
+    st.openT += dt * (st.fast > 0 ? 2 : 1) * Math.max(.3, X.flow.B);
     st.flowers.forEach((f, i) => { if (st.br.B.front < L.flowers[i]) f.on = false; });
     if (st.openT >= .3) { st.openT = 0; const i = st.flowers.findIndex(f => !f.on); if (i >= 0 && st.br.B.front >= L.flowers[i]) { st.flowers[i].on = true; st.flowers[i].sway = 1; snd.note(i); } }
   } else { st.flowers.forEach(f => f.on = false); st.openT = .2; }
@@ -326,7 +327,7 @@ function step(dt) {
     f = Math.max(f, d.p === 'main' ? .12 : .35);
     const v = 58 * S1 * f + d.boost * 120 * S1; d.boost *= Math.exp(-dt * 1.4);
     d.u += v * dt / p.len;
-    if (X.wall[d.p] < Infinity) d.u = Math.min(d.u, Math.max(0, X.wall[d.p] - SR * 1.6) / p.len);
+    if (stopS(d.p) < Infinity) d.u = Math.min(d.u, Math.max(0, stopS(d.p) - SR * 1.6) / p.len);
     if (d.u >= 1) {
       if (d.p === 'main') { d.p = st.gate; d.u = 0; }
       else { d.gone = meetCheck(d.p) ? 3.1 : .6; const pp = G.ponds[d.p]; ripple(clamp(pp.x, 30, W - 30), clamp(pp.y, 30, H - 30)); }
@@ -340,7 +341,7 @@ function step(dt) {
     const fl = f.p === 'main' ? q : (st.gate === f.p ? q : .15);
     f.u += 150 * S1 * Math.max(.08, fl) * f.k * dt / p.len;
     if (f.p !== 'main' && f.u > st.br[f.p].front + .015 && st.gate === f.p) { st.foam.splice(i, 1); continue; }
-    if (f.u * p.len > X.wall[f.p] - SR * .5) { st.foam.splice(i, 1); continue; }
+    if (f.u * p.len > stopS(f.p) - SR * .5) { st.foam.splice(i, 1); continue; }
     if (f.u >= 1) {
       if (f.p === 'main') { f.p = Math.random() < .9 ? st.gate : other(st.gate); f.u = 0; if (f.p !== st.gate && Math.random() < .6) st.foam.splice(i, 1); }
       else st.foam.splice(i, 1);
@@ -385,6 +386,7 @@ function waterPieces() {
     let w = wMain(mid);
     if (st.hold) w *= mid < hs ? 1 + .22 * c : .82 + .18 * qLow;
     if (mid > X.wall.main) w *= .42;
+    else if (mid > X.narrowS.main) w *= .45 + .55 * X.flow.main;
     out.push([pm, s0, s1, w]);
   }
   for (const k of ['A', 'B']) {
@@ -636,10 +638,10 @@ ART_NAMES.push(...Object.keys(XART));
 const STONES = 6, MAXLEAF = 8;
 const X = {
   tool: null, strokes: [], stones: [], hist: [], leaves: [], dig: null, confirm: 0, treeShake: 0, sid: 0,
-  fed: { A: true, B: false }, cap: { main: 1, A: 1, B: 0 }, wall: { main: Infinity, A: Infinity, B: Infinity }, damT: { main: 0, A: 0, B: 0 },
+  fed: { A: true, B: false }, cap: { main: 1, A: 1, B: 0 }, open: { main: 1, A: 1, B: 1 }, flow: { main: 1, A: 1, B: 0 }, narrowS: { main: Infinity, A: Infinity, B: Infinity }, dam: { main: Infinity, A: Infinity, B: Infinity }, wall: { main: Infinity, A: Infinity, B: Infinity }, damT: { main: 0, A: 0, B: 0 },
   lastSay: -9, pending: null, newFlow: 0, digs: 0,
 };
-let GC = 20, GX = 0, GY = 0, NC = 0, gKind, gS, gDug, gBlk, gReach, gDist, gArr, gVis, SR = 20, BR = 30, TS = 120, TR = 34;
+let GC = 20, GX = 0, GY = 0, NC = 0, gKind, gS, gDk, gDs, gDug, gBlk, gReach, gDist, gArr, gVis, SR = 20, BR = 30, TS = 120, TR = 34;
 const TOOLS = {};
 const cellAt = (x, y) => { const i = Math.floor(x / GC), j = Math.floor(y / GC); return i >= 0 && j >= 0 && i < GX && j < GY ? j * GX + i : -1; };
 const ccx = c => (c % GX + .5) * GC, ccy = c => (((c / GX) | 0) + .5) * GC;
@@ -656,7 +658,7 @@ function noDig(x, y) {
 }
 function xLayout() {
   GC = Math.max(10, Math.max(W, H) / 56); GX = Math.ceil(W / GC); GY = Math.ceil(H / GC); NC = GX * GY;
-  gKind = new Uint8Array(NC); gS = new Float32Array(NC); gDug = new Uint8Array(NC); gBlk = new Uint8Array(NC);
+  gKind = new Uint8Array(NC); gS = new Float32Array(NC); gDk = new Uint8Array(NC); gDs = new Float32Array(NC); gDug = new Uint8Array(NC); gBlk = new Uint8Array(NC);
   gReach = new Uint8Array(NC); gDist = new Int16Array(NC); gArr = new Float32Array(NC); gVis = new Float32Array(NC);
   SR = WB * .3; BR = WB * .42; TS = WB * 2.3; TR = Math.max(34, WB * .5);
   if (!PORT) { const yb = H - Math.max(TR + 14, H * .075), sp = TR * 2 + 22; Object.assign(TOOLS, { shovel: { x: 22 + TR, y: yb }, basket: { x: 22 + TR + sp, y: yb }, undo: { x: 22 + TR + sp * 2, y: yb }, reset: { x: 22 + TR + sp * 3, y: yb } }); G.tree = { x: W * .3, y: H * .3 }; TOOLS.ok = { x: TOOLS.reset.x, y: TOOLS.reset.y - TR * 2 - 18 }; }
@@ -670,7 +672,7 @@ function xLayout() {
     if (!gKind[c] && noDig(x, y)) gKind[c] = 9;
   }
   X.leaves = [];                         // 漂著的葉子是暫時的，換方向時重新來
-  rebuild(); recompute(true); layoutB(); layoutC();
+  gDk.fill(0); rebuild(); recompute(true); layoutB(); layoutC();
 }
 
 // ---- 錨點：記在「離哪條河多遠」，橫直切換時自建的水路跟著河道走，不會被清空 ----
@@ -688,6 +690,8 @@ function stampLine(a, b, r) { const n = Math.max(1, Math.ceil(Math.hypot(b.x - a
 function rebuild() {
   gDug.fill(0); gBlk.fill(0);
   for (const s of X.strokes) { const P = s.pts.map(unanchor); if (P.length === 1) stamp(P[0].x, P[0].y, s.r * WB * 1.1); for (let k = 1; k < P.length; k++) stampLine(P[k - 1], P[k], s.r * WB); }
+  // 挖的格子算在最近那條河的哪一段，用來算「旁邊的溝也能分走多少水」
+  for (let c = 0; c < NC; c++) if (gDug[c] && !gDk[c]) { let b = null; for (const [k, kk] of [['main', 1], ['A', 2], ['B', 3]]) { const n = nearest(PATH[k], ccx(c), ccy(c)); if (!b || n.d < b.d) b = { kk, s: n.s, d: n.d }; } gDk[c] = b.kk; gDs[c] = b.s; }
   for (const s of X.stones) { const p = unanchor(s.a); s.x = p.x; s.y = p.y;
     const r = SR * 1.3, i0 = Math.max(0, Math.floor((p.x - r) / GC)), i1 = Math.min(GX - 1, Math.floor((p.x + r) / GC)), j0 = Math.max(0, Math.floor((p.y - r) / GC)), j1 = Math.min(GY - 1, Math.floor((p.y + r) / GC));
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const c = j * GX + i; if ((isWaterKind(gKind[c]) || gDug[c]) && Math.hypot((i + .5) * GC - p.x, (j + .5) * GC - p.y) <= r) gBlk[c] = 1; } }
@@ -714,6 +718,20 @@ function recompute(init) {
     X.wall[k] = X.cap[k] > 0 && X.cap[k] < 1 ? X.cap[k] * len : Infinity;
   }
   X.fed = { A: X.cap.A * PATH.A.len >= PATH.A.len * L.wheel - WB * .2, B: X.cap.B >= L.flowers[0] };
+  // 剩餘寬度：每條水道沿河切成一小段一小段，算每段還有幾成格子能過水；最窄那段決定這條水道的水量。
+  // 兩條支流都有水時，依各自的寬度分主河的水，加起來不會比主河多
+  for (const k of ['main', 'A', 'B']) {
+    const nb = Math.ceil(PATH[k].len / GC) + 1, tot = new Uint16Array(nb), ok = new Uint16Array(nb), kk = { main: 1, A: 2, B: 3 }[k];
+    const rv = new Uint16Array(nb);
+    for (let c = 0; c < NC; c++) if (gKind[c] === kk) { const b = Math.floor(gS[c] / GC); tot[b]++; if (gReach[c] && !gBlk[c]) { ok[b]++; rv[b]++; } }
+    for (let c = 0; c < NC; c++) if (gDug[c] && gDk[c] === kk && gReach[c] && !gBlk[c]) { const b = Math.min(nb - 1, Math.floor(gDs[c] / GC)); ok[b]++; }
+    X.dam[k] = Infinity; { let seen = false; for (let b = 0; b < nb; b++) { if (rv[b]) seen = true; else if (seen && tot[b] >= 2) { X.dam[k] = b * GC; break; } } }
+    let mn = 1, ms = Infinity, started = false; const end = X.cap[k] >= 1 ? nb : Math.floor(X.cap[k] * PATH[k].len / GC);
+    for (let b = 0; b < Math.min(nb, end); b++) { if (ok[b]) started = true; if (!started || tot[b] < 2) continue; const r = Math.min(1, ok[b] / tot[b] / .85); if (r < mn - .02) { mn = r; ms = b * GC; } }
+    X.open[k] = X.cap[k] > 0 ? mn : 0; X.narrowS[k] = mn < .97 ? ms : Infinity;
+  }
+  { const sum = (X.cap.A > 0 ? X.open.A : 0) + (X.cap.B > 0 ? X.open.B : 0), m = X.cap.main >= 1 ? X.open.main : 0;
+    X.flow.main = X.cap.main >= 1 ? X.open.main : 0; for (const k of ['A', 'B']) X.flow[k] = X.cap[k] >= 1 ? m * X.open[k] / Math.max(1, sum) : 0; }   // 被壩完全擋住：過不去，算 0
   if (init) return;
   if (fresh) { X.newFlow = 1; snd.splash(); say2('小河通了'); }
   // 堵了一陣子再打開：從原本的壩那裡衝出一陣浪
@@ -724,6 +742,7 @@ function recompute(init) {
 }
 function reachPond(k) { const pk = k === 'A' ? 4 : 5; for (let c = 0; c < NC; c++) if (gKind[c] === pk && gReach[c]) return true; return false; }
 function capFront(k) { return X.cap[k]; }
+const stopS = k => Math.min(X.wall[k], X.dam[k]);   // 漂的東西（浪、船、葉子、漂木、小鴨）停下來的地方
 function releaseDam(k, s) {
   const p = PATH[k], u = Math.max(0, s - SR) / p.len; st.waves.push({ p: k, u, pu: u, str: .85 });
   if (k === 'main') st.rel = { t: 0, peak: 2.2, q0: st.q };
@@ -798,9 +817,9 @@ function stepX(dt) {
     if (lf.pond) { lf.pond += dt; if (lf.pond > 3) X.leaves.splice(i, 1); continue; }
     lf.boost = Math.max(0, lf.boost - dt * .7);
     if (lf.k) {
-      const p = PATH[lf.k], fl = lf.k === 'main' ? st.q : (X.cap[lf.k] > 0 ? st.q : .2);
+      const p = PATH[lf.k], fl = (lf.k === 'main' ? st.q : (X.cap[lf.k] > 0 ? st.q : .2)) * Math.max(.35, X.flow[lf.k]);
       lf.s += (46 * S1 * Math.max(.25, Math.min(1.4, fl)) + lf.boost * 140 * S1) * dt;
-      const lim = X.wall[lf.k] - SR * 1.4; if (lf.s > lim) lf.s = lim;
+      const lim = stopS(lf.k) - SR * 1.4; if (lf.s > lim) lf.s = lim;
       if (lf.s >= p.len) { if (lf.k === 'main') { const g = X.cap[st.gate] > 0 ? st.gate : other(st.gate); lf.k = g; lf.s = 0; } else { lf.pond = .01; continue; } }
       const pt = at(PATH[lf.k], lf.s), w = wAt(lf.k, lf.s); lf.x = pt.x + pt.nx * lf.off * w; lf.y = pt.y + pt.ny * lf.off * w;
       lf.rot += (pt.a + Math.sin(st.T * 1.3 + i) * .4 - lf.rot) * Math.min(1, dt * 1.2);
@@ -1043,7 +1062,7 @@ const CPOS = {
   port: { dock: { k: 'main', u: .5, o: -1.08 }, logs: [{ k: 'A', u: .22, o: 1.3 }, { k: 'B', u: .62, o: -1.3 }] }
 };
 const CX = {
-  boat: { st: 'dock', k: 'main', s: 0, rider: [], hop: 0, wait: 0, trips: 0, bob: 0 },
+  boat: { st: 'dock', k: 'main', s: 0, rider: [], hop: 0, wait: 0, trips: 0, bob: 0, grid: null, detours: 0, routeT: 0 },
   rabbit: { st: 'dock', x: 0, y: 0, t: 0, from: null, to: null, play: 0 },
   logs: [], mama: { pond: 'B', drag: null, wave: 0, meet: 0, meets: 0, heart: 0 }, dock: null, carry: null
 };
@@ -1052,13 +1071,14 @@ function layoutC() {
   BS = WB * 1.35; LS = WB * 1.25; MS = DS * 1.25; KS = WB * 1.6;
   const cp = CPOS[PORT ? 'port' : 'land'], d = cp.dock, pt = at(PATH.main, PATH.main.len * d.u), w = wMain(PATH.main.len * d.u);
   CX.dock = { x: pt.x + pt.nx * d.o * w, y: pt.y + pt.ny * d.o * w, s: PATH.main.len * d.u, side: Math.sign(d.o), wx: pt.x + pt.nx * Math.sign(d.o) * w * .22, wy: pt.y + pt.ny * Math.sign(d.o) * w * .22 };
-  const b = CX.boat; if (b.st === 'dock' || b.st === 'back') { b.st = 'dock'; b.k = 'main'; b.s = CX.dock.s; }
+  const b = CX.boat; b.grid = null; if (b.st === 'dock' || b.st === 'back') { b.st = 'dock'; b.k = 'main'; b.s = CX.dock.s; }
   const r = CX.rabbit; if (r.st !== 'boat') { r.st = 'dock'; r.x = CX.dock.x + KS * .05; r.y = CX.dock.y - KS * .12; }
   CX.logs = cp.logs.map((a, i) => { const old = CX.logs[i], p = unanchor({ ...a, t: 0 }), home = { x: p.x, y: p.y }; return old && old.st === 'float' ? { ...old, home } : { st: 'bank', home, x: home.x, y: home.y, k: null, s: 0, off: 0, rot: 0, push: 0, cross: 0, fade: 1 }; });
 }
 function boatPos() {
   const b = CX.boat;
   if (b.st === 'dock') return { x: CX.dock.wx, y: CX.dock.wy, a: 0 };
+  if (b.grid) return { x: b.grid.x, y: b.grid.y, a: b.grid.a };
   const p = PATH[b.k], pt = at(p, b.s); return { x: pt.x, y: pt.y, a: pt.a };
 }
 const sayPri = ['找到媽媽了', '小河通了', '嘩，水衝出來了', '坐好，出發囉', '青蛙跳下去囉'];
@@ -1086,16 +1106,45 @@ function unload(at) {   // 到岸：乘客跳到岸上玩
 }
 function logFloat(l, k, s, off) { Object.assign(l, { st: 'float', k, s, off: clamp(off, -.3, .3), push: 0, cross: 0, fade: 1, stuck: 0 }); splashAt({ x: l.x, y: l.y }); }
 function stoneAhead(k, s0, s1, half) { for (const st0 of X.stones) { if (st0.a.k !== k) continue; const n = nearest(PATH[k], st0.x, st0.y); if (n.s > s0 && n.s < s1 && n.d < half) return n.s; } return -1; }
+// 船被壩（或岔口大石頭）擋住：在所有有水的格子（包括自己挖的溝）裡找一條路，繞到壩的下游再回到河上
+function boatRoute(k, s) {
+  const pt = at(PATH[k], s); let st0 = -1, bd = 1e9;
+  for (let c = 0; c < NC; c++) { if (!gReach[c] || gBlk[c]) continue; const d = Math.hypot(ccx(c) - pt.x, ccy(c) - pt.y); if (d < bd) { bd = d; st0 = c; } }
+  if (st0 < 0 || bd > WB) return null;
+  const kk = { main: 1, A: 2, B: 3 }[k], beyond = stopS(k) < Infinity ? stopS(k) + SR * 2.5 : PATH[k].len - WB * 1.5;
+  const isGoal = c => !gDug[c] && ((gKind[c] === kk && gS[c] > beyond) || (k === 'main' && (gKind[c] === 2 || gKind[c] === 3) && gS[c] > mouthS + WB));
+  const par = new Int32Array(NC).fill(-2), q = new Int32Array(NC); let h = 0, t = 0; par[st0] = -1; q[t++] = st0; let goal = -1;
+  while (h < t && goal < 0) { const c = q[h++], i = c % GX, j = (c / GX) | 0;
+    for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const ii = i + di, jj = j + dj; if (ii < 0 || jj < 0 || ii >= GX || jj >= GY) continue; const n = jj * GX + ii;
+      if (par[n] !== -2 || !gReach[n] || gBlk[n]) continue; par[n] = c; if (isGoal(n)) { goal = n; break; } q[t++] = n; } }
+  if (goal < 0) return null;
+  const cells = []; for (let c = goal; c >= 0; c = par[c]) cells.push(c); cells.reverse();
+  if (!cells.some(c => gDug[c])) return null;   // 不走自挖的溝就繞不過去的才算繞道
+  const pts = cells.map(c => ({ x: ccx(c), y: ccy(c) })), sm = pts.map((p, i) => { const a = pts[Math.max(0, i - 2)], b = pts[Math.min(pts.length - 1, i + 2)]; return { x: (a.x + p.x * 2 + b.x) / 4, y: (a.y + p.y * 2 + b.y) / 4 }; });
+  sm.unshift({ x: pt.x, y: pt.y });
+  const last = cells[cells.length - 1];
+  return { pts: sm, i: 0, x: pt.x, y: pt.y, a: pt.a, k: ['', 'main', 'A', 'B'][gKind[last]], s: gS[last] };
+}
 function stepC(dt) {
   const b = CX.boat; b.hop = Math.max(0, b.hop - dt * 3); b.bob += dt;
   if (b.st === 'go' || b.st === 'back') {
-    const p = PATH[b.k], fl = b.k === 'main' || X.cap[b.k] > 0 ? st.q : .3;
+    const p = PATH[b.k], fl = (b.k === 'main' || X.cap[b.k] > 0 ? st.q : .3) * Math.max(.35, X.flow[b.k]);
     let boost = 0; for (const w of st.waves) if (w.p === b.k && Math.abs(w.u * p.len - b.s) < WB * 1.2) boost = Math.max(boost, w.str);
-    b.s += (95 * S1 * Math.max(.3, Math.min(1.4, fl)) + boost * 160 * S1) * dt * (b.st === 'back' ? 2.4 : 1);
-    const lim = X.wall[b.k] - SR * 2.2; if (b.s > lim) b.s = Math.max(0, lim);
+    b.prevS = b.s; b.s += (95 * S1 * Math.max(.3, Math.min(1.4, fl)) + boost * 160 * S1) * dt * (b.st === 'back' ? 2.4 : 1);
+    if (b.grid) {   // 走在繞道上
+      const g = b.grid, v = (95 * S1 * Math.max(.35, Math.min(1.4, st.q)) + boost * 120 * S1) * dt;
+      let left = v; while (left > 0 && g.i < g.pts.length - 1) { const nx = g.pts[g.i + 1], dx = nx.x - g.x, dy = nx.y - g.y, d = Math.hypot(dx, dy); if (d <= left) { g.x = nx.x; g.y = nx.y; g.i++; left -= d; } else { g.x += dx / d * left; g.y += dy / d * left; left = 0; } if (d > .5) g.a += (Math.atan2(dy, dx) - g.a) * .25; }
+      if (g.i >= g.pts.length - 1) { b.k = g.k; b.s = b.prevS = g.s; b.grid = null; b.detours++; }
+      b.routeT = 0;
+    } else {
+    const ss = stopS(b.k), lim = ss - SR * 2.2; if (b.s > lim && b.prevS <= lim + 1) b.s = Math.max(0, lim);   // 已經繞到壩下游的不拉回來
+    const blocked = b.s >= lim - 1 || (b.k === 'main' && b.s >= p.len - 1 && !(X.cap[st.gate] > 0));
+    b.routeT = blocked ? (b.routeT || 0) + dt : 0;
+    if (blocked && b.routeT > .6) { b.routeT = 0; const r = boatRoute(b.k, b.s); if (r) { b.grid = r; snd.whoosh(.25); } }
     if (b.s >= p.len - (b.k === 'main' ? 0 : WB * 1.6)) {
-      if (b.k === 'main') { b.k = X.cap[st.gate] > 0 ? st.gate : other(st.gate); b.s = 0; }
+      if (b.k === 'main') { if (X.cap[st.gate] > 0) { b.k = st.gate; b.s = 0; } else b.s = p.len; }
       else if (b.st === 'go') { b.st = 'arrive'; b.wait = 0; const bp = boatPos(); unload(bp); snd.boing(); }
+    }
     }
   } else if (b.st === 'arrive') b.wait += dt;
   // 兔子
@@ -1109,11 +1158,11 @@ function stepC(dt) {
     if (l.st === 'float') {
       const p = PATH[l.k]; let boost = 0; for (const w of st.waves) if (w.p === l.k && Math.abs(w.u * p.len - l.s) < WB * 1.2) boost = Math.max(boost, w.str);
       l.push = Math.max(0, l.push - dt * 1.2);
-      const v = (40 * S1 * Math.max(.25, Math.min(1.4, st.q)) + (boost + l.push) * 150 * S1) * dt;
+      const v = (40 * S1 * Math.max(.25, Math.min(1.4, st.q * Math.max(.35, X.flow[l.k]))) + (boost + l.push) * 150 * S1) * dt;
       const sa = stoneAhead(l.k, l.s, l.s + LS * .55 + v, wAt(l.k, l.s) * .55);
       if (sa >= 0 && !(boost > .3 || l.push > .3)) { l.stuck = 1; l.cross = Math.min(1, l.cross + dt * 2); }
       else { l.stuck = 0; l.cross = Math.max(0, l.cross - dt * 2); l.s += v; }
-      const lim = X.wall[l.k] - SR * 1.8; if (l.s > lim) { l.s = Math.max(0, lim); l.cross = Math.min(1, l.cross + dt * 2); }
+      const lim = stopS(l.k) - SR * 1.8; if (l.s > lim) { l.s = Math.max(0, lim); l.cross = Math.min(1, l.cross + dt * 2); }
       if (l.s >= p.len) { if (l.k === 'main') { l.k = X.cap[st.gate] > 0 ? st.gate : other(st.gate); l.s = 0; } else { l.st = 'gone'; l.fade = 1; } }
       if (l.st === 'float') { const pt = at(PATH[l.k], l.s), w = wAt(l.k, l.s); l.x = pt.x + pt.nx * l.off * w; l.y = pt.y + pt.ny * l.off * w; l.rot = pt.a + l.cross * Math.PI / 2 * .9; }
     } else if (l.st === 'gone') { l.fade -= dt / 1.2; if (l.fade <= -1.5) { l.st = 'bank'; l.x = l.home.x; l.y = l.home.y; l.rot = 0; l.fade = 1; } }
@@ -1167,7 +1216,7 @@ function cDown(x, y, id, grab) {
   if (hitRabbit(x, y)) { CX.carry = { who: 'rabbit', id, x, y, x0: x, y0: y, moved: false }; return grab('carry'); }
   if (hitBoat(x, y)) {
     if (b.st === 'dock') boatGo();
-    else if (b.st === 'arrive') { b.st = 'dock'; b.k = 'main'; b.s = CX.dock.s; ripple(CX.dock.wx, CX.dock.wy); snd.whoosh(.25); if (CX.rabbit.st === 'play' || CX.rabbit.st === 'dock') { const r = CX.rabbit; Object.assign(r, { st: 'home', from: { x: r.x, y: r.y }, to: { x: CX.dock.x + KS * .05, y: CX.dock.y - KS * .12 }, t: 0 }); } }
+    else if (b.st === 'arrive') { b.st = 'dock'; b.k = 'main'; b.s = CX.dock.s; b.grid = null; ripple(CX.dock.wx, CX.dock.wy); snd.whoosh(.25); if (CX.rabbit.st === 'play' || CX.rabbit.st === 'dock') { const r = CX.rabbit; Object.assign(r, { st: 'home', from: { x: r.x, y: r.y }, to: { x: CX.dock.x + KS * .05, y: CX.dock.y - KS * .12 }, t: 0 }); } }
     else { b.hop = 1; Kid.tone(700, .08, 'sine', .06); }
     return true;
   }
@@ -1301,7 +1350,7 @@ for (let i = 0; i < 70; i++) st.foam.push({ p: Math.random() < .55 ? 'main' : 'A
 requestAnimationFrame(loop);
 
 window.__river = {
-  st, PATH, G, ART, ART_NAMES, X, TOOLS, BX, CX,
+  st, PATH, G, ART, ART_NAMES, X, TOOLS, BX, CX, boatRoute, stopS,
   grid: () => ({ GC, GX, GY, kind: gKind, dug: gDug, reach: gReach, blk: gBlk }), cellAt, anchor, topo, snapStone, stonesLeft,
   get sizes() { return { WM, WB, RS, DS, WR, FH }; },
   pos(name) {

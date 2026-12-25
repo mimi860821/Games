@@ -261,5 +261,45 @@ module.exports = async t => {
   await t.shot('10-相遇');
   await t.wait(900);
   t.check((await X(() => Object.keys(__river.st.said))).includes('找到媽媽了'), '說「找到媽媽了」');
+  // ==== 擴充：依剩餘寬度分水、船走自挖的繞道（重新開始一局） ====
+  await t.goto(`games/${t.game}/`); await t.wait(700);
+  await t.wait(2500);
+  const avOpen = await X(() => __river.st.wheel.av);
+  s = await X(() => ({ ...__river.X.flow }));
+  t.check(s.main > .95 && s.A > .95 && s.B === 0, '開場：主河和水車支流全寬通水', JSON.stringify(s));
+  await t.tap(await pos('basket')); await t.wait(60); await t.tap(await pos('A@.3,-.33')); await t.wait(150);
+  s = await X(() => ({ f: __river.X.flow.A, fed: __river.X.fed.A }));
+  t.check(s.f > .15 && s.f < .8 && s.fed, '支流擋一顆：還有水但變少（依剩下的寬度）', JSON.stringify(s));
+  await t.wait(4000);
+  s = await X(() => ({ av: __river.st.wheel.av, lvl: __river.st.br.A.lvl }));
+  t.check(s.av < avOpen * .85 && s.lvl < .85, '水變少：水車轉慢、支流變淺', JSON.stringify({ avOpen, ...s }));
+  await t.tap(await pos('basket')); await t.wait(60); await t.tap(await pos('A@.3,.33')); await t.wait(150);
+  t.check(await X(() => __river.X.flow.A === 0 && !__river.X.fed.A), '再擋一顆：整條擋住，水量 0');
+  await t.tap(await pos('undo')); await t.tap(await pos('undo')); await t.wait(150);
+  t.check(await X(() => __river.X.flow.A > .95), '石頭收回：恢復全寬');
+  await t.tap(await pos('basket')); await t.wait(60); await t.tap(await pos('main@.6,0')); await t.wait(150);
+  s = await X(() => ({ ...__river.X.flow }));
+  t.check(s.main < .8 && s.main > .15 && Math.abs(s.A - s.main) < .02, '主河擋一顆：主河變少，支流分到的不會比主河多', JSON.stringify(s));
+  await t.tap(await pos('undo')); await t.wait(150);
+  // 繞道：先在頁面裡試出這個方向放得下的「築壩＋繞道」，再用手指真的放石頭、挖溝
+  const by = await t.eval(require('./_river-bypass'));
+  t.check(!!by, '找得到可以繞過壩的位置', JSON.stringify(by && { k: by.k, u: by.u }));
+  if (by) {
+    for (const p of by.stones) { await t.tap(await pos('basket')); await t.wait(60); await t.tap(p); await t.wait(120); }
+    s = await t.eval(k => ({ dam: __river.X.dam[k], fed: __river.X.fed.A, flow: __river.X.flow[k] }), by.k);
+    t.check(s.dam < 1e9 && s.flow === 0, `築壩：${by.k} 整條擋住`, JSON.stringify(s));
+    await t.eval(k => { const b = __river.CX.boat; b.st = 'go'; b.k = k; b.s = Math.max(5, __river.X.dam[k] - __river.sizes.WB * 1.2); b.grid = null; }, by.k);
+    await t.wait(2500);
+    s = await t.eval(k => ({ s: __river.CX.boat.s, dam: __river.X.dam[k], det: __river.CX.boat.detours, grid: !!__river.CX.boat.grid }), by.k);
+    t.check(s.s < s.dam && s.det === 0 && !s.grid, '沒有繞道：船停在壩前', JSON.stringify(s));
+    await t.tap(await pos('shovel')); await t.wait(80);
+    const f = await t.down(by.pts[0]); for (const q of by.pts.slice(1)) await f.move(q, { steps: 8, ms: 120 }); await f.up(); await t.wait(1200);
+    s = await t.eval(k => ({ cap: __river.X.cap[k], flow: __river.X.flow[k], dam: __river.X.dam[k], fedA: __river.X.fed.A }), by.k);
+    t.check(s.cap === 1 && s.flow > .2 && s.dam < 1e9, '挖出繞道：水從溝繞過壩，下游又有水（水量看溝寬）', JSON.stringify(s));
+    t.check(await until(() => __river.CX.boat.detours >= 1, 10000), '船自己走進挖的溝，繞過壩');
+    s = await t.eval(k => ({ k: __river.CX.boat.k, s: __river.CX.boat.s, dam: __river.X.dam[k] }), by.k);
+    t.check(s.k !== by.k || s.s > s.dam, '繞完回到壩下游的河上繼續走', JSON.stringify(s));
+    await t.shot('11-繞道');
+  }
   t.noErrors();
 };
