@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#c96f4a">
+<link rel="manifest" href="../../manifest.webmanifest">
+<link rel="apple-touch-icon" href="../../icons/icon-180.png">
+<link rel="stylesheet" href="../../common/kid.css">
+<title>我的動物小屋</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#c96f4a}
+#cv{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
+#home{position:absolute;left:max(12px,env(safe-area-inset-left));top:max(8px,env(safe-area-inset-top));z-index:8}
+#ok{position:absolute;z-index:9;right:max(12px,env(safe-area-inset-right));top:max(8px,env(safe-area-inset-top));width:58px;height:58px;font-size:30px;display:none;background:#d8f5c8}
+#ok.show{display:flex}
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<a class="round emoji" id="home" href="../../" aria-label="回到遊戲選單">🏠</a>
+<button class="round emoji" id="ok" aria-label="確定把家具放回原位">✅</button>
+<script src="../../common/kid.js"></script>
+<script>
+(() => {
+'use strict';
+// 🏠 我的動物小屋：兩層樓四個房間。把沙發搬到窗邊，坐在上面的小狗也跟著搬家。
+// 企劃：docs/plans/animal-home/（PR #103）。沒有倒數、餓肚子或固定睡覺時間。
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const TAU = Math.PI * 2, clamp = (v, a, b) => v < a ? a : v > b ? b : v, R = (a, b) => a + Math.random() * (b - a), hyp = Math.hypot;
+
+// ---- 美術：gemini/animal-home-art 6ef0d21＋沿用動物小鎮 ----
+const OWN = ['sofa', 'sofa-front', 'bed', 'quilt', 'rug', 'lamp', 'fridge-open', 'fridge-closed', 'tub-front'];
+const TOWN = ['dog', 'cat', 'teddy-bear', 'ball', 'rubber-duck', 'hair-dryer', 'apple', 'milk', 'bathtub'];
+const ART_NAMES = [...OWN, ...TOWN], ART = {};
+// 坐姿／睡姿：Gemini 補圖後把檔名加進來（見 docs/plans/animal-home/ART-GAP.md），也要列進 sw.js。
+// 沒列的就照舊用站姿縮小代替，不會去抓不存在的檔案。
+const POSE_ART = [];   // 例：['dog-sit', 'cat-sit', 'dog-sleep', 'cat-sleep']
+ART_NAMES.push(...POSE_ART); OWN.push(...POSE_ART);
+ART_NAMES.forEach(n => { const im = new Image(); im.onload = () => { ART[n] = im; }; im.src = (OWN.includes(n) ? 'img/' : '../town/img/') + n + '.png'; });
+// 內容範圍（同畫布的分層圖共用同一個範圍來縮放，才會對齊）
+const BOX = { sofa: [14, 124, 498, 512], bed: [20, 174, 494, 512], rug: [13, 322, 499, 512], lamp: [110, 74, 402, 512], fridge: [106, 52, 406, 512], bathtub: [22, 131, 490, 495],
+  dog: [33, 107, 479, 493], cat: [33, 96, 479, 493], 'teddy-bear': [54, 44, 458, 495], ball: [29, 44, 483, 497], 'rubber-duck': [31, 127, 481, 496], 'hair-dryer': [30, 112, 482, 496], apple: [67, 36, 445, 476], milk: [139, 36, 373, 476] };
+
+// ---- 房間：樓上左臥室、右浴室；樓下左客廳、右廚房。每房三個落點，有窗的房間窗在其中一個落點上方 ----
+const ROOMS = {
+  bed: { floor: 1, side: 0, name: '臥室', wall: '#f3d9e6', slots: [.2, .5, .8], win: 2 },
+  bath: { floor: 1, side: 1, name: '浴室', wall: '#d6eef4', slots: [.15, .4], tub: .73 },
+  living: { floor: 0, side: 0, name: '客廳', wall: '#fbe6c4', slots: [.2, .5, .8], win: 0 },
+  kitchen: { floor: 0, side: 1, name: '廚房', wall: '#e5f1d2', slots: [.17, .45], fridge: .8 },
+};
+const FURN = { sofa: { img: 'sofa', seats: 2, w: .31 }, bed: { img: 'bed', seats: 1, w: .32 }, rug: { img: 'rug', seats: 1, w: .27 } };
+const FOOD = { apple: 1, milk: 1 };
+let W = 0, H = 0, DPR = 1, PORT = false, floorShown = 0, RW = 300;
+const RECT = {};
+function layout() {
+  DPR = Math.min(devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight; PORT = H > W * 1.05;
+  cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR); ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  const m = 8;
+  if (!PORT) {
+    const top = Math.max(56, H * .085), fh = (H - top - m) / 2, rw = (W - m * 3) / 2;
+    for (const k in ROOMS) { const r = ROOMS[k]; RECT[k] = { x: m + r.side * (rw + m), y: top + (1 - r.floor) * fh, w: rw, h: fh - (r.floor ? 6 : 0), vis: true }; }
+    RW = rw;
+  } else {
+    const top = 74, bot = 104, rh = (H - top - bot - m) / 2, rw = W - m * 2;
+    for (const k in ROOMS) { const r = ROOMS[k]; RECT[k] = { x: m, y: top + r.side * (rh + m), w: rw, h: rh, vis: r.floor === floorShown }; }
+    RW = rw;
+  }
+}
+const visRooms = () => Object.keys(ROOMS).filter(k => RECT[k].vis);
+const floorY = k => RECT[k].y + RECT[k].h * .93;
+const slotX = (k, s) => RECT[k].x + RECT[k].w * ROOMS[k].slots[s];
+const roomAt = (x, y) => visRooms().find(k => { const r = RECT[k]; return x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h; });
+const FW = f => RW * FURN[f].w, AW = () => clamp(RW * .16, 54, 100), IW = () => clamp(RW * .075, 42, 60);
+
+// ---- 狀態：每個物件只有一個所在位置 ----
+const SAVE = 'animal-home.v1';
+let st = null;
+function defaults() {
+  return {
+    furn: { sofa: { room: 'living', slot: 1 }, rug: { room: 'living', slot: 2 }, bed: { room: 'bed', slot: 0 } },
+    animals: { dog: { t: 'seat', f: 'rug', seat: 0 }, cat: { t: 'floor', room: 'kitchen', x: .3 } },
+    items: { ball: { t: 'sill', room: 'living' }, 'teddy-bear': { t: 'seat', f: 'bed', seat: 0 }, 'rubber-duck': { t: 'tub', x: .6 }, 'hair-dryer': { t: 'floor', room: 'bath', x: .12 } },
+    weather: 'rain',
+  };
+}
+function validLoc(l, furn) {
+  if (!l || typeof l !== 'object') return false;
+  if (l.t === 'floor' || l.t === 'sill') return !!ROOMS[l.room] && (l.t === 'sill' ? ROOMS[l.room].win != null : typeof l.x === 'number');
+  if (l.t === 'seat') return !!furn[l.f] && l.seat >= 0 && l.seat < FURN[l.f].seats;
+  if (l.t === 'tub') return true;
+  if (l.t === 'held') return l.a === 'dog' || l.a === 'cat';
+  return false;
+}
+function load() {
+  const d = defaults(), v = Kid.store.get(SAVE, null);
+  if (!v || v.v !== 1) return d;
+  try {
+    const used = {};
+    for (const f in d.furn) { const p = v.furn && v.furn[f]; if (p && ROOMS[p.room] && p.slot >= 0 && p.slot < ROOMS[p.room].slots.length && !used[p.room + p.slot]) { d.furn[f] = { room: p.room, slot: p.slot }; } used[d.furn[f].room + d.furn[f].slot] = 1; }
+    // 位置衝突的家具回原房
+    const seen = {}; for (const f in d.furn) { const k = d.furn[f].room + d.furn[f].slot; if (seen[k]) d.furn[f] = defaults().furn[f]; seen[k] = 1; }
+    for (const a in d.animals) { const l = v.animals && v.animals[a]; if (validLoc(l, d.furn) && l.t !== 'held' && l.t !== 'sill') d.animals[a] = l; }
+    for (const i in d.items) { const l = v.items && v.items[i]; if (validLoc(l, d.furn)) d.items[i] = l; }
+    if (v.weather === 'sun' || v.weather === 'rain') d.weather = v.weather;
+  } catch (e) { return defaults(); }
+  return d;
+}
+function fresh(data) {
+  const d = data || load();
+  st = {
+    furn: {}, animals: {}, items: {}, weather: d.weather, said: {}, sel: null, idle: 0, hint: null, prints: [], parts: [], nose: {},
+    tub: { water: 1, fill: 1, dir: 0 }, fridge: { open: false, stock: { apple: 1, milk: 1 } }, bubble: 0,
+  };
+  for (const f in FURN) st.furn[f] = { id: f, kind: 'furn', ...d.furn[f], bounce: 0, own: null, lamp: true, quilt: false };
+  for (const a of ['dog', 'cat']) st.animals[a] = { id: a, kind: 'animal', loc: d.animals[a], hold: null, wet: 0, sleep: 0, eat: 0, hop: 0, own: null, face: 1, stretch: 0 };
+  for (const i in d.items) st.items[i] = { id: i, kind: 'item', loc: d.items[i], wet: false, own: null };
+  for (const i in st.items) { const l = st.items[i].loc; if (l.t === 'held' && st.animals[l.a] && !st.animals[l.a].hold) st.animals[l.a].hold = i; else if (l.t === 'held') st.items[i].loc = { t: 'floor', room: 'living', x: .5 }; }
+  // 玩偶放在床上的座位：改成床邊地上（座位只給動物）
+  for (const i in st.items) { const l = st.items[i].loc; if (l.t === 'seat') { if (st.furn[l.f].id === 'bed') st.items[i].loc = { t: 'bedside' }; else st.items[i].loc = { t: 'floor', room: st.furn[l.f].room, x: ROOMS[st.furn[l.f].room].slots[st.furn[l.f].slot] }; } }
+  // 座位重複的動物移到地上
+  const taken = {}; for (const a in st.animals) { const l = st.animals[a].loc; if (l.t === 'seat') { const k = l.f + l.seat; if (taken[k]) st.animals[a].loc = { t: 'floor', room: st.furn[l.f].room, x: .5 }; taken[k] = 1; } }
+}
+function save() {
+  const out = { v: 1, furn: {}, animals: {}, items: {}, weather: st.weather };
+  for (const f in st.furn) out.furn[f] = { room: st.furn[f].room, slot: st.furn[f].slot };
+  for (const a in st.animals) out.animals[a] = st.animals[a].loc;
+  for (const i in st.items) { const l = st.items[i].loc; if (l.t !== 'fridge' && l.t !== 'bedside') out.items[i] = l; }
+  Kid.store.set(SAVE, out);
+}
+
+// ---- 聲音 ----
+const snd = {
+  pick() { Kid.tone(660, .06, 'sine', .08); }, drop() { Kid.tone(440, .08, 'sine', .1, .7); },
+  boing() { Kid.tone(240, .22, 'sine', .14, 2); }, woof() { Kid.tone(330, .1, 'sawtooth', .08, .7); Kid.tone(300, .12, 'sawtooth', .07, .7, .14); },
+  meow() { Kid.tone(700, .3, 'triangle', .08, 1.3); }, door() { Kid.tone(180, .1, 'square', .05); Kid.pluck(880, 'bell', .08, .05); },
+  water() { Kid.noise(1.4, 900, .5, .08, 0, 'lowpass', 500); }, splash() { Kid.noise(.3, 1500, .8, .1, 0, 'bandpass', 600); },
+  munch() { for (let k = 0; k < 3; k++) Kid.tone(320, .05, 'square', .05, .6, k * .18); }, click() { Kid.tone(1200, .04, 'square', .06); },
+  dryer() { Kid.noise(1, 2000, .6, .08, 0, 'highpass', 1500); }, rain() { Kid.noise(.8, 3000, .4, .06, 0, 'highpass', 2000); },
+  lull() { Kid.pluck(523, 'bell', .1); Kid.pluck(659, 'bell', .08, .3); Kid.pluck(784, 'bell', .07, .6); },
+};
+
+// ---- 台詞：每局每句一次、隔 4 秒、播放中不插話不排隊；同時發生只說表中較前的 ----
+const LINES = ['一起看雨吧', '小熊濕答答', '吹乾了', '晚安，做個好夢', '一起坐'];
+const talk = { busy: false, last: -1e9, want: [] };
+function sayOnce(k) { if (!st.said[k] && !talk.want.includes(k)) talk.want.push(k); }
+function flushTalk(now) {
+  if (!talk.want.length) return;
+  const w = talk.want.sort((a, b) => LINES.indexOf(a) - LINES.indexOf(b))[0]; talk.want.length = 0;
+  if (talk.busy || now - talk.last < 4000) return;
+  st.said[w] = 1; talk.busy = true; talk.last = now;
+  const done = () => { talk.busy = false; }; clearTimeout(talk.t); talk.t = setTimeout(done, 5000);
+  if (window.KidVoice && KidVoice.has(w)) KidVoice.say(w, () => Kid.say(w), done); else { Kid.say(w); talk.t = setTimeout(done, 2500); }
+}
+function stopTalk() { talk.want.length = 0; window.KidVoice && KidVoice.stop(); talk.busy = false; }
+
+// ---- 位置計算（世界座標：底部中央） ----
+const roomOfFurn = f => st.furn[f].room;
+function furnPos(f) { const F = st.furn[f]; return { x: slotX(F.room, F.slot), y: floorY(F.room), room: F.room }; }
+const SEAT = { sofa: [[-.19, -.2], [.19, -.2]], bed: [[.12, -.36]], rug: [[0, -.08]] };   // 相對家具寬度的座位
+function roomOf(o) {
+  const l = o.loc; if (!l) return null;
+  if (l.t === 'floor' || l.t === 'sill') return l.room;
+  if (l.t === 'seat') return roomOfFurn(l.f);
+  if (l.t === 'tub') return 'bath';
+  if (l.t === 'held') return roomOf(st.animals[l.a]);
+  if (l.t === 'fridge') return 'kitchen';
+  if (l.t === 'bedside') return roomOfFurn('bed');
+  return null;
+}
+const tubPos = () => ({ x: RECT.bath.x + RECT.bath.w * ROOMS.bath.tub, y: floorY('bath'), w: RW * .38 });
+const fridgePos = () => ({ x: RECT.kitchen.x + RECT.kitchen.w * ROOMS.kitchen.fridge, y: floorY('kitchen'), w: RW * .2 });
+function winRect(k) { const r = RECT[k], s = ROOMS[k].win; if (s == null) return null; const w = r.w * .26, h = r.h * .34; return { x: r.x + r.w * ROOMS[k].slots[s] - w / 2, y: r.y + r.h * .1, w, h }; }
+function animalPos(a, loc) {
+  const l = loc || st.animals[a].loc;
+  if (l.t === 'floor') return { x: RECT[l.room].x + RECT[l.room].w * l.x, y: floorY(l.room) };
+  if (l.t === 'seat') { const p = furnPos(l.f), s = SEAT[l.f][l.seat], w = FW(l.f); return { x: p.x + s[0] * w, y: p.y + s[1] * w }; }
+  if (l.t === 'tub') { const t = tubPos(), n = Math.max(0, tubAnimals().indexOf(a)); return { x: t.x + (n ? .18 : -.12) * t.w, y: t.y - t.w * .3 }; }
+  return { x: 0, y: 0 };
+}
+function itemPos(i) {
+  const I = st.items[i], l = I.loc, iw = IW();
+  if (l.t === 'floor') return { x: RECT[l.room].x + RECT[l.room].w * l.x, y: floorY(l.room) };
+  if (l.t === 'sill') { const w = winRect(l.room); return { x: w.x + w.w * .5, y: w.y + w.h + 6 }; }
+  if (l.t === 'held') { const p = animalPos(l.a), A = st.animals[l.a]; return { x: p.x + A.face * AW() * .38, y: p.y - AW() * .12 }; }
+  if (l.t === 'tub') { const t = tubPos(); return { x: t.x + (l.x - .5) * t.w * .7, y: t.y - t.w * (st.tub.fill > .3 ? .42 + Math.sin(performance.now() / 400 + l.x * 9) * .02 : .3) }; }
+  if (l.t === 'rug') { const p = furnPos('rug'); return { x: p.x + FW('rug') * .28, y: p.y - FW('rug') * .06 }; }
+  if (l.t === 'bedside') { const p = furnPos('bed'); return { x: p.x - FW('bed') * .25, y: p.y - FW('bed') * .3 }; }
+  if (l.t === 'fridge') { const f = fridgePos(); return { x: f.x + (i === 'apple' ? -.1 : .14) * f.w * 1.6, y: f.y - f.w * 1.05 }; }
+  return { x: 0, y: 0 };
+}
+const tubAnimals = () => Object.keys(st.animals).filter(a => st.animals[a].loc.t === 'tub');
+const seatOcc = (f, s) => Object.keys(st.animals).find(a => { const l = st.animals[a].loc; return l.t === 'seat' && l.f === f && l.seat === s; });
+const occupants = f => Object.keys(st.animals).filter(a => st.animals[a].loc.t === 'seat' && st.animals[a].loc.f === f);
+const furnAt = (k, s) => Object.keys(st.furn).find(f => st.furn[f].room === k && st.furn[f].slot === s);
+
+// ---- 規則 ----
+function wakeUp(a) { const A = st.animals[a]; if (A.sleep > 0) { A.sleep = 0; A.stretch = 1; } }
+function placeAnimal(a, loc, from) {
+  const A = st.animals[a]; wakeUp(a);
+  // 泡過澡的動物：在新位置留下濕腳印
+  if (A.wet > 0 && loc.t !== 'tub') { const p0 = from, p1 = locWorld(a, loc); for (let k = 1; k <= 4; k++) addPrint(p0.x + (p1.x - p0.x) * k / 4, p1.y - 2); A.wet = Math.max(0, A.wet - 1); }
+  A.loc = loc; A.hop = 1; if (loc.t === 'tub' && st.tub.fill > .5) { A.wet = 2; snd.splash(); wetHeld(a); }
+  a === 'dog' ? snd.woof() : snd.meow(); checkStory(); save();
+}
+const locWorld = (a, loc) => animalPos(a, loc);
+function addPrint(x, y) { const k = roomAt(x, y - 5); st.prints.push({ x: (x - (k ? RECT[k].x : 0)) / (k ? RECT[k].w : 1), room: k, t: 0 }); if (st.prints.length > 8) st.prints.shift(); }
+function wetHeld(a) { const h = st.animals[a].hold; if (h === 'teddy-bear') wetToy(h); }
+function wetToy(i) { const I = st.items[i]; if (i !== 'teddy-bear' || I.wet) return; I.wet = true; snd.splash(); sayOnce('小熊濕答答'); }
+function placeItem(i, loc) {
+  const I = st.items[i]; const old = I.loc;
+  if (old.t === 'held') st.animals[old.a].hold = null;
+  I.loc = loc;
+  if (loc.t === 'held') { const A = st.animals[loc.a]; if (A.hold && A.hold !== i) { st.items[A.hold].loc = { ...floorNear(loc.a) }; } A.hold = i; if (A.loc.t === 'tub' && st.tub.fill > .5) wetToy(i); }
+  if (loc.t === 'tub' && st.tub.fill > .5) { wetToy(i); snd.splash(); }
+  if (old.t === 'fridge') st.fridge.stock[i] = 0;
+  snd.drop(); checkStory(); save();
+}
+function floorNear(a) { const p = animalPos(a), k = roomAt(p.x, p.y - 10) || roomOf(st.animals[a]) || 'living'; return { t: 'floor', room: k, x: clamp((p.x + AW() * .5 - RECT[k].x) / RECT[k].w, .06, .94) }; }
+function feed(a, i) {
+  const A = st.animals[a]; A.eat = 1.4; A.food = i; snd.munch();
+  const I = st.items[i]; if (I.loc.t === 'held') st.animals[I.loc.a].hold = null; I.loc = { t: 'gone' };
+}
+function checkStory() {
+  // 兩隻擠在沙發上會互相蹭頭；靠窗又在下雨就一起看雨
+  const occ = occupants('sofa');
+  if (occ.length === 2) sayOnce('一起坐');
+  const F = st.furn.sofa; if (occ.length && ROOMS[F.room].win === F.slot && st.weather === 'rain') { st.nose[F.room] = 1; sayOnce('一起看雨吧'); }
+  // 地毯上有食物又有動物坐著就開動
+  const rf = Object.keys(st.items).find(i => st.items[i].loc.t === 'rug' && FOOD[i]), ra = occupants('rug')[0];
+  if (rf && ra && !st.animals[ra].eat && !st.animals[ra].sleep) feed(ra, rf);
+}
+
+// ---- 觸控 ----
+const ptrs = new Map();
+function drawBoxAnimal(a) { const p = animalPos(a), w = AW(); return { x: p.x - w * .5, y: p.y - w * .85, w, h: w * .85 }; }
+const inBox = (b, x, y, pad = 0) => x >= b.x - pad && x <= b.x + b.w + pad && y >= b.y - pad && y <= b.y + b.h + pad;
+function furnBox(f) { const p = furnPos(f), w = FW(f), h = f === 'rug' ? w * .3 : w * .72; return { x: p.x - w / 2, y: p.y - h, w, h, room: p.room }; }
+function itemBox(i) { const p = itemPos(i), w = IW(); return { x: p.x - w * .6, y: p.y - w * 1.1, w: w * 1.2, h: w * 1.2 }; }
+function visible(o) { const k = o.kind === 'furn' ? o.room : roomOf(o); return k && RECT[k].vis; }
+// 拖起祖先時鎖整組（家具→乘客→持物）
+function lockedChain(o) {
+  if (o.own != null) return true;
+  if (o.kind === 'item') { const l = o.loc; if (l.t === 'held') return lockedChain(st.animals[l.a]); if (l.t === 'rug') return st.furn.rug.own != null; }
+  if (o.kind === 'animal' && o.loc.t === 'seat') return st.furn[o.loc.f].own != null;
+  if (o.kind === 'furn') return occupants(o.id).some(a => st.animals[a].own != null || (st.animals[a].hold && st.items[st.animals[a].hold].own != null));
+  if (o.kind === 'animal' && o.hold && st.items[o.hold].own != null) return true;
+  return false;
+}
+function faucetPos() { const t = tubPos(), sc = t.w / 468; return { x: t.x + 137 * sc, y: t.y - 320 * sc, r: Math.max(30, 50 * sc) }; }
+function pick(x, y) {
+  if (RECT.bath.vis) { const f = faucetPos(); if (hyp(x - f.x, y - f.y) < f.r) return { kind: 'tub' }; }
+  for (const i in st.items) { const I = st.items[i]; if (I.loc.t === 'gone' || (I.loc.t === 'fridge' && !st.fridge.open) || !visible(I)) continue; if (inBox(itemBox(i), x, y, I.loc.t === 'held' ? -IW() * .15 : 6)) return I; }
+  for (const a in st.animals) { const A = st.animals[a]; if (visible(A) && inBox(drawBoxAnimal(a), x, y, 4)) return A; }
+  for (const f of ['rug', 'bed', 'sofa']) { const F = st.furn[f]; if (visible(F) && inBox(furnBox(f), x, y)) return F; }
+  if (RECT.bath.vis) { const t = tubPos(); if (x > t.x - t.w / 2 && x < t.x + t.w / 2 && y > t.y - t.w * .75 && y < t.y) return { kind: 'tub' }; }
+  if (RECT.kitchen.vis) { const f = fridgePos(); if (Math.abs(x - f.x) < f.w * .55 && y > f.y - f.w * 1.55 && y < f.y) return { kind: 'fridge' }; }
+  if (RECT[roomOfFurn('bed')].vis) { const l = lampPos(); if (Math.abs(x - l.x) < l.w * .6 && y > l.y - l.w * 1.5 && y < l.y) return { kind: 'lamp' }; }
+  for (const k of visRooms()) { const w = winRect(k); if (w && inBox(w, x, y)) return { kind: 'window', room: k }; }
+  return null;
+}
+function lampPos() { const p = furnPos('bed'), w = FW('bed'); return { x: p.x + w * .62, y: p.y, w: w * .28 }; }
+cv.addEventListener('pointerdown', e => {
+  e.preventDefault(); const x = e.clientX, y = e.clientY; st.idle = 0; st.hint = null;
+  if (PORT && y > H - 100) { thumbTap(x); return; }
+  if (y < (PORT ? 70 : Math.max(56, H * .085))) { roofDown(e); return; }
+  const o = pick(x, y), P = { id: e.pointerId, x0: x, y0: y, x, y, moved: 0, o, t0: performance.now() };
+  if (o && (o.kind === 'furn' || o.kind === 'animal' || o.kind === 'item')) { if (lockedChain(o)) return; o.own = e.pointerId; P.from = o.kind === 'animal' ? { ...animalPos(o.id), room: roomOf(o) } : null; }
+  ptrs.set(e.pointerId, P); try { cv.setPointerCapture(e.pointerId); } catch (err) {}
+});
+cv.addEventListener('pointermove', e => {
+  const P = ptrs.get(e.pointerId); if (!P) return; P.x = e.clientX; P.y = e.clientY; P.moved = Math.max(P.moved, hyp(P.x - P.x0, P.y - P.y0)); st.idle = 0;
+  if (P.o && P.o.own === e.pointerId && P.moved > 12 && P.o.kind !== 'tub') {
+    if (!P.drag) { P.drag = true; snd.pick(); st.sel = null; if (P.o.kind === 'animal') wakeUp(P.o.id); }
+    // 直向：拖物停在下方樓層縮圖約半秒就換層
+    if (PORT && P.y > H - 100) { const f = P.x < W / 2 ? 1 : 0; if (f !== floorShown && P.hov !== f) { P.hov = f; P.hovT = performance.now(); } } else P.hov = null;
+  }
+});
+function endPtr(e, cancel) {
+  const P = ptrs.get(e.pointerId); if (!P) return; ptrs.delete(e.pointerId);
+  const o = P.o; if (o && o.own === e.pointerId) o.own = null;
+  if (cancel) return;
+  if (P.drag) { dropAt(o, P.x, P.y, P.from); return; }
+  if (P.moved < 14) tapOn(o, P.x, P.y);
+}
+cv.addEventListener('pointerup', e => endPtr(e, false));
+cv.addEventListener('pointercancel', e => endPtr(e, true));
+function cancelAll() { for (const id of [...ptrs.keys()]) endPtr({ pointerId: id }, true); clearTimeout(roofT); }
+addEventListener('blur', cancelAll);
+document.addEventListener('visibilitychange', () => { if (document.hidden) { cancelAll(); stopTalk(); } last = performance.now(); });
+addEventListener('pagehide', stopTalk);
+addEventListener('resize', () => { cancelAll(); layout(); });
+
+// 點：選取家具或角色後再點落點；再點自己取消
+function tapOn(o, x, y) {
+  const S = st.sel;
+  if (S && (!o || o === S || (o.kind !== 'item' && o.kind !== 'animal' && o.kind !== 'furn') || (S.kind === 'furn' && o.kind !== 'furn') || (S.kind === 'animal' && (o.kind === 'furn' || o.kind === 'tub')))) {
+    st.sel = null; if (o === S) { snd.click(); return; }
+    dropAt(S, x, y, S.kind === 'animal' ? { ...animalPos(S.id), room: roomOf(S) } : null); return;
+  }
+  if (!o) return;
+  if (o.kind === 'furn') {
+    if (o.id === 'sofa') { o.bounce = 1; occupants('sofa').forEach(a => { st.animals[a].hop = 1; }); snd.boing(); }
+    if (o.id === 'bed' && occupants('bed').length) { o.quilt = !o.quilt; snd.click(); if (!o.quilt) occupants('bed').forEach(wakeUp); return; }
+    st.sel = o; return;
+  }
+  if (o.kind === 'animal') { if (o.loc.t === 'seat' && o.loc.f === 'bed') { st.furn.bed.quilt = !st.furn.bed.quilt; if (!st.furn.bed.quilt) wakeUp(o.id); snd.click(); return; }
+    o.hop = 1; o.id === 'dog' ? snd.woof() : snd.meow(); wakeUp(o.id); st.sel = o; return; }
+  if (o.kind === 'item') { if (o.loc.t === 'held') { const a = o.loc.a; placeItem(o.id, floorNear(a)); return; } if (o.id === 'ball') o.spin = 1; snd.click(); return; }
+  if (o.kind === 'tub') { const T = st.tub; T.dir = T.fill > .5 ? -1 : 1; snd.water(); return; }
+  if (o.kind === 'fridge') { st.fridge.open = !st.fridge.open; snd.door(); restock(); return; }
+  if (o.kind === 'lamp') { const F = st.furn.bed; F.lamp = !F.lamp; snd.click(); if (F.lamp) occupants('bed').forEach(wakeUp); else snd.lull(); return; }
+  if (o.kind === 'window') { st.weather = st.weather === 'rain' ? 'sun' : 'rain'; if (st.weather === 'rain') snd.rain(); else Kid.pluck(1047, 'bell', .1); checkStory(); save(); }
+}
+function restock() { for (const f in FOOD) { const I = st.items[f]; if (!I) { st.items[f] = { id: f, kind: 'item', loc: { t: 'fridge' }, wet: false, own: null }; } else if (I.loc.t === 'gone') I.loc = { t: 'fridge' }; } }
+
+// 放下：依拖的東西決定落點
+function dropAt(o, x, y, from) {
+  const k = roomAt(x, y);
+  if (o.kind === 'furn') {
+    if (!k) { snd.drop(); return; }
+    const S = ROOMS[k].slots; let s = 0, bd = 1e9; S.forEach((f, i) => { const d = Math.abs(RECT[k].x + RECT[k].w * f - x); if (d < bd) { bd = d; s = i; } });
+    const other = furnAt(k, s);
+    if (other && other !== o.id) { st.furn[other].room = o.room; st.furn[other].slot = o.slot; st.furn[other].bounce = 1; }       // 已占位置就交換
+    o.room = k; o.slot = s; o.bounce = 1; occupants(o.id).forEach(a => wakeUp(a)); snd.drop(); checkStory(); save(); return;
+  }
+  if (o.kind === 'animal') {
+    if (!k) return;
+    for (const f in st.furn) { const F = st.furn[f]; if (F.room !== k || !inBox(furnBox(f), x, y, 20)) continue;
+      const free = [...Array(FURN[f].seats).keys()].filter(s => !seatOcc(f, s) || seatOcc(f, s) === o.id);
+      if (free.length) { const p = furnPos(f); const s = free.reduce((b, c) => Math.abs(p.x + SEAT[f][c][0] * FW(f) - x) < Math.abs(p.x + SEAT[f][b][0] * FW(f) - x) ? c : b, free[0]); placeAnimal(o.id, { t: 'seat', f, seat: s }, from); return; }
+      if (f === 'bed') { const p = furnPos('bed'); placeAnimal(o.id, { t: 'floor', room: k, x: clamp((p.x - FW('bed') * .55 - RECT[k].x) / RECT[k].w, .06, .94) }, from); return; }   // 床滿了就靠床坐
+    }
+    if (k === 'bath') { const t = tubPos(); if (Math.abs(x - t.x) < t.w * .5 && y > t.y - t.w * .8 && (tubAnimals().length < 2 || o.loc.t === 'tub')) { placeAnimal(o.id, { t: 'tub' }, from); return; } }
+    placeAnimal(o.id, { t: 'floor', room: k, x: clamp((x - RECT[k].x) / RECT[k].w, .06, .94) }, from); return;
+  }
+  if (o.kind === 'item') {
+    if (!k) return;
+    // 吹風機碰到濕的東西就吹乾
+    if (o.id === 'hair-dryer') { const tgt = Object.keys(st.items).find(i => st.items[i].wet && st.items[i].loc.t !== 'tub' && visible(st.items[i]) && inBox(itemBox(i), x, y, 30))
+        || Object.keys(st.animals).map(a => st.animals[a].hold).find(i => i && st.items[i].wet && inBox(drawBoxAnimal(st.items[i].loc.a), x, y, 10));
+      const wa = Object.keys(st.animals).find(a => st.animals[a].wet && inBox(drawBoxAnimal(a), x, y, 10));
+      if (tgt || wa) { if (tgt) st.items[tgt].wet = false; if (wa) st.animals[wa].wet = 0; snd.dryer(); for (let n = 0; n < 14; n++) st.parts.push({ x, y: y - 20, vx: R(-40, 140), vy: R(-80, 20), life: R(.4, .9), c: 'rgba(255,255,255,.9)', r: R(3, 6) }); if (tgt) sayOnce('吹乾了'); } }
+    const a = Object.keys(st.animals).find(a => visible(st.animals[a]) && inBox(drawBoxAnimal(a), x, y, 6));
+    if (a && o.id !== 'hair-dryer') { const A = st.animals[a]; if (FOOD[o.id] && !A.sleep && !A.eat) { feed(a, o.id); save(); return; } if (!A.sleep) { placeItem(o.id, { t: 'held', a }); return; } }
+    if (FOOD[o.id] && st.furn.rug.room === k && inBox(furnBox('rug'), x, y, 20)) { placeItem(o.id, { t: 'rug' }); return; }
+    if (k === 'bath') { const t = tubPos(); if (Math.abs(x - t.x) < t.w * .5 && y > t.y - t.w * .8) { placeItem(o.id, { t: 'tub', x: clamp((x - t.x) / (t.w * .7) + .5, .1, .9) }); return; } }
+    if (o.id === 'teddy-bear' && st.furn.bed.room === k && inBox(furnBox('bed'), x, y, 10)) { placeItem(o.id, { t: 'bedside' }); return; }
+    placeItem(o.id, { t: 'floor', room: k, x: clamp((x - RECT[k].x) / RECT[k].w, .06, .94) });                 // 掉到邊角也會在手搆得到的位置
+  }
+}
+// 直向樓層縮圖
+function thumbTap(x) { const f = x < W / 2 ? 1 : 0; if (f !== floorShown) { floorShown = f; st.sel = null; layout(); snd.door(); } }
+// 成人：長按屋頂兩秒，再按 ✅ 才把佈局復原
+let roofT = 0; const ok = document.getElementById('ok');
+function roofDown(e) { clearTimeout(roofT); const id = e.pointerId; ptrs.set(id, { roof: true }); roofT = setTimeout(() => { ok.classList.add('show'); Kid.tone(500, .1, 'sine', .1); setTimeout(() => ok.classList.remove('show'), 4000); }, 2000);
+  const up = ev => { if (ev.pointerId !== id) return; clearTimeout(roofT); ptrs.delete(id); cv.removeEventListener('pointerup', up); cv.removeEventListener('pointercancel', up); }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up); }
+ok.addEventListener('click', () => { ok.classList.remove('show'); const said = st.said; Kid.store.set(SAVE, null); fresh(defaults()); st.said = said; save(); snd.door(); });
+
+// ---- 更新 ----
+function update(dt, now) {
+  // 直向：拖物停在樓層縮圖約半秒就換層
+  for (const P of ptrs.values()) if (P.drag && P.hov != null && P.hov !== floorShown && now - P.hovT > 500) { floorShown = P.hov; P.hov = null; layout(); snd.door(); }
+  const T = st.tub; if (T.dir) { T.fill = clamp(T.fill + T.dir * dt / 1.5, 0, 1); if (T.fill === 0 || T.fill === 1) T.dir = 0;
+    if (T.fill > .5) { tubAnimals().forEach(a => { if (!st.animals[a].wet) { st.animals[a].wet = 2; wetHeld(a); } }); for (const i in st.items) if (st.items[i].loc.t === 'tub') wetToy(i); } }
+  for (const f in st.furn) st.furn[f].bounce = Math.max(0, st.furn[f].bounce - dt * 2.5);
+  for (const a in st.animals) { const A = st.animals[a]; A.hop = Math.max(0, A.hop - dt * 3); A.stretch = Math.max(0, A.stretch - dt * 1.2);
+    if (A.eat > 0) { A.eat -= dt; if (A.eat <= 0) { A.eat = 0; A.food = null; if (st.fridge.open) restock(); } }
+    // 蓋被＋關燈就睡著
+    const onBed = A.loc.t === 'seat' && A.loc.f === 'bed', dark = !st.furn.bed.lamp;
+    if (onBed && st.furn.bed.quilt && dark && A.own == null && !A.eat) { A.sleep += dt; if (A.sleep > 1 && !A.slept) { A.slept = 1; sayOnce('晚安，做個好夢'); } } else if (A.sleep && A.own == null) { A.sleep = 0; A.slept = 0; }
+    if (A.wet && A.loc.t !== 'tub') A.dry = (A.dry || 0) + dt; if (A.dry > 20) { A.wet = 0; A.dry = 0; }
+    // 面向：沙發靠窗看窗外、兩隻同坐互相面對
+    if (A.loc.t === 'seat' && A.loc.f === 'sofa') { const F = st.furn.sofa, wr = winRect(F.room); if (wr && ROOMS[F.room].win === F.slot && st.weather === 'rain') A.face = 1; else if (occupants('sofa').length === 2) A.face = A.loc.seat === 0 ? 1 : -1; }
+  }
+  if (!st.fridge.open) restock();
+  for (const p of st.prints) p.t += dt; st.prints = st.prints.filter(p => p.t < 14);
+  // 濕玩偶滴水
+  const ted = st.items['teddy-bear']; if (ted && ted.wet && Math.random() < dt * 4 && visible(ted)) { const p = itemPos('teddy-bear'); st.parts.push({ x: p.x + R(-8, 8), y: p.y - 6, vx: 0, vy: 40, life: .7, c: 'rgba(80,170,240,.9)', r: 3 }); }
+  for (const p of st.parts) { p.vy += 300 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt; } st.parts = st.parts.filter(p => p.life > 0);
+  st.idle += dt; if (st.idle > 8 && !st.hint) { const b = st.items.ball; st.hint = b.loc.t === 'sill' && visible(b) ? itemPos('ball') : visible(st.animals.dog) ? animalPos('dog') : null; }
+  flushTalk(now);
+}
+
+// ---- 畫面 ----
+function img(n, x, y, w, box, flip = 1, rot = 0, alpha = 1, sy = 1) {
+  const im = ART[n], bx = box || BOX[n] || [0, 0, 512, 512]; if (!im) return false;
+  const sc = w / (bx[2] - bx[0]), cx = (bx[0] + bx[2]) / 2;
+  ctx.save(); ctx.globalAlpha = alpha; ctx.translate(x, y); ctx.rotate(rot); ctx.scale(flip, sy); ctx.drawImage(im, -cx * sc, -bx[3] * sc, 512 * sc, 512 * sc); ctx.restore(); return true;
+}
+function rr(x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+function drawRoom(k, t) {
+  const r = RECT[k];
+  ctx.save(); rr(r.x, r.y, r.w, r.h, 14); ctx.clip();
+  ctx.fillStyle = ROOMS[k].wall; ctx.fillRect(r.x, r.y, r.w, r.h);
+  ctx.fillStyle = 'rgba(255,255,255,.25)'; for (let x = r.x + 20; x < r.x + r.w; x += 40) ctx.fillRect(x, r.y, 10, r.h);
+  ctx.fillStyle = k === 'bath' || k === 'kitchen' ? '#cfd8dc' : '#d9a86c'; ctx.fillRect(r.x, floorY(k), r.w, r.h);
+  ctx.fillStyle = 'rgba(0,0,0,.08)'; ctx.fillRect(r.x, floorY(k), r.w, 4);
+  const w = winRect(k);
+  if (w) { // 窗：晴雨
+    ctx.fillStyle = st.weather === 'rain' ? '#9fb3c8' : '#9fdcff'; rr(w.x, w.y, w.w, w.h, 10); ctx.fill();
+    if (st.weather === 'rain') { ctx.strokeStyle = 'rgba(255,255,255,.8)'; ctx.lineWidth = 2; for (let n = 0; n < 14; n++) { const xx = w.x + ((n * 37 + t * 60) % w.w), yy = w.y + ((n * 53 + t * 260) % w.h); ctx.beginPath(); ctx.moveTo(xx, yy); ctx.lineTo(xx - 3, yy + 10); ctx.stroke(); }
+      ctx.fillStyle = '#e8eef4'; for (const [dx, dy, rr2] of [[.3, .2, .12], [.48, .16, .14], [.65, .22, .11]]) { ctx.beginPath(); ctx.arc(w.x + w.w * dx, w.y + w.h * dy, w.w * rr2, 0, TAU); ctx.fill(); } }
+    else { ctx.fillStyle = '#ffd23f'; ctx.beginPath(); ctx.arc(w.x + w.w * .7, w.y + w.h * .3, w.w * .12, 0, TAU); ctx.fill(); }
+    if (st.nose[k]) { ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.beginPath(); ctx.ellipse(w.x + w.w * .45, w.y + w.h * .78, 7, 5, 0, 0, TAU); ctx.fill(); ctx.beginPath(); ctx.ellipse(w.x + w.w * .58, w.y + w.h * .8, 6, 4, 0, 0, TAU); ctx.fill(); }
+    ctx.strokeStyle = '#7a5236'; ctx.lineWidth = 6; rr(w.x, w.y, w.w, w.h, 10); ctx.stroke(); ctx.beginPath(); ctx.moveTo(w.x + w.w / 2, w.y); ctx.lineTo(w.x + w.w / 2, w.y + w.h); ctx.stroke();
+    ctx.fillStyle = '#a0714a'; ctx.fillRect(w.x - 8, w.y + w.h, w.w + 16, 8);
+  }
+  // 濕腳印
+  for (const p of st.prints) if (p.room === k) { ctx.fillStyle = `rgba(70,150,220,${.55 * (1 - p.t / 14)})`; const x = r.x + r.w * p.x, y = floorY(k) + 10; for (const [dx, dy, s] of [[0, 0, 7], [-7, -8, 3], [0, -11, 3], [7, -8, 3]]) { ctx.beginPath(); ctx.arc(x + dx, y + dy, s, 0, TAU); ctx.fill(); } }
+  ctx.restore();
+}
+function drawFurn(f, t, overlay) {
+  const F = st.furn[f], p = furnPos(f), w = FW(f), bz = 1 + F.bounce * .06 * Math.sin(F.bounce * 14), sq = 2 - bz;
+  const occ = occupants(f), drag = F.own != null ? dragOff(F) : null, ox = drag ? drag.x : 0, oy = drag ? drag.y : 0;
+  ctx.save(); ctx.translate(ox, oy);
+  if (f === 'sofa') { img('sofa', p.x, p.y, w * bz, BOX.sofa, 1, 0, 1, sq); occ.forEach(a => drawAnimal(a, t, true)); img('sofa-front', p.x, p.y, w * bz, BOX.sofa, 1, 0, 1, sq); }
+  else if (f === 'bed') { img('bed', p.x, p.y, w, BOX.bed); occ.forEach(a => drawAnimal(a, t, true)); if (F.quilt && occ.length) img('quilt', p.x, p.y, w, BOX.bed); const l = lampPos(); img('lamp', l.x, l.y, l.w);
+    if (F.lamp) { ctx.fillStyle = 'rgba(255,230,140,.25)'; ctx.beginPath(); ctx.arc(l.x, l.y - l.w * 1.1, l.w * 1.2, 0, TAU); ctx.fill(); } }
+  else { img('rug', p.x, p.y + 4, w, BOX.rug); occ.forEach(a => drawAnimal(a, t, true)); }
+  for (const i in st.items) { const l = st.items[i].loc; if ((l.t === 'rug' && f === 'rug') || (l.t === 'bedside' && f === 'bed')) drawItem(i, t, true); }
+  if (st.sel === F) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 5; ctx.setLineDash([10, 8]); const b = furnBox(f); rr(b.x - 6, b.y - 6, b.w + 12, b.h + 12, 16); ctx.stroke(); ctx.setLineDash([]); }
+  ctx.restore();
+}
+function dragOff(o) { for (const P of ptrs.values()) if (P.o === o && P.drag) { const base = o.kind === 'furn' ? furnPos(o.id) : o.kind === 'animal' ? animalPos(o.id) : itemPos(o.id); return { x: P.x - base.x, y: P.y + (o.kind === 'item' ? IW() * .5 : o.kind === 'animal' ? AW() * .4 : 20) - base.y }; } return null; }
+function drawAnimal(a, t, inFurn) {
+  const A = st.animals[a]; if (A.loc.t === 'seat' && !inFurn && A.own == null) return;
+  const p = animalPos(a), w = AW(), d = A.own != null ? dragOff(A) : null, x = p.x + (d ? d.x : 0), y = p.y + (d ? d.y : 0) - A.hop * 14 * Math.sin(A.hop * Math.PI);
+  const lean = A.loc.t === 'seat' && A.loc.f === 'sofa' && occupants('sofa').length === 2 ? Math.sin(t * 2) * .06 + (A.loc.seat ? -.08 : .08) : 0;
+  const sleepy = A.sleep > 0 ? 1 : 0, sx = 1 + A.stretch * .15 * Math.sin(A.stretch * 10);
+  const seated = A.loc.t === 'seat' && A.own == null, pose = sleepy && ART[a + '-sleep'] ? a + '-sleep' : (seated || sleepy) && ART[a + '-sit'] ? a + '-sit' : null;
+  if (pose) img(pose, x, y, w * sx, [0, 0, 512, 512], A.face, lean, 1, 1);
+  else img(a, x, y, w * sx, null, A.face, lean + (sleepy ? -.12 : 0), 1, sleepy ? .9 : 1);
+  if (A.wet) { ctx.fillStyle = 'rgba(80,170,240,.8)'; for (let k = 0; k < 3; k++) { const yy = y - w * .2 + ((t * 60 + k * 17) % 30); ctx.beginPath(); ctx.arc(x - w * .2 + k * w * .2, yy, 3, 0, TAU); ctx.fill(); } }
+  if (A.sleep > 0) { ctx.fillStyle = '#5b6fb5'; ctx.font = `bold ${Math.round(w * .22)}px sans-serif`; ctx.fillText('z', x + w * .3, y - w * .8 - (t * 10 % 12)); ctx.fillText('Z', x + w * .45, y - w * 1 - (t * 8 % 14));
+    // 抱著乾玩偶有夢境泡泡
+    if (A.hold === 'teddy-bear' && !st.items['teddy-bear'].wet) { ctx.fillStyle = 'rgba(255,255,255,.9)'; ctx.beginPath(); ctx.arc(x - w * .5, y - w * 1.05, w * .3, 0, TAU); ctx.fill(); img('ball', x - w * .5, y - w * .9, w * .3); } }
+  if (A.eat > 0) { const f = A.food; if (f) img(f, x + A.face * w * .42, y - w * .2, IW() * (A.eat / 1.4) + 6); }
+  if (A.hold) drawItem(A.hold, t, true, x, y, A);
+  if (st.sel === A) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 5; ctx.setLineDash([8, 7]); ctx.beginPath(); ctx.ellipse(x, y - w * .4, w * .62, w * .55, 0, 0, TAU); ctx.stroke(); ctx.setLineDash([]); }
+}
+function drawItem(i, t, inside, ax, ay, A) {
+  const I = st.items[i], l = I.loc; if (l.t === 'gone') return;
+  if (!inside && (l.t === 'held' || l.t === 'rug' || l.t === 'bedside') && I.own == null) return;
+  if (l.t === 'fridge' && !st.fridge.open) return;
+  let p = itemPos(i); if (A && l.t === 'held') p = { x: ax + A.face * AW() * .38, y: ay - AW() * .12 };
+  const d = I.own != null ? dragOff(I) : null, x = p.x + (d ? d.x : 0), y = p.y + (d ? d.y : 0), w = IW() * (i === 'teddy-bear' ? 1.3 : 1);
+  const rot = i === 'ball' && I.spin ? (I.spin -= .03, I.spin < 0 ? (I.spin = 0) : 0, I.spin * 12) : 0;
+  img(i, x, y, w, null, 1, rot);
+  if (I.wet) { ctx.fillStyle = 'rgba(80,160,230,.3)'; ctx.beginPath(); ctx.ellipse(x, y - w * .45, w * .5, w * .5, 0, 0, TAU); ctx.fill(); }
+}
+function drawTub(t) {
+  const T = tubPos(); img('bathtub', T.x, T.y, T.w);
+  // 浴缸圖本身有水：水少時用白色蓋住
+  const sc = T.w / 468, ex = T.x + (256 - 256) * sc, ey = T.y - (495 - 232) * sc, f = st.tub.fill;
+  ctx.fillStyle = '#eef3f6'; ctx.beginPath(); ctx.ellipse(ex, ey, 190 * sc, 22 * sc * (1 - f) + 2, 0, 0, TAU); if (f < .98) { ctx.globalAlpha = 1 - f; ctx.fill(); ctx.globalAlpha = 1; }
+  tubAnimals().forEach(a => { if (st.animals[a].own == null) drawAnimal(a, t, true); });
+  for (const i in st.items) if (st.items[i].loc.t === 'tub' && st.items[i].own == null) drawItem(i, t, true);
+  img('tub-front', T.x, T.y, T.w, BOX.bathtub);
+  if (st.tub.dir > 0) { ctx.fillStyle = 'rgba(110,190,255,.85)'; ctx.fillRect(T.x + 205 * sc - 4, T.y - 360 * sc, 8, 120 * sc); }
+}
+function drawFridge(t) {
+  const f = fridgePos(); img(st.fridge.open ? 'fridge-open' : 'fridge-closed', f.x, f.y, f.w, BOX.fridge);
+  if (st.fridge.open) for (const i in FOOD) if (st.items[i] && st.items[i].loc.t === 'fridge' && st.items[i].own == null) drawItem(i, t, true);
+}
+function drawDots(t) {
+  const S = st.sel; if (!S) return;
+  ctx.fillStyle = 'rgba(255,255,255,.75)'; ctx.strokeStyle = 'rgba(74,52,40,.5)'; ctx.lineWidth = 3;
+  const dot = (x, y) => { const r = 22 + Math.sin(t * 5) * 3; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill(); ctx.stroke(); };
+  if (S.kind === 'furn') { for (const k of visRooms()) ROOMS[k].slots.forEach((_, s) => { if (!(S.room === k && S.slot === s)) dot(slotX(k, s), floorY(k) - 26); }); }
+  else if (S.kind === 'animal') { for (const f in st.furn) { if (!visible(st.furn[f])) continue; for (let s = 0; s < FURN[f].seats; s++) if (!seatOcc(f, s)) { const p = furnPos(f); dot(p.x + SEAT[f][s][0] * FW(f), p.y + SEAT[f][s][1] * FW(f) - 20); } }
+    if (RECT.bath.vis && tubAnimals().length < 2) { const T = tubPos(); dot(T.x, T.y - T.w * .45); } }
+}
+function drawThumbs() {
+  if (!PORT) return;
+  const y = H - 96, h = 88, w = (W - 30) / 2;
+  [[1, '🛏️ 🛁'], [0, '🛋️ 🍎']].forEach(([f, label], n) => { const x = 10 + n * (w + 10);
+    ctx.fillStyle = f === floorShown ? '#fff3c4' : 'rgba(255,255,255,.6)'; rr(x, y, w, h, 18); ctx.fill(); ctx.lineWidth = f === floorShown ? 5 : 3; ctx.strokeStyle = f === floorShown ? '#4a3428' : 'rgba(74,52,40,.35)'; ctx.stroke();
+    ctx.font = '34px "Apple Color Emoji","Noto Color Emoji",sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(label, x + w / 2, y + h / 2); });
+}
+function drawRoof() {
+  const h = PORT ? 70 : Math.max(56, H * .085);
+  ctx.fillStyle = '#c96f4a'; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = '#a4523a'; ctx.beginPath(); ctx.moveTo(0, h); ctx.lineTo(W * .5, 4); ctx.lineTo(W, h); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,.12)'; for (let x = 0; x < W; x += 34) ctx.fillRect(x, 0, 14, h);
+}
+function drawHint(t) { if (!st.hint) return; const k = (t * 1.4) % 1; ctx.save(); ctx.globalAlpha = (1 - k) * .85; ctx.lineWidth = 6; ctx.strokeStyle = '#fff'; ctx.beginPath(); ctx.arc(st.hint.x, st.hint.y - 20, 30 + k * 35, 0, TAU); ctx.stroke(); ctx.restore(); }
+
+let last = performance.now();
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(.05, (now - last) / 1000); last = now; const t = now / 1000;
+  if (!document.hidden) update(dt, now);
+  drawRoof();
+  for (const k of visRooms()) {
+    drawRoom(k, t);
+    const r = RECT[k]; ctx.save(); rr(r.x, r.y, r.w, r.h, 14); ctx.clip();
+    if (k === 'bath') drawTub(t); if (k === 'kitchen') drawFridge(t);
+    for (const f of ['rug', 'bed', 'sofa']) if (st.furn[f].room === k && st.furn[f].own == null) drawFurn(f, t);
+    for (const a in st.animals) { const A = st.animals[a]; if (A.loc.t === 'floor' && A.loc.room === k && A.own == null) drawAnimal(a, t); }
+    for (const i in st.items) { const I = st.items[i]; if ((I.loc.t === 'floor' || I.loc.t === 'sill') && I.loc.room === k && I.own == null) drawItem(i, t); }
+    // 關燈：只暗床所在的房間
+    if (st.furn.bed.room === k && !st.furn.bed.lamp) { ctx.fillStyle = 'rgba(20,30,70,.45)'; ctx.fillRect(r.x, r.y, r.w, r.h); }
+    ctx.restore();
+  }
+  // 拖著的東西畫在最上面
+  for (const f in st.furn) if (st.furn[f].own != null) drawFurn(f, t);
+  for (const a in st.animals) if (st.animals[a].own != null) drawAnimal(a, t, true);
+  for (const i in st.items) if (st.items[i].own != null) drawItem(i, t, true);
+  for (const p of st.parts) { ctx.globalAlpha = clamp(p.life * 2, 0, 1); ctx.fillStyle = p.c; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, TAU); ctx.fill(); } ctx.globalAlpha = 1;
+  drawDots(t); drawThumbs(); drawHint(t);
+}
+layout(); fresh(); requestAnimationFrame(frame);
+
+// 測試鉤子
+window.__home = {
+  get st() { return st; }, ART, ART_NAMES, LINES, talk, ROOMS,
+  get floor() { return floorShown; }, setFloor(f) { floorShown = f; layout(); },
+  pos(n) {
+    if (st.furn[n]) { const b = furnBox(n); return { x: b.x + b.w * (n === 'bed' ? .3 : .5), y: b.y + b.h * (n === 'rug' ? .6 : .88), room: st.furn[n].room }; }
+    if (st.animals[n]) { const b = drawBoxAnimal(n), f = st.animals[n].face; return { x: b.x + b.w * (.5 - f * .22), y: b.y + b.h * .6, room: roomOf(st.animals[n]) }; }
+    if (st.items[n]) { const b = itemBox(n); return { x: b.x + b.w / 2, y: b.y + b.h / 2, room: roomOf(st.items[n]) }; }
+    if (n === 'tub') { const t = tubPos(); return { x: t.x - t.w * .1, y: t.y - t.w * .35 }; }
+    if (n === 'faucet') { const f = faucetPos(); return { x: f.x, y: f.y }; }
+    if (n === 'fridge') { const f = fridgePos(); return { x: f.x, y: f.y - f.w * .9 }; }
+    if (n === 'lamp') { const l = lampPos(); return { x: l.x, y: l.y - l.w * .9 }; }
+    const m = /^win:(\w+)$/.exec(n); if (m) { const w = winRect(m[1]); return w && { x: w.x + w.w / 2, y: w.y + w.h / 2 }; }
+    const s = /^slot:(\w+):(\d)$/.exec(n); if (s) return { x: slotX(s[1], +s[2]), y: floorY(s[1]) - 30 };
+    const f = /^floor:(\w+):([\d.]+)$/.exec(n); if (f) return { x: RECT[f[1]].x + RECT[f[1]].w * +f[2], y: floorY(f[1]) - 20 };
+    return null;
+  },
+  loc: n => (st.animals[n] || st.items[n] || {}).loc || st.furn[n],
+};
+})();
+</script>
+</body>
+</html>

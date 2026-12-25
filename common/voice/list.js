@@ -748,5 +748,10 @@ window.KID_VOICE_LIST = {
 "開船囉": "beach-02",
 "滿滿一車沙": "beach-03",
 "沙堡蓋好囉": "beach-04",
-"螃蟹躲在這裡": "beach-05"
+"螃蟹躲在這裡": "beach-05",
+"一起看雨吧": "animal-home-01",
+"小熊濕答答": "animal-home-02",
+"吹乾了": "animal-home-03",
+"晚安，做個好夢": "animal-home-04",
+"一起坐": "animal-home-05"
 };
