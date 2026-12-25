@@ -4,25 +4,29 @@
 > 縮圖總覽在 [`docs/assets/`](assets/)，每個遊戲一張（棋盤格表示透明、圖片底部對齊）；遊戲封面 `icons/covers/` 和共用 `common/` 各自一類。
 > 掃描範圍：`games/`、`common/`、`icons/covers/`。
 
-共 **325** 張圖、13 個資料夾、合計 17.2 MB。
+共 **377** 張圖、17 個資料夾、合計 19.4 MB。
 
 ## 總覽
 
 | 所屬 | 張數 | 大小 | 縮圖總覽 | 其他遊戲有用到 |
 |---|---:|---:|---|---|
+| 動物小屋 `animal-home` | 9 | 294 KB | [animal-home.jpg](assets/animal-home.jpg) | — |
+| 沙灘玩沙 `beach` | 9 | 401 KB | [beach.jpg](assets/beach.jpg) | — |
+| 顏色實驗室 `color-lab` | 8 | 363 KB | [color-lab.jpg](assets/color-lab.jpg) | — |
 | 塗鴉上色 `coloring` | 14 | 153 KB | [coloring.jpg](assets/coloring.jpg) | — |
 | 恐龍樂園 `dino` | 90 | 5.3 MB | [dino.jpg](assets/dino.jpg) | — |
 | 骨牌連鎖 `domino` | 2 | 114 KB | [domino.jpg](assets/domino.jpg) | — |
+| 神奇磁鐵 `magnet` | 6 | 186 KB | [magnet.jpg](assets/magnet.jpg) | — |
 | 擠牛奶 `milk` | 8 | 522 KB | [milk.jpg](assets/milk.jpg) | — |
 | 港口大吊車 `port` | 10 | 209 KB | [port.jpg](assets/port.jpg) | — |
-| 小河工程師 `river` | 5 | 388 KB | [river.jpg](assets/river.jpg) | — |
+| 小河工程師 `river` | 17 | 916 KB | [river.jpg](assets/river.jpg) | — |
 | 小蛇吃水果 `snake` | 8 | 533 KB | [snake.jpg](assets/snake.jpg) | — |
 | 歪歪滾球 `tilt` | 4 | 268 KB | [tilt.jpg](assets/tilt.jpg) | — |
-| 動物小鎮 `town` | 150 | 8.2 MB | [town.jpg](assets/town.jpg) | airport, bath, cars, domino, garden, lineup, mail, pet, snake, tidy-house, traffic, tunnel, weather |
+| 動物小鎮 `town` | 150 | 8.2 MB | [town.jpg](assets/town.jpg) | airport, animal-home, bath, beach, cars, color-lab, domino, garden, lineup, magnet, mail, pet, river, snake, tidy-house, traffic, tunnel, weather |
 | 紅綠燈過馬路 `traffic` | 14 | 563 KB | [traffic.jpg](assets/traffic.jpg) | — |
 | 隧道猜猜看 `tunnel` | 1 | 1 KB | [tunnel.jpg](assets/tunnel.jpg) | — |
 | 天氣魔法師 `weather` | 9 | 452 KB | [weather.jpg](assets/weather.jpg) | — |
-| 遊戲封面 `icons/covers/` | 10 | 608 KB | [_covers.jpg](assets/_covers.jpg) | 首頁 |
+| 遊戲封面 `icons/covers/` | 18 | 1.0 MB | [_covers.jpg](assets/_covers.jpg) | 首頁 |
 
 ## 重複的圖片（內容完全相同）
 
@@ -55,6 +59,56 @@
 欄位說明：
 - **內容範圍**：不透明像素的外框（左,上,右,下），程式裁切、對齊會用到；底部 512 表示貼齊下緣。
 - **其他遊戲**：寫死路徑的引用直接列出；後面有「?」的是用檔名字串比對到的（程式動態組檔名），僅供參考。
+
+### 動物小屋（`games/animal-home/`）
+
+<!-- sheet animal-home 2ae7ad7ffd30f309 -->
+縮圖總覽：[assets/animal-home.jpg](assets/animal-home.jpg)
+
+| 預覽 | 檔名 | 路徑 | 尺寸 | 大小 | 透明 | 內容範圍 | 其他遊戲 | 重複 |
+|---|---|---|---|---:|---|---|---|---|
+| <img src="../games/animal-home/img/bed.png" width="48"> | bed.png | `games/animal-home/img/bed.png` | 512×512 | 21 KB | 透明（65% 透明） | 22,176,492,512 | — |  |
+| <img src="../games/animal-home/img/fridge-closed.png" width="48"> | fridge-closed.png | `games/animal-home/img/fridge-closed.png` | 512×512 | 20 KB | 透明（51% 透明） | 108,54,404,511 | — |  |
+| <img src="../games/animal-home/img/fridge-open.png" width="48"> | fridge-open.png | `games/animal-home/img/fridge-open.png` | 512×512 | 26 KB | 透明（36% 透明） | 108,54,500,511 | — |  |
+| <img src="../games/animal-home/img/lamp.png" width="48"> | lamp.png | `games/animal-home/img/lamp.png` | 512×512 | 45 KB | 透明（71% 透明） | 112,76,400,512 | — |  |
+| <img src="../games/animal-home/img/quilt.png" width="48"> | quilt.png | `games/animal-home/img/quilt.png` | 512×512 | 20 KB | 透明（83% 透明） | 60,311,352,470 | — |  |
+| <img src="../games/animal-home/img/rug.png" width="48"> | rug.png | `games/animal-home/img/rug.png` | 512×512 | 62 KB | 透明（74% 透明） | 15,324,497,512 | — |  |
+| <img src="../games/animal-home/img/sofa-front.png" width="48"> | sofa-front.png | `games/animal-home/img/sofa-front.png` | 512×512 | 19 KB | 透明（76% 透明） | 16,286,496,512 | — |  |
+| <img src="../games/animal-home/img/sofa.png" width="48"> | sofa.png | `games/animal-home/img/sofa.png` | 512×512 | 38 KB | 透明（46% 透明） | 16,126,496,511 | — |  |
+| <img src="../games/animal-home/img/tub-front.png" width="48"> | tub-front.png | `games/animal-home/img/tub-front.png` | 512×512 | 44 KB | 透明（68% 透明） | 24,218,488,493 | — |  |
+
+### 沙灘玩沙（`games/beach/`）
+
+<!-- sheet beach 1534d7441cfe107d -->
+縮圖總覽：[assets/beach.jpg](assets/beach.jpg)
+
+| 預覽 | 檔名 | 路徑 | 尺寸 | 大小 | 透明 | 內容範圍 | 其他遊戲 | 重複 |
+|---|---|---|---|---:|---|---|---|---|
+| <img src="../games/beach/img/bucket.png" width="48"> | bucket.png | `games/beach/img/bucket.png` | 512×512 | 57 KB | 透明（58% 透明） | 76,48,436,512 | — |  |
+| <img src="../games/beach/img/castle-wet.png" width="48"> | castle-wet.png | `games/beach/img/castle-wet.png` | 512×512 | 35 KB | 透明（54% 透明） | 36,126,476,512 | — |  |
+| <img src="../games/beach/img/castle-worn.png" width="48"> | castle-worn.png | `games/beach/img/castle-worn.png` | 512×512 | 28 KB | 透明（69% 透明） | 40,224,472,512 | — |  |
+| <img src="../games/beach/img/castle.png" width="48"> | castle.png | `games/beach/img/castle.png` | 512×512 | 30 KB | 透明（54% 透明） | 52,126,460,512 | — |  |
+| <img src="../games/beach/img/crab.png" width="48"> | crab.png | `games/beach/img/crab.png` | 512×512 | 84 KB | 透明（55% 透明） | 35,87,477,507 | — |  |
+| <img src="../games/beach/img/dump-truck-empty.png" width="48"> | dump-truck-empty.png | `games/beach/img/dump-truck-empty.png` | 512×512 | 51 KB | 透明（58% 透明） | 25,206,487,493 | — |  |
+| <img src="../games/beach/img/flag.png" width="48"> | flag.png | `games/beach/img/flag.png` | 512×512 | 17 KB | 透明（86% 透明） | 228,54,466,512 | — |  |
+| <img src="../games/beach/img/shell.png" width="48"> | shell.png | `games/beach/img/shell.png` | 512×512 | 62 KB | 透明（54% 透明） | 50,96,462,512 | — |  |
+| <img src="../games/beach/img/spade.png" width="48"> | spade.png | `games/beach/img/spade.png` | 512×512 | 37 KB | 透明（70% 透明） | 134,54,378,512 | — |  |
+
+### 顏色實驗室（`games/color-lab/`）
+
+<!-- sheet color-lab b23eb64f4facd3a4 -->
+縮圖總覽：[assets/color-lab.jpg](assets/color-lab.jpg)
+
+| 預覽 | 檔名 | 路徑 | 尺寸 | 大小 | 透明 | 內容範圍 | 其他遊戲 | 重複 |
+|---|---|---|---|---:|---|---|---|---|
+| <img src="../games/color-lab/img/berry.png" width="48"> | berry.png | `games/color-lab/img/berry.png` | 512×512 | 69 KB | 透明（48% 透明） | 38,108,464,512 | — |  |
+| <img src="../games/color-lab/img/bottle.png" width="48"> | bottle.png | `games/color-lab/img/bottle.png` | 512×512 | 22 KB | 透明（60% 透明） | 112,45,400,512 | — |  |
+| <img src="../games/color-lab/img/bowl.png" width="48"> | bowl.png | `games/color-lab/img/bowl.png` | 512×512 | 71 KB | 透明（54% 透明） | 34,166,478,509 | — |  |
+| <img src="../games/color-lab/img/foam.png" width="48"> | foam.png | `games/color-lab/img/foam.png` | 512×512 | 47 KB | 透明（56% 透明） | 42,97,470,512 | — |  |
+| <img src="../games/color-lab/img/print-mask.png" width="48"> | print-mask.png | `games/color-lab/img/print-mask.png` | 512×512 | 15 KB | 透明（73% 透明） | 74,89,438,441 | — |  |
+| <img src="../games/color-lab/img/tap.png" width="48"> | tap.png | `games/color-lab/img/tap.png` | 512×512 | 43 KB | 透明（68% 透明） | 90,87,454,512 | — |  |
+| <img src="../games/color-lab/img/toy-mask.png" width="48"> | toy-mask.png | `games/color-lab/img/toy-mask.png` | 512×512 | 14 KB | 透明（58% 透明） | 39,97,481,501 | — |  |
+| <img src="../games/color-lab/img/toy-outline.png" width="48"> | toy-outline.png | `games/color-lab/img/toy-outline.png` | 512×512 | 81 KB | 透明（72% 透明） | 33,90,489,508 | — |  |
 
 ### 塗鴉上色（`games/coloring/`）
 
@@ -186,6 +240,20 @@
 | <img src="../games/domino/img/balloon.png" width="48"> | balloon.png | `games/domino/img/balloon.png` | 512×512 | 41 KB | 透明（59% 透明） | 86,36,426,476 | — |  |
 | <img src="../games/domino/img/rocket.png" width="48"> | rocket.png | `games/domino/img/rocket.png` | 512×512 | 74 KB | 透明（65% 透明） | 91,33,421,498 | — |  |
 
+### 神奇磁鐵（`games/magnet/`）
+
+<!-- sheet magnet e4a965043571e560 -->
+縮圖總覽：[assets/magnet.jpg](assets/magnet.jpg)
+
+| 預覽 | 檔名 | 路徑 | 尺寸 | 大小 | 透明 | 內容範圍 | 其他遊戲 | 重複 |
+|---|---|---|---|---:|---|---|---|---|
+| <img src="../games/magnet/img/bar-frame.png" width="48"> | bar-frame.png | `games/magnet/img/bar-frame.png` | 512×512 | 19 KB | 透明（83% 透明） | 28,164,484,348 | — |  |
+| <img src="../games/magnet/img/cart.png" width="48"> | cart.png | `games/magnet/img/cart.png` | 512×512 | 37 KB | 透明（67% 透明） | 22,230,490,512 | — |  |
+| <img src="../games/magnet/img/iron-ring.png" width="48"> | iron-ring.png | `games/magnet/img/iron-ring.png` | 512×512 | 46 KB | 透明（64% 透明） | 70,70,442,442 | — |  |
+| <img src="../games/magnet/img/iron-star.png" width="48"> | iron-star.png | `games/magnet/img/iron-star.png` | 512×512 | 32 KB | 透明（73% 透明） | 76,68,436,412 | — |  |
+| <img src="../games/magnet/img/iron-tile.png" width="48"> | iron-tile.png | `games/magnet/img/iron-tile.png` | 512×512 | 23 KB | 透明（56% 透明） | 84,84,428,428 | — |  |
+| <img src="../games/magnet/img/wood.png" width="48"> | wood.png | `games/magnet/img/wood.png` | 512×512 | 29 KB | 透明（55% 透明） | 56,190,456,512 | — |  |
+
 ### 擠牛奶（`games/milk/`）
 
 <!-- sheet milk 36ecf2c9fb0e27fe -->
@@ -222,15 +290,27 @@
 
 ### 小河工程師（`games/river/`）
 
-<!-- sheet river 373ce89cf9e9452d -->
+<!-- sheet river f1ed56540dfc624c -->
 縮圖總覽：[assets/river.jpg](assets/river.jpg)
 
 | 預覽 | 檔名 | 路徑 | 尺寸 | 大小 | 透明 | 內容範圍 | 其他遊戲 | 重複 |
 |---|---|---|---|---:|---|---|---|---|
 | <img src="../games/river/img/bloom.png" width="48"> | bloom.png | `games/river/img/bloom.png` | 512×512 | 75 KB | 透明（69% 透明） | 95,32,417,512 | — |  |
+| <img src="../games/river/img/boat-back.png" width="48"> | boat-back.png | `games/river/img/boat-back.png` | 512×512 | 27 KB | 透明（67% 透明） | 26,273,486,494 | — |  |
+| <img src="../games/river/img/boat-front.png" width="48"> | boat-front.png | `games/river/img/boat-front.png` | 512×512 | 40 KB | 透明（71% 透明） | 17,293,495,510 | — |  |
 | <img src="../games/river/img/bud.png" width="48"> | bud.png | `games/river/img/bud.png` | 512×512 | 53 KB | 透明（79% 透明） | 95,88,417,512 | — |  |
+| <img src="../games/river/img/dock.png" width="48"> | dock.png | `games/river/img/dock.png` | 512×512 | 17 KB | 透明（73% 透明） | 37,215,476,512 | — |  |
+| <img src="../games/river/img/duck-mama.png" width="48"> | duck-mama.png | `games/river/img/duck-mama.png` | 512×512 | 73 KB | 透明（49% 透明） | 15,40,502,512 | — |  |
 | <img src="../games/river/img/duck.png" width="48"> | duck.png | `games/river/img/duck.png` | 512×512 | 66 KB | 透明（58% 透明） | 30,85,482,512 | — |  |
+| <img src="../games/river/img/frog-jump.png" width="48"> | frog-jump.png | `games/river/img/frog-jump.png` | 512×512 | 58 KB | 透明（72% 透明） | 23,104,478,504 | — |  |
+| <img src="../games/river/img/leaf.png" width="48"> | leaf.png | `games/river/img/leaf.png` | 512×512 | 36 KB | 透明（73% 透明） | 55,124,460,390 | — |  |
+| <img src="../games/river/img/log.png" width="48"> | log.png | `games/river/img/log.png` | 512×512 | 30 KB | 透明（74% 透明） | 30,128,480,336 | — |  |
 | <img src="../games/river/img/rock.png" width="48"> | rock.png | `games/river/img/rock.png` | 512×512 | 45 KB | 透明（48% 透明） | 31,130,482,512 | — |  |
+| <img src="../games/river/img/shovel.png" width="48"> | shovel.png | `games/river/img/shovel.png` | 512×512 | 38 KB | 透明（62% 透明） | 98,48,414,512 | — |  |
+| <img src="../games/river/img/snail-hide.png" width="48"> | snail-hide.png | `games/river/img/snail-hide.png` | 512×512 | 46 KB | 透明（68% 透明） | 74,180,378,512 | — |  |
+| <img src="../games/river/img/snail.png" width="48"> | snail.png | `games/river/img/snail.png` | 512×512 | 67 KB | 透明（54% 透明） | 39,173,485,512 | — |  |
+| <img src="../games/river/img/stone-basket.png" width="48"> | stone-basket.png | `games/river/img/stone-basket.png` | 512×512 | 66 KB | 透明（57% 透明） | 53,142,459,512 | — |  |
+| <img src="../games/river/img/stone.png" width="48"> | stone.png | `games/river/img/stone.png` | 512×512 | 29 KB | 透明（71% 透明） | 78,244,434,512 | — |  |
 | <img src="../games/river/img/wheel.png" width="48"> | wheel.png | `games/river/img/wheel.png` | 512×512 | 148 KB | 透明（52% 透明） | 32,32,480,480 | — |  |
 
 ### 小蛇吃水果（`games/snake/`）
@@ -269,12 +349,12 @@
 | 預覽 | 檔名 | 路徑 | 尺寸 | 大小 | 透明 | 內容範圍 | 其他遊戲 | 重複 |
 |---|---|---|---|---:|---|---|---|---|
 | <img src="../games/town/img/ambulance.png" width="48"> | ambulance.png | `games/town/img/ambulance.png` | 512×512 | 51 KB | 透明（55% 透明） | 25,137,487,493 | cars?, lineup?, tunnel? |  |
-| <img src="../games/town/img/apple.png" width="48"> | apple.png | `games/town/img/apple.png` | 512×512 | 53 KB | 透明（53% 透明） | 69,38,443,474 | pet?, snake? |  |
-| <img src="../games/town/img/ball.png" width="48"> | ball.png | `games/town/img/ball.png` | 512×512 | 59 KB | 透明（40% 透明） | 31,46,480,495 | domino?, pet?, tidy-house? |  |
-| <img src="../games/town/img/banana.png" width="48"> | banana.png | `games/town/img/banana.png` | 512×512 | 57 KB | 透明（63% 透明） | 31,70,482,494 | pet?, snake?, tidy-house? |  |
+| <img src="../games/town/img/apple.png" width="48"> | apple.png | `games/town/img/apple.png` | 512×512 | 53 KB | 透明（53% 透明） | 69,38,443,474 | animal-home?, pet?, snake? |  |
+| <img src="../games/town/img/ball.png" width="48"> | ball.png | `games/town/img/ball.png` | 512×512 | 59 KB | 透明（40% 透明） | 31,46,480,495 | animal-home?, domino?, pet?, tidy-house? |  |
+| <img src="../games/town/img/banana.png" width="48"> | banana.png | `games/town/img/banana.png` | 512×512 | 57 KB | 透明（63% 透明） | 31,70,482,494 | color-lab, pet?, snake?, tidy-house? |  |
 | <img src="../games/town/img/barn-closed.png" width="48"> | barn-closed.png | `games/town/img/barn-closed.png` | 512×512 | 62 KB | 透明（41% 透明） | 23,52,489,492 | — |  |
 | <img src="../games/town/img/barn-open.png" width="48"> | barn-open.png | `games/town/img/barn-open.png` | 512×512 | 64 KB | 透明（39% 透明） | 23,52,489,492 | — |  |
-| <img src="../games/town/img/bathtub.png" width="48"> | bathtub.png | `games/town/img/bathtub.png` | 512×512 | 55 KB | 透明（61% 透明） | 24,134,488,493 | pet? |  |
+| <img src="../games/town/img/bathtub.png" width="48"> | bathtub.png | `games/town/img/bathtub.png` | 512×512 | 55 KB | 透明（61% 透明） | 24,134,488,493 | animal-home?, pet? |  |
 | <img src="../games/town/img/beans.png" width="48"> | beans.png | `games/town/img/beans.png` | 512×512 | 59 KB | 透明（65% 透明） | 31,181,481,495 | garden, pet? |  |
 | <img src="../games/town/img/bear.png" width="48"> | bear.png | `games/town/img/bear.png` | 512×512 | 71 KB | 透明（55% 透明） | 41,46,470,494 | bath?, traffic? |  |
 | <img src="../games/town/img/bicycle.png" width="48"> | bicycle.png | `games/town/img/bicycle.png` | 512×512 | 128 KB | 透明（73% 透明） | 26,40,486,492 | cars?, tunnel? |  |
@@ -287,7 +367,7 @@
 | <img src="../games/town/img/book-orange.png" width="48"> | book-orange.png | `games/town/img/book-orange.png` | 512×512 | 19 KB | 透明（52% 透明） | 102,46,410,494 | tidy-house? |  |
 | <img src="../games/town/img/book-red.png" width="48"> | book-red.png | `games/town/img/book-red.png` | 512×512 | 18 KB | 透明（52% 透明） | 102,46,410,494 | tidy-house? |  |
 | <img src="../games/town/img/bookshelf.png" width="48"> | bookshelf.png | `games/town/img/bookshelf.png` | 512×512 | 6 KB | 透明（26% 透明） | 26,26,486,494 | tidy-house |  |
-| <img src="../games/town/img/bowl.png" width="48"> | bowl.png | `games/town/img/bowl.png` | 512×512 | 59 KB | 透明（54% 透明） | 31,143,481,495 | tidy-house? |  |
+| <img src="../games/town/img/bowl.png" width="48"> | bowl.png | `games/town/img/bowl.png` | 512×512 | 59 KB | 透明（54% 透明） | 31,143,481,495 | color-lab?, tidy-house? |  |
 | <img src="../games/town/img/bread.png" width="48"> | bread.png | `games/town/img/bread.png` | 512×512 | 42 KB | 透明（39% 透明） | 38,49,474,463 | pet? |  |
 | <img src="../games/town/img/bubbles.png" width="48"> | bubbles.png | `games/town/img/bubbles.png` | 512×512 | 72 KB | 透明（55% 透明） | 32,94,480,495 | pet? |  |
 | <img src="../games/town/img/bulldozer.png" width="48"> | bulldozer.png | `games/town/img/bulldozer.png` | 512×512 | 41 KB | 透明（55% 透明） | 24,135,487,494 | cars?, lineup?, tunnel? |  |
@@ -298,10 +378,10 @@
 | <img src="../games/town/img/campfire-1.png" width="48"> | campfire-1.png | `games/town/img/campfire-1.png` | 512×512 | 64 KB | 透明（66% 透明） | 60,65,452,491 | — |  |
 | <img src="../games/town/img/campfire-2.png" width="48"> | campfire-2.png | `games/town/img/campfire-2.png` | 512×512 | 64 KB | 透明（68% 透明） | 60,48,452,491 | — |  |
 | <img src="../games/town/img/campfire-3.png" width="48"> | campfire-3.png | `games/town/img/campfire-3.png` | 512×512 | 64 KB | 透明（66% 透明） | 60,65,452,491 | — |  |
-| <img src="../games/town/img/car.png" width="48"> | car.png | `games/town/img/car.png` | 512×512 | 49 KB | 透明（69% 透明） | 36,212,477,491 | cars?, domino?, lineup?, tidy-house?, traffic?, tunnel?, weather? |  |
+| <img src="../games/town/img/car.png" width="48"> | car.png | `games/town/img/car.png` | 512×512 | 49 KB | 透明（69% 透明） | 36,212,477,491 | cars?, domino?, lineup?, magnet?, tidy-house?, traffic?, tunnel?, weather? |  |
 | <img src="../games/town/img/carrot-soup.png" width="48"> | carrot-soup.png | `games/town/img/carrot-soup.png` | 512×512 | 69 KB | 透明（57% 透明） | 37,88,475,424 | — |  |
 | <img src="../games/town/img/carrot.png" width="48"> | carrot.png | `games/town/img/carrot.png` | 512×512 | 49 KB | 透明（73% 透明） | 38,41,473,471 | pet? |  |
-| <img src="../games/town/img/cat.png" width="48"> | cat.png | `games/town/img/cat.png` | 512×512 | 76 KB | 透明（64% 透明） | 35,98,476,491 | airport?, bath?, mail?, pet?, traffic?, weather? |  |
+| <img src="../games/town/img/cat.png" width="48"> | cat.png | `games/town/img/cat.png` | 512×512 | 76 KB | 透明（64% 透明） | 35,98,476,491 | airport?, animal-home?, bath?, mail?, pet?, traffic?, weather? |  |
 | <img src="../games/town/img/cement-mixer.png" width="48"> | cement-mixer.png | `games/town/img/cement-mixer.png` | 512×512 | 71 KB | 透明（56% 透明） | 25,166,487,493 | cars?, lineup?, tunnel? |  |
 | <img src="../games/town/img/cheese.png" width="48"> | cheese.png | `games/town/img/cheese.png` | 512×512 | 46 KB | 透明（53% 透明） | 38,69,474,443 | — |  |
 | <img src="../games/town/img/chick.png" width="48"> | chick.png | `games/town/img/chick.png` | 512×512 | 62 KB | 透明（63% 透明） | 59,45,453,492 | pet? |  |
@@ -315,14 +395,14 @@
 | <img src="../games/town/img/cup.png" width="48"> | cup.png | `games/town/img/cup.png` | 512×512 | 36 KB | 透明（65% 透明） | 93,47,419,494 | tidy-house? |  |
 | <img src="../games/town/img/dice.png" width="48"> | dice.png | `games/town/img/dice.png` | 512×512 | 49 KB | 透明（46% 透明） | 50,45,462,495 | tidy-house? |  |
 | <img src="../games/town/img/dog-bed.png" width="48"> | dog-bed.png | `games/town/img/dog-bed.png` | 512×512 | 54 KB | 透明（60% 透明） | 33,209,479,493 | tidy-house |  |
-| <img src="../games/town/img/dog.png" width="48"> | dog.png | `games/town/img/dog.png` | 512×512 | 69 KB | 透明（62% 透明） | 35,109,477,491 | airport?, bath?, mail?, pet?, tidy-house?, traffic?, weather? |  |
+| <img src="../games/town/img/dog.png" width="48"> | dog.png | `games/town/img/dog.png` | 512×512 | 69 KB | 透明（62% 透明） | 35,109,477,491 | airport?, animal-home?, bath?, mail?, pet?, tidy-house?, traffic?, weather? |  |
 | <img src="../games/town/img/double-decker.png" width="48"> | double-decker.png | `games/town/img/double-decker.png` | 512×512 | 48 KB | 透明（42% 透明） | 25,104,487,493 | cars?, lineup?, tunnel? |  |
 | <img src="../games/town/img/drumstick.png" width="48"> | drumstick.png | `games/town/img/drumstick.png` | 512×512 | 43 KB | 透明（68% 透明） | 38,66,474,446 | — |  |
-| <img src="../games/town/img/duck.png" width="48"> | duck.png | `games/town/img/duck.png` | 512×512 | 62 KB | 透明（68% 透明） | 35,82,477,492 | airport?, traffic? |  |
-| <img src="../games/town/img/dump-truck.png" width="48"> | dump-truck.png | `games/town/img/dump-truck.png` | 512×512 | 61 KB | 透明（54% 透明） | 25,171,487,493 | cars?, lineup?, tunnel? |  |
+| <img src="../games/town/img/duck.png" width="48"> | duck.png | `games/town/img/duck.png` | 512×512 | 62 KB | 透明（68% 透明） | 35,82,477,492 | airport?, magnet?, river?, traffic? |  |
+| <img src="../games/town/img/dump-truck.png" width="48"> | dump-truck.png | `games/town/img/dump-truck.png` | 512×512 | 61 KB | 透明（54% 透明） | 25,171,487,493 | beach?, cars?, lineup?, tunnel? |  |
 | <img src="../games/town/img/egg.png" width="48"> | egg.png | `games/town/img/egg.png` | 512×512 | 41 KB | 透明（58% 透明） | 93,38,419,474 | — |  |
 | <img src="../games/town/img/elephant.png" width="48"> | elephant.png | `games/town/img/elephant.png` | 512×512 | 69 KB | 透明（65% 透明） | 33,149,479,493 | pet? |  |
-| <img src="../games/town/img/excavator.png" width="48"> | excavator.png | `games/town/img/excavator.png` | 512×512 | 56 KB | 透明（61% 透明） | 24,119,487,494 | cars?, lineup?, tunnel? |  |
+| <img src="../games/town/img/excavator.png" width="48"> | excavator.png | `games/town/img/excavator.png` | 512×512 | 56 KB | 透明（61% 透明） | 24,119,487,494 | beach, cars?, lineup?, tunnel? |  |
 | <img src="../games/town/img/fire-truck.png" width="48"> | fire-truck.png | `games/town/img/fire-truck.png` | 512×512 | 42 KB | 透明（63% 透明） | 36,195,477,491 | cars?, domino?, lineup?, tunnel? |  |
 | <img src="../games/town/img/fish-basket.png" width="48"> | fish-basket.png | `games/town/img/fish-basket.png` | 512×512 | 69 KB | 透明（42% 透明） | 36,76,476,494 | — |  |
 | <img src="../games/town/img/fish.png" width="48"> | fish.png | `games/town/img/fish.png` | 512×512 | 54 KB | 透明（72% 透明） | 39,123,473,389 | pet? |  |
@@ -331,13 +411,13 @@
 | <img src="../games/town/img/fox.png" width="48"> | fox.png | `games/town/img/fox.png` | 512×512 | 66 KB | 透明（68% 透明） | 37,94,475,493 | traffic? |  |
 | <img src="../games/town/img/fried-egg.png" width="48"> | fried-egg.png | `games/town/img/fried-egg.png` | 512×512 | 57 KB | 透明（55% 透明） | 38,70,474,442 | — |  |
 | <img src="../games/town/img/fries.png" width="48"> | fries.png | `games/town/img/fries.png` | 512×512 | 64 KB | 透明（52% 透明） | 75,40,439,474 | — |  |
-| <img src="../games/town/img/frog.png" width="48"> | frog.png | `games/town/img/frog.png` | 512×512 | 70 KB | 透明（55% 透明） | 33,94,478,492 | airport?, bath?, traffic? |  |
+| <img src="../games/town/img/frog.png" width="48"> | frog.png | `games/town/img/frog.png` | 512×512 | 70 KB | 透明（55% 透明） | 33,94,478,492 | airport?, bath?, river, traffic? |  |
 | <img src="../games/town/img/garbage-truck.png" width="48"> | garbage-truck.png | `games/town/img/garbage-truck.png` | 512×512 | 53 KB | 透明（51% 透明） | 25,148,487,493 | cars?, lineup?, tunnel? |  |
 | <img src="../games/town/img/goat.png" width="48"> | goat.png | `games/town/img/goat.png` | 512×512 | 71 KB | 透明（59% 透明） | 34,48,477,492 | airport? |  |
 | <img src="../games/town/img/green-apple.png" width="48"> | green-apple.png | `games/town/img/green-apple.png` | 512×512 | 58 KB | 透明（50% 透明） | 64,46,448,494 | pet?, snake? |  |
 | <img src="../games/town/img/grilled-fish.png" width="48"> | grilled-fish.png | `games/town/img/grilled-fish.png` | 512×512 | 55 KB | 透明（71% 透明） | 33,227,479,493 | — |  |
 | <img src="../games/town/img/grilled-shrimp.png" width="48"> | grilled-shrimp.png | `games/town/img/grilled-shrimp.png` | 512×512 | 60 KB | 透明（71% 透明） | 31,148,481,493 | pet? |  |
-| <img src="../games/town/img/hair-dryer.png" width="48"> | hair-dryer.png | `games/town/img/hair-dryer.png` | 512×512 | 53 KB | 透明（65% 透明） | 32,114,480,493 | bath? |  |
+| <img src="../games/town/img/hair-dryer.png" width="48"> | hair-dryer.png | `games/town/img/hair-dryer.png` | 512×512 | 53 KB | 透明（65% 透明） | 32,114,480,493 | animal-home?, bath? |  |
 | <img src="../games/town/img/hamster.png" width="48"> | hamster.png | `games/town/img/hamster.png` | 512×512 | 70 KB | 透明（56% 透明） | 63,83,449,494 | traffic? |  |
 | <img src="../games/town/img/hen.png" width="48"> | hen.png | `games/town/img/hen.png` | 512×512 | 77 KB | 透明（63% 透明） | 38,48,474,490 | airport?, traffic? |  |
 | <img src="../games/town/img/horse.png" width="48"> | horse.png | `games/town/img/horse.png` | 512×512 | 57 KB | 透明（63% 透明） | 35,83,477,491 | — |  |
@@ -353,7 +433,7 @@
 | <img src="../games/town/img/mail-truck.png" width="48"> | mail-truck.png | `games/town/img/mail-truck.png` | 512×512 | 50 KB | 透明（56% 透明） | 25,165,487,493 | cars?, lineup?, tunnel? |  |
 | <img src="../games/town/img/market-stall.png" width="48"> | market-stall.png | `games/town/img/market-stall.png` | 512×512 | 26 KB | 透明（49% 透明） | 23,91,489,493 | — |  |
 | <img src="../games/town/img/meat.png" width="48"> | meat.png | `games/town/img/meat.png` | 512×512 | 53 KB | 透明（72% 透明） | 40,128,472,384 | pet? |  |
-| <img src="../games/town/img/milk.png" width="48"> | milk.png | `games/town/img/milk.png` | 512×512 | 26 KB | 透明（69% 透明） | 141,39,371,473 | pet? |  |
+| <img src="../games/town/img/milk.png" width="48"> | milk.png | `games/town/img/milk.png` | 512×512 | 26 KB | 透明（69% 透明） | 141,39,371,473 | animal-home?, pet? |  |
 | <img src="../games/town/img/monkey.png" width="48"> | monkey.png | `games/town/img/monkey.png` | 512×512 | 74 KB | 透明（63% 透明） | 34,120,480,494 | bath?, traffic? |  |
 | <img src="../games/town/img/moon.png" width="48"> | moon.png | `games/town/img/moon.png` | 512×512 | 44 KB | 透明（64% 透明） | 59,38,453,474 | pet?, weather? |  |
 | <img src="../games/town/img/motorcycle.png" width="48"> | motorcycle.png | `games/town/img/motorcycle.png` | 512×512 | 89 KB | 透明（63% 透明） | 24,35,487,493 | cars?, tunnel? |  |
@@ -378,10 +458,10 @@
 | <img src="../games/town/img/popcorn.png" width="48"> | popcorn.png | `games/town/img/popcorn.png` | 512×512 | 54 KB | 透明（54% 透明） | 74,37,438,475 | — |  |
 | <img src="../games/town/img/potato.png" width="48"> | potato.png | `games/town/img/potato.png` | 512×512 | 44 KB | 透明（51% 透明） | 37,73,475,439 | pet? |  |
 | <img src="../games/town/img/puzzle.png" width="48"> | puzzle.png | `games/town/img/puzzle.png` | 512×512 | 30 KB | 透明（48% 透明） | 31,45,481,495 | tidy-house? |  |
-| <img src="../games/town/img/rabbit.png" width="48"> | rabbit.png | `games/town/img/rabbit.png` | 512×512 | 66 KB | 透明（64% 透明） | 68,49,444,491 | airport?, bath?, mail?, pet?, traffic? |  |
+| <img src="../games/town/img/rabbit.png" width="48"> | rabbit.png | `games/town/img/rabbit.png` | 512×512 | 66 KB | 透明（64% 透明） | 68,49,444,491 | airport?, bath?, mail?, pet?, river, traffic? |  |
 | <img src="../games/town/img/race-car.png" width="48"> | race-car.png | `games/town/img/race-car.png` | 512×512 | 52 KB | 透明（75% 透明） | 30,250,482,493 | cars?, domino?, lineup?, tunnel? |  |
 | <img src="../games/town/img/road-roller.png" width="48"> | road-roller.png | `games/town/img/road-roller.png` | 512×512 | 61 KB | 透明（65% 透明） | 25,145,487,493 | cars?, lineup?, tunnel? |  |
-| <img src="../games/town/img/rubber-duck.png" width="48"> | rubber-duck.png | `games/town/img/rubber-duck.png` | 512×512 | 58 KB | 透明（64% 透明） | 33,129,479,494 | bath?, tidy-house? |  |
+| <img src="../games/town/img/rubber-duck.png" width="48"> | rubber-duck.png | `games/town/img/rubber-duck.png` | 512×512 | 58 KB | 透明（64% 透明） | 33,129,479,494 | animal-home?, bath?, magnet, tidy-house? |  |
 | <img src="../games/town/img/sandwich.png" width="48"> | sandwich.png | `games/town/img/sandwich.png` | 512×512 | 61 KB | 透明（56% 透明） | 39,72,474,440 | — |  |
 | <img src="../games/town/img/school-bus.png" width="48"> | school-bus.png | `games/town/img/school-bus.png` | 512×512 | 48 KB | 透明（54% 透明） | 25,149,487,493 | cars?, domino?, lineup?, tunnel? |  |
 | <img src="../games/town/img/seed.png" width="48"> | seed.png | `games/town/img/seed.png` | 512×512 | 47 KB | 透明（63% 透明） | 87,39,425,474 | — |  |
@@ -395,22 +475,22 @@
 | <img src="../games/town/img/stew.png" width="48"> | stew.png | `games/town/img/stew.png` | 512×512 | 66 KB | 透明（67% 透明） | 39,113,473,399 | — |  |
 | <img src="../games/town/img/stove-cart-off.png" width="48"> | stove-cart-off.png | `games/town/img/stove-cart-off.png` | 512×512 | 39 KB | 透明（56% 透明） | 29,96,482,493 | — |  |
 | <img src="../games/town/img/stove-cart-on.png" width="48"> | stove-cart-on.png | `games/town/img/stove-cart-on.png` | 512×512 | 52 KB | 透明（56% 透明） | 29,96,482,493 | — |  |
-| <img src="../games/town/img/strawberry.png" width="48"> | strawberry.png | `games/town/img/strawberry.png` | 512×512 | 57 KB | 透明（62% 透明） | 92,39,420,474 | pet?, snake? |  |
-| <img src="../games/town/img/sun.png" width="48"> | sun.png | `games/town/img/sun.png` | 512×512 | 54 KB | 透明（63% 透明） | 39,39,473,473 | garden?, tunnel?, weather? |  |
+| <img src="../games/town/img/strawberry.png" width="48"> | strawberry.png | `games/town/img/strawberry.png` | 512×512 | 57 KB | 透明（62% 透明） | 92,39,420,474 | color-lab, pet?, snake? |  |
+| <img src="../games/town/img/sun.png" width="48"> | sun.png | `games/town/img/sun.png` | 512×512 | 54 KB | 透明（63% 透明） | 39,39,473,473 | animal-home?, garden?, tunnel?, weather? |  |
 | <img src="../games/town/img/t-shirt.png" width="48"> | t-shirt.png | `games/town/img/t-shirt.png` | 512×512 | 41 KB | 透明（55% 透明） | 32,94,480,494 | tidy-house? |  |
 | <img src="../games/town/img/takeout-box.png" width="48"> | takeout-box.png | `games/town/img/takeout-box.png` | 512×512 | 34 KB | 透明（46% 透明） | 60,48,452,495 | tidy-house? |  |
 | <img src="../games/town/img/tanker-truck.png" width="48"> | tanker-truck.png | `games/town/img/tanker-truck.png` | 512×512 | 57 KB | 透明（52% 透明） | 25,134,487,493 | cars?, lineup?, tunnel? |  |
 | <img src="../games/town/img/taxi.png" width="48"> | taxi.png | `games/town/img/taxi.png` | 512×512 | 58 KB | 透明（62% 透明） | 29,152,483,493 | cars?, domino?, lineup?, traffic?, tunnel? |  |
-| <img src="../games/town/img/teddy-bear.png" width="48"> | teddy-bear.png | `games/town/img/teddy-bear.png` | 512×512 | 88 KB | 透明（47% 透明） | 56,46,456,493 | tidy-house? |  |
+| <img src="../games/town/img/teddy-bear.png" width="48"> | teddy-bear.png | `games/town/img/teddy-bear.png` | 512×512 | 88 KB | 透明（47% 透明） | 56,46,456,493 | animal-home?, tidy-house? |  |
 | <img src="../games/town/img/tiger.png" width="48"> | tiger.png | `games/town/img/tiger.png` | 512×512 | 68 KB | 透明（59% 透明） | 32,77,479,494 | bath?, traffic? |  |
 | <img src="../games/town/img/tomato.png" width="48"> | tomato.png | `games/town/img/tomato.png` | 512×512 | 55 KB | 透明（50% 透明） | 54,38,458,474 | pet? |  |
 | <img src="../games/town/img/tow-truck.png" width="48"> | tow-truck.png | `games/town/img/tow-truck.png` | 512×512 | 61 KB | 透明（60% 透明） | 26,145,487,493 | cars?, lineup?, tunnel? |  |
-| <img src="../games/town/img/toy-boat.png" width="48"> | toy-boat.png | `games/town/img/toy-boat.png` | 512×512 | 39 KB | 透明（61% 透明） | 32,112,480,494 | bath? |  |
+| <img src="../games/town/img/toy-boat.png" width="48"> | toy-boat.png | `games/town/img/toy-boat.png` | 512×512 | 39 KB | 透明（61% 透明） | 32,112,480,494 | bath?, beach? |  |
 | <img src="../games/town/img/toy-box.png" width="48"> | toy-box.png | `games/town/img/toy-box.png` | 512×512 | 31 KB | 透明（36% 透明） | 23,81,489,493 | tidy-house |  |
 | <img src="../games/town/img/tractor.png" width="48"> | tractor.png | `games/town/img/tractor.png` | 512×512 | 51 KB | 透明（47% 透明） | 35,83,478,491 | cars?, lineup?, tunnel? |  |
 | <img src="../games/town/img/train.png" width="48"> | train.png | `games/town/img/train.png` | 512×512 | 61 KB | 透明（49% 透明） | 25,55,487,493 | cars?, tunnel? |  |
 | <img src="../games/town/img/trash-can.png" width="48"> | trash-can.png | `games/town/img/trash-can.png` | 512×512 | 34 KB | 透明（55% 透明） | 82,46,430,494 | tidy-house |  |
-| <img src="../games/town/img/tree.png" width="48"> | tree.png | `games/town/img/tree.png` | 512×512 | 51 KB | 透明（53% 透明） | 52,30,460,494 | weather? |  |
+| <img src="../games/town/img/tree.png" width="48"> | tree.png | `games/town/img/tree.png` | 512×512 | 51 KB | 透明（53% 透明） | 52,30,460,494 | river, weather? |  |
 | <img src="../games/town/img/tropical-fish.png" width="48"> | tropical-fish.png | `games/town/img/tropical-fish.png` | 512×512 | 63 KB | 透明（68% 透明） | 39,103,473,409 | — |  |
 | <img src="../games/town/img/turtle.png" width="48"> | turtle.png | `games/town/img/turtle.png` | 512×512 | 51 KB | 透明（69% 透明） | 33,201,479,493 | pet? |  |
 | <img src="../games/town/img/watermelon.png" width="48"> | watermelon.png | `games/town/img/watermelon.png` | 512×512 | 49 KB | 透明（70% 透明） | 32,216,480,494 | pet?, snake? |  |
@@ -469,18 +549,26 @@
 
 ### 遊戲封面 `icons/covers/`
 
-<!-- sheet _covers c2b2bf1ce2618bbf -->
+<!-- sheet _covers 950786de77d80fce -->
 縮圖總覽：[assets/_covers.jpg](assets/_covers.jpg)
 
 | 預覽 | 檔名 | 路徑 | 尺寸 | 大小 | 透明 | 內容範圍 | 其他遊戲 | 重複 |
 |---|---|---|---|---:|---|---|---|---|
+| <img src="../icons/covers/animal-home.png" width="48"> | animal-home.png | `icons/covers/animal-home.png` | 512×512 | 99 KB | 有 alpha 但全不透明 | — | — |  |
 | <img src="../icons/covers/aquarium.png" width="48"> | aquarium.png | `icons/covers/aquarium.png` | 512×512 | 93 KB | 無透明 | — | — |  |
+| <img src="../icons/covers/beach.png" width="48"> | beach.png | `icons/covers/beach.png` | 512×512 | 69 KB | 有 alpha 但全不透明 | — | — |  |
 | <img src="../icons/covers/carwash.png" width="48"> | carwash.png | `icons/covers/carwash.png` | 512×512 | 81 KB | 無透明 | — | — |  |
+| <img src="../icons/covers/color-lab.png" width="48"> | color-lab.png | `icons/covers/color-lab.png` | 512×512 | 88 KB | 有 alpha 但全不透明 | — | — |  |
+| <img src="../icons/covers/magnet.png" width="48"> | magnet.png | `icons/covers/magnet.png` | 512×512 | 54 KB | 有 alpha 但全不透明 | — | — |  |
 | <img src="../icons/covers/river.png" width="48"> | river.png | `icons/covers/river.png` | 512×512 | 115 KB | 無透明 | — | — |  |
 | <img src="../icons/covers/road.png" width="48"> | road.png | `icons/covers/road.png` | 512×512 | 79 KB | 無透明 | — | — |  |
 | <img src="../icons/covers/town.png" width="48"> | town.png | `icons/covers/town.png` | 512×512 | 77 KB | 無透明 | — | — |  |
+| <img src="../icons/covers/home/animal-home.jpg" width="48"> | animal-home.jpg | `icons/covers/home/animal-home.jpg` | 512×512 | 41 KB | 無透明 | — | 首頁 |  |
 | <img src="../icons/covers/home/aquarium.jpg" width="48"> | aquarium.jpg | `icons/covers/home/aquarium.jpg` | 512×512 | 32 KB | 無透明 | — | 首頁 |  |
+| <img src="../icons/covers/home/beach.jpg" width="48"> | beach.jpg | `icons/covers/home/beach.jpg` | 512×512 | 29 KB | 無透明 | — | 首頁 |  |
 | <img src="../icons/covers/home/carwash.jpg" width="48"> | carwash.jpg | `icons/covers/home/carwash.jpg` | 512×512 | 33 KB | 無透明 | — | 首頁 |  |
+| <img src="../icons/covers/home/color-lab.jpg" width="48"> | color-lab.jpg | `icons/covers/home/color-lab.jpg` | 512×512 | 31 KB | 無透明 | — | 首頁 |  |
+| <img src="../icons/covers/home/magnet.jpg" width="48"> | magnet.jpg | `icons/covers/home/magnet.jpg` | 512×512 | 20 KB | 無透明 | — | 首頁 |  |
 | <img src="../icons/covers/home/river.jpg" width="48"> | river.jpg | `icons/covers/home/river.jpg` | 512×512 | 38 KB | 無透明 | — | 首頁 |  |
 | <img src="../icons/covers/home/road.jpg" width="48"> | road.jpg | `icons/covers/home/road.jpg` | 512×512 | 30 KB | 無透明 | — | 首頁 |  |
 | <img src="../icons/covers/home/town.jpg" width="48"> | town.jpg | `icons/covers/home/town.jpg` | 512×512 | 30 KB | 無透明 | — | 首頁 |  |
