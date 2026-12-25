@@ -64,10 +64,12 @@ module.exports = async t => {
   await t.tap(wave); await t.wait(200); await t.tap(wave); await t.wait(700);
   s = await M(() => ({ tide: !!__beach.st.tide, row: __beach.W(5, 19) }));
   t.check(s.tide && s.row, '點浪花：漲潮淹到下方的沙', JSON.stringify(s));
-  await t.wait(3000);
+  // 等這一波退完（機器忙時畫面慢，不用固定秒數）
+  const tideDone = async n => { for (let i = 0; i < 40; i++) { if (await M(n => __beach.st.tides >= n && !__beach.st.tide, n)) break; await t.wait(250); } };
+  await t.wait(1500); await tideDone(1); await t.wait(300);
   s = await M(() => ({ tides: __beach.st.tides, low: __beach.st.castles.filter(q => q.j > 17).map(q => q.kind) }));
   t.check(s.tides === 1 && s.low.length && s.low.every(k => k === 'worn'), '連點兩下只漲一次潮；低處沙堡被沖圓', JSON.stringify(s));
-  await t.tap(wave); await t.wait(3600);
+  await t.tap(wave); await t.wait(1500); await tideDone(2); await t.wait(300);
   s = await M(() => ({ tides: __beach.st.tides, low: __beach.st.castles.filter(q => q.j > 17).length, flags: __beach.st.flags.length, high: __beach.st.castles.filter(q => q.j < 8).length }));
   t.check(s.tides === 2 && s.low === 0 && s.flags >= 1 && s.high >= 1, '第二波：低處沙堡變回沙堆、旗子漂到岸邊，高處的作品還在', JSON.stringify(s));
   await t.shot('4-漲潮後');
