@@ -3,7 +3,7 @@
 // - 下面的 VERSION 和 FILES 由 tools/offline/build_sw.py 自動產生；新增遊戲、換圖、加錄音後跑一次即可。
 // - 新版先在背景把缺的檔案下載並核對雜湊，全部到齊才接手；中途失敗或關掉 App，舊版照常能玩，下次從斷點續傳。
 // ==== 自動產生：tools/offline/build_sw.py（請勿手改這一段） ====
-const VERSION = '0232156127e1';
+const VERSION = '00721056d76f';
 // 路徑: [內容雜湊（SHA-256 前 16 碼）, 位元組]
 const FILES = {
   './': ['7ce175c79442fc87', 21642],
@@ -52,7 +52,7 @@ const FILES = {
   './common/voice/band-01.mp3': ['0bd241f281285d12', 9866],
   './common/voice/beach-01.mp3': ['7dae7d4ca1f87553', 9866],
   './common/voice/beach-02.mp3': ['c9972c65ba064779', 5268],
-  './common/voice/beach-03.mp3': ['6081868e8061f2cd', 8612],
+  './common/voice/beach-03.mp3': ['260fcb1ebc290f94', 9448],
   './common/voice/beach-04.mp3': ['64ac00237df35f28', 10493],
   './common/voice/beach-05.mp3': ['42ea3606541805c2', 9030],
   './common/voice/bedtime-01.mp3': ['3fd2df7b92cd352a', 2760],
