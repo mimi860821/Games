@@ -738,5 +738,10 @@ window.KID_VOICE_LIST = {
 "吸住了": "magnet-01",
 "排成一串了": "magnet-02",
 "車車跟過來了": "magnet-03",
-"咻，推走了": "magnet-04"
+"咻，推走了": "magnet-04",
+"紅色加黃色，變橘色": "color-lab-01",
+"變綠色了": "color-lab-02",
+"紫色出來了": "color-lab-03",
+"顏色變淺了": "color-lab-04",
+"留下小腳印": "color-lab-05"
 };

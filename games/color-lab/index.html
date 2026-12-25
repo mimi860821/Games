@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#fbeedd">
+<link rel="manifest" href="../../manifest.webmanifest">
+<link rel="apple-touch-icon" href="../../icons/icon-180.png">
+<link rel="stylesheet" href="../../common/kid.css">
+<title>顏色實驗室</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#fbeedd}
+#cv{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
+#home{position:absolute;left:max(12px,env(safe-area-inset-left));top:max(12px,env(safe-area-inset-top));z-index:8}
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<a class="round emoji" id="home" href="../../" aria-label="回到遊戲選單">🏠</a>
+<script src="../../common/kid.js"></script>
+<script>
+(() => {
+'use strict';
+// 🎨 顏色實驗室：點瓶子滴顏料進碗、攪一攪混出新顏色，點玩具象就染成碗裡的顏色；點印章格留下彩色腳印。
+// 企劃：docs/plans/color-lab/（PR #103）。沒有對錯、分數或倒數。顏色用「幼兒顏料直覺」的查表，不做光學模擬。
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const TAU = Math.PI * 2, clamp = (v, a, b) => v < a ? a : v > b ? b : v, R = (a, b) => a + Math.random() * (b - a), hyp = Math.hypot;
+
+// ---- 美術（gemini/color-lab-art acebc3f）＋沿用動物小鎮的草莓、香蕉 ----
+const ART_NAMES = ['bottle', 'bowl', 'foam', 'tap', 'toy-mask', 'toy-outline', 'print-mask', 'berry', 'strawberry', 'banana'];
+const SRC = { strawberry: '../town/img/strawberry.png', banana: '../town/img/banana.png' };
+const ART = {};
+ART_NAMES.forEach(n => { const im = new Image(); im.onload = () => { ART[n] = im; toyDirty = true; }; im.src = SRC[n] || 'img/' + n + '.png'; });
+
+// ---- 混色：紅黃藍滴數 → 先抽等量三色當咖啡色，剩下兩兩等量當間色，最後是單色；按滴數加權，在 OKLab 插值 ----
+const BASE = { R: '#ED4141', Y: '#FFD83D', B: '#3268DA', O: '#FF9028', G: '#48AD54', V: '#9256CD', N: '#99613F' };
+const hex2 = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
+const lin = c => c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4, gam = c => { c = clamp(c, 0, 1); return c <= .0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - .055; };
+function toOk([r, g, b]) {
+  r = lin(r); g = lin(g); b = lin(b);
+  const l = Math.cbrt(.4122214708 * r + .5363325363 * g + .0514459929 * b), m = Math.cbrt(.2119034982 * r + .6806995451 * g + .1073969566 * b), s = Math.cbrt(.0883024619 * r + .2817188376 * g + .6299787005 * b);
+  return [.2104542553 * l + .7936177850 * m - .0040720468 * s, 1.9779984951 * l - 2.4285922050 * m + .4505937099 * s, .0259040371 * l + .7827717662 * m - .8086757660 * s];
+}
+function fromOk([L, a, b]) {
+  const l = (L + .3963377774 * a + .2158037573 * b) ** 3, m = (L - .1055613458 * a - .0638541728 * b) ** 3, s = (L - .0894841775 * a - 1.2914855480 * b) ** 3;
+  return [gam(4.0767416621 * l - 3.3077115913 * m + .2309699292 * s), gam(-1.2684380046 * l + 2.6097574011 * m - .3413193965 * s), gam(-.0041960265 * l - .7034186807 * m + 1.7076146172 * s)];
+}
+const toHex = c => '#' + c.map(v => Math.round(clamp(v, 0, 1) * 255).toString(16).padStart(2, '0')).join('').toUpperCase();
+const OK = {}; for (const k in BASE) OK[k] = toOk(hex2(BASE[k])); const WHITE = toOk([1, 1, 1]);
+const MIN_C = .10;   // 彩度下限（多種成分混在一起時）：保證不會混出灰灰髒髒的顏色
+function mixColor(drops, white) {
+  const c = { R: 0, Y: 0, B: 0 }; drops.forEach(d => c[d]++);
+  if (!drops.length) return null;
+  const w = {}, t = Math.min(c.R, c.Y, c.B);
+  if (t) { w.N = 3 * t; c.R -= t; c.Y -= t; c.B -= t; }
+  for (const [a, b, o] of [['R', 'Y', 'O'], ['Y', 'B', 'G'], ['R', 'B', 'V']]) { const p = Math.min(c[a], c[b]); if (p) { w[o] = (w[o] || 0) + 2 * p; c[a] -= p; c[b] -= p; } }
+  for (const k of ['R', 'Y', 'B']) if (c[k]) w[k] = (w[k] || 0) + c[k];
+  let n = 0, L = [0, 0, 0]; for (const k in w) { n += w[k]; for (let i = 0; i < 3; i++) L[i] += OK[k][i] * w[k]; }
+  L = L.map(v => v / n);
+  const C = hyp(L[1], L[2]); if (Object.keys(w).length > 1 && C < MIN_C && C > 1e-6) { L[1] *= MIN_C / C; L[2] *= MIN_C / C; }
+  const wt = [0, .28, .52][clamp(white, 0, 2)]; L = L.map((v, i) => v * (1 - wt) + WHITE[i] * wt);
+  return toHex(fromOk(L));
+}
+
+// ---- 版面 ----
+let W = 0, H = 0, DPR = 1, PORT = false, U = 0;
+const P = {};          // 各物件的位置與大小
+function layout() {
+  DPR = Math.min(devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight; PORT = H > W * 1.1; U = Math.min(W, H);
+  cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR); ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  if (!PORT) {
+    const bh = Math.min(H * .17, W * .13);
+    P.bottles = ['R', 'Y', 'B', 'W'].map((k, i) => ({ k, x: W * .10, y: H * (.16 + i * .205), s: bh }));
+    P.bowl = { x: W * .42, y: H * .50, s: Math.min(W * .32, H * .46) };
+    P.tap = { x: W * .53, y: H * .04, s: Math.min(W * .12, H * .19) };
+    P.toy = { x: W * .80, y: H * .74, s: Math.min(W * .30, H * .46) };
+    P.slots = [0, 1, 2].map(i => ({ x: W * (.62 + i * .12), y: H * .89, s: Math.min(H * .13, W * .1) }));
+  } else {
+    const bh = Math.min(W * .22, H * .13);
+    P.bottles = ['R', 'Y', 'B', 'W'].map((k, i) => ({ k, x: W * (.13 + i * .245), y: H * .16, s: bh }));
+    P.bowl = { x: W * .42, y: H * .40, s: Math.min(W * .64, H * .30) };
+    P.tap = { x: W * .86, y: H * .27, s: Math.min(W * .17, H * .1) };
+    P.toy = { x: W * .66, y: H * .93, s: Math.min(W * .56, H * .30) };
+    P.slots = [0, 1, 2].map(i => ({ x: W * .14, y: H * (.70 + i * .105), s: Math.min(W * .18, H * .09) }));
+  }
+  // 碗下面的顏料點（一排六顆，每顆至少 56 px 可點）
+  const dw = Math.max(56, Math.min(64, P.bowl.s * .21)); P.dots = { x: clamp(P.bowl.x, dw * 3.2, W - dw * 3.2), y: P.bowl.y + P.bowl.s * .50 + dw * .55, s: dw };
+  // 水龍頭出水口（tap.png 約在 (140,355)）
+  const ts = P.tap.s / 427; P.spout = { x: P.tap.x + (140 - 256) * ts, y: P.tap.y + (355 - 85) * ts };
+  if (st) { st.toy.x = st.toy.hx = P.toy.x; st.toy.y = st.toy.hy = P.toy.y; }
+  toyDirty = true;
+}
+
+// ---- 狀態 ----
+const SAVE = 'color-lab.prints.v1';
+function loadPrints() {
+  const v = Kid.store.get(SAVE, null);
+  if (!v || !Array.isArray(v) || v.length !== 3) return [null, null, null];
+  return v.map(s => s && Array.isArray(s.d) && s.d.length <= 6 && s.d.every(x => 'RYB'.includes(x)) && s.d.length && [0, 1, 2].includes(s.w) ? { d: s.d.slice(), w: s.w } : null);
+}
+let st = null, toyDirty = true;
+function fresh() {
+  st = {
+    drops: [], white: 0, m: 1, stir: 0, rot: 0, still: 0, color: null,   // m：混勻程度（0 有色帶、1 全勻）
+    falling: [], spray: [], shake: {}, flow: 0, washT: 0,
+    toy: { x: P.toy.x, y: P.toy.y, hx: P.toy.x, hy: P.toy.y, color: null, shown: null, k: 1, own: null, point: 0, wig: 0 },
+    prints: loadPrints(), erase: -1, said: {}, idle: 0, hint: null, ver: 0,
+  };
+}
+
+// ---- 聲音 ----
+const snd = {
+  drip(k) { Kid.tone({ R: 660, Y: 780, B: 520, W: 900 }[k] || 700, .12, 'sine', .16, .6); Kid.tone(1400, .05, 'sine', .05, 0, .05); },
+  stir() { Kid.noise(.12, 600 + Math.random() * 400, 2, .05); },
+  shake() { Kid.tone(220, .08, 'square', .05); Kid.tone(200, .08, 'square', .05, 0, .1); },
+  spray() { Kid.noise(.5, 1500, .8, .12, 0, 'bandpass', 500); Kid.tone(500, .3, 'sine', .08, 1.6, .05); },
+  water() { Kid.noise(1.1, 900, .5, .08, 0, 'lowpass', 400); },
+  stamp() { Kid.tone(180, .1, 'sine', .25, .5); Kid.pluck(1047, 'bell', .12, .08); },
+  pop() { Kid.tone(900, .07, 'sine', .1, .5); },
+  undo() { Kid.tone(600, .1, 'sine', .1, .6); },
+};
+
+// ---- 台詞：每局每句一次、隔 4 秒、播放中不插話；同時發生只說表中較前的 ----
+const LINES = ['紅色加黃色，變橘色', '變綠色了', '紫色出來了', '顏色變淺了', '留下小腳印'];
+const talk = { busy: false, last: -1e9, want: [] };
+function sayOnce(k) { if (!st.said[k] && !talk.want.includes(k)) talk.want.push(k); }
+function flushTalk(now) {
+  if (!talk.want.length) return;
+  const w = talk.want.sort((a, b) => LINES.indexOf(a) - LINES.indexOf(b))[0]; talk.want.length = 0;
+  if (talk.busy || now - talk.last < 4000) return;
+  st.said[w] = 1; talk.busy = true; talk.last = now;
+  const done = () => { talk.busy = false; }; clearTimeout(talk.t); talk.t = setTimeout(done, 5000);
+  if (window.KidVoice && KidVoice.has(w)) KidVoice.say(w, () => Kid.say(w), done); else { Kid.say(w); talk.t = setTimeout(done, 2500); }
+}
+function stopTalk() { talk.want.length = 0; window.KidVoice && KidVoice.stop(); talk.busy = false; }
+
+// ---- 碗 ----
+function changed() { st.m = st.drops.length > 1 || (st.white && st.drops.length) ? 0 : 1; st.still = 0; st.ver++; st.color = mixColor(st.drops, st.white); }
+function addDrop(k) {
+  if (k === 'W') {
+    if (!st.drops.length || st.white >= 2) { st.shake.W = 1; snd.shake(); return; }   // 空碗不加白、最多兩次
+    st.white++; snd.pop(); changed(); st.whiteAdded = true; return;
+  }
+  if (st.drops.length + st.falling.length >= 6) { st.shake[k] = 1; snd.shake(); return; }
+  const b = P.bottles.find(q => q.k === k);
+  st.falling.push({ k, x: b.x + (PORT ? 0 : b.s * .25), y: b.y - b.s * .4, t: 0 });
+  snd.drip(k);
+}
+function settle() {
+  // 混勻了才判斷台詞（連點只看最後一次有效配方）
+  if (st.m < 1 || !st.drops.length) return;
+  if (st.settledVer === st.ver) return; st.settledVer = st.ver;
+  const c = { R: 0, Y: 0, B: 0 }; st.drops.forEach(d => c[d]++);
+  if (!st.white) {
+    if (c.R && c.R === c.Y && !c.B) sayOnce('紅色加黃色，變橘色');
+    if (c.Y && c.Y === c.B && !c.R) sayOnce('變綠色了');
+    if (c.R && c.R === c.B && !c.Y) sayOnce('紫色出來了');
+  }
+  if (st.white && st.whiteAdded) { sayOnce('顏色變淺了'); st.whiteAdded = false; }
+}
+function clearBowl() { st.drops = []; st.white = 0; st.falling = []; st.m = 1; st.color = null; st.ver++; st.whiteAdded = false; stopTalk(); st.flow = 1.4; snd.water(); }
+function undoDrop() { if (!st.drops.length) return; st.drops.pop(); if (!st.drops.length) st.white = 0; changed(); if (st.drops.length) st.m = 1; snd.undo(); }
+
+// ---- 玩具象：遮罩填色＋疊線稿（不整張濾色，眼睛和線條保留） ----
+const toyCv = document.createElement('canvas'), tctx = toyCv.getContext('2d');
+function paintToy() {
+  const im = ART['toy-mask'], ol = ART['toy-outline']; toyCv.width = toyCv.height = 512;
+  tctx.clearRect(0, 0, 512, 512);
+  if (!im || !ol) return;
+  tctx.globalCompositeOperation = 'source-over'; tctx.fillStyle = st.toy.shown || '#ffffff'; tctx.fillRect(0, 0, 512, 512);
+  tctx.globalCompositeOperation = 'destination-in'; tctx.drawImage(im, 0, 0);
+  tctx.globalCompositeOperation = 'source-over'; tctx.drawImage(ol, 0, 0);
+  toyDirty = false;
+}
+function dyeToy() {
+  const t = st.toy;
+  if (!st.drops.length) { t.point = 1; snd.pop(); return; }      // 空碗：小象用鼻子指瓶子
+  st.m = 1; settle();
+  t.from = t.shown || '#FFFFFF'; t.color = st.color; t.k = 0;
+  const tip = trunkTip(); for (let i = 0; i < 18; i++) st.spray.push({ x: tip.x, y: tip.y, vx: R(-60, 220), vy: R(-320, -80), life: R(.6, 1.1), c: st.color, r: R(4, 9) });
+  snd.spray();
+}
+function washToy() { const t = st.toy; if (!t.color && !t.shown) return; t.from = t.shown || '#FFFFFF'; t.color = null; t.k = 0; st.flow = 1.2; snd.water(); }
+const trunkTip = () => { const s = P.toy.s / 460; return { x: st.toy.x + (468 - 256) * s, y: st.toy.y - (510 - 155) * s }; };
+function lerpHex(a, b, k) { const A = hex2(a), B = hex2(b); return toHex(A.map((v, i) => v + (B[i] - v) * k)); }
+
+// ---- 色票（彩色腳印＋下方配方） ----
+function stamp(i) {
+  const p = st.prints[i];
+  if (st.erase === i) return;
+  if (!p) {
+    if (!st.drops.length) { snd.shake(); return; }               // 空碗不存
+    st.prints[i] = { d: st.drops.slice(), w: st.white }; Kid.store.set(SAVE, st.prints); snd.stamp(); sayOnce('留下小腳印');
+  } else { st.drops = p.d.slice(); st.white = p.w; st.falling = []; changed(); st.m = 1; snd.pop(); }   // 還原那一杯（不自動染象）
+}
+function erasePrint(i) { st.prints[i] = null; st.erase = -1; Kid.store.set(SAVE, st.prints); snd.undo(); }
+
+// ---- 觸控 ----
+const ptrs = new Map();
+function hit(x, y) {
+  if (st.erase >= 0) { const s = P.slots[st.erase]; if (hyp(x - (s.x + s.s * .45), y - (s.y - s.s * .45)) < 34) return { t: 'eraser', i: st.erase }; }
+  for (const b of P.bottles) if (Math.abs(x - b.x) < b.s * .42 && Math.abs(y - b.y) < b.s * .55) return { t: 'bottle', k: b.k };
+  // 碗下面的點（最右邊那顆退一滴）、碗邊的白泡泡
+  const n = st.drops.length; if (n) { const d = dotPos(n - 1); if (hyp(x - d.x, y - d.y) < P.dots.s * .55) return { t: 'undo' }; }
+  for (let i = 0; i < st.white; i++) { const f = foamPos(i); if (hyp(x - f.x, y - f.y) < Math.max(30, P.bowl.s * .1)) return { t: 'unwhite' }; }
+  const t = st.toy; if (Math.abs(x - t.x) < P.toy.s * .45 && y < t.y && y > t.y - P.toy.s * .85) return { t: 'toy' };
+  if (Math.abs(x - P.tap.x) < P.tap.s * .5 && y > P.tap.y && y < P.tap.y + P.tap.s * 1.05) return { t: 'tap' };
+  if (hyp((x - P.bowl.x) / (P.bowl.s * .5), (y - P.bowl.y) / (P.bowl.s * .42)) < 1) return { t: 'bowl' };
+  for (let i = 0; i < 3; i++) { const s = P.slots[i]; if (Math.abs(x - s.x) < s.s * .6 && Math.abs(y - s.y) < s.s * .6) return { t: 'slot', i }; }
+  return { t: 'none' };
+}
+cv.addEventListener('pointerdown', e => {
+  e.preventDefault(); const x = e.clientX, y = e.clientY; st.idle = 0; st.hint = null;
+  const h = hit(x, y), Q = { id: e.pointerId, x0: x, y0: y, px: x, py: y, moved: 0, t0: performance.now(), h };
+  if (h.t === 'toy') { if (st.toy.own != null) return; st.toy.own = e.pointerId; Q.ox = st.toy.x - x; Q.oy = st.toy.y - y; }
+  if (h.t === 'slot' && st.prints[h.i]) Q.lp = setTimeout(() => { if (ptrs.get(e.pointerId) === Q && Q.moved < 14) { st.erase = h.i; Q.used = true; snd.pop(); } }, 800);
+  if (h.t !== 'slot' && h.t !== 'eraser') st.erase = -1;
+  ptrs.set(e.pointerId, Q); try { cv.setPointerCapture(e.pointerId); } catch (err) {}
+});
+cv.addEventListener('pointermove', e => {
+  const Q = ptrs.get(e.pointerId); if (!Q) return; const x = e.clientX, y = e.clientY;
+  const d = hyp(x - Q.px, y - Q.py); Q.moved = Math.max(Q.moved, hyp(x - Q.x0, y - Q.y0)); Q.px = x; Q.py = y; st.idle = 0;
+  if (Q.h.t === 'toy' && st.toy.own === e.pointerId && Q.moved > 12) { st.toy.x = clamp(x + Q.ox, P.toy.s * .3, W - P.toy.s * .3); st.toy.y = clamp(y + Q.oy, P.toy.s * .7, H); }
+  if (Q.h.t === 'bowl' || (Q.h.t === 'none' && hit(x, y).t === 'bowl')) stirBy(d);
+});
+function stirBy(d) {
+  if (!st.drops.length) return;
+  st.rot += d / (P.bowl.s * .25); st.still = 0;
+  if (st.m < 1) { st.m = Math.min(1, st.m + d / (P.bowl.s * 1.3)); if (Math.random() < .25) snd.stir(); }
+}
+function endPtr(e, cancel) {
+  const Q = ptrs.get(e.pointerId); if (!Q) return; ptrs.delete(e.pointerId); clearTimeout(Q.lp);
+  const h = Q.h, tap = !cancel && !Q.used && Q.moved < 14 && performance.now() - Q.t0 < 700;
+  if (h.t === 'toy') {
+    st.toy.own = null;
+    if (!cancel && Q.moved >= 12) {
+      // 拖到水龍頭下才洗白；放開後走回原位
+      if (Math.abs(st.toy.x - P.spout.x) < P.toy.s * .45 && st.toy.y - P.toy.s * .8 < P.bowl.y + P.bowl.s * .5) washToy();
+      st.toy.back = 1;
+    } else if (cancel) st.toy.back = 1;
+    if (tap) dyeToy();
+    return;
+  }
+  if (!tap) return;
+  if (h.t === 'bottle') addDrop(h.k);
+  else if (h.t === 'undo') undoDrop();
+  else if (h.t === 'unwhite') { st.white = Math.max(0, st.white - 1); changed(); if (!st.white) st.m = 1; snd.undo(); }
+  else if (h.t === 'tap') clearBowl();
+  else if (h.t === 'bowl') { if (st.drops.length) { stirBy(P.bowl.s * .9); st.rot += 1.2; } }
+  else if (h.t === 'slot') stamp(h.i);
+  else if (h.t === 'eraser') erasePrint(h.i);
+}
+cv.addEventListener('pointerup', e => endPtr(e, false));
+cv.addEventListener('pointercancel', e => endPtr(e, true));
+function cancelAll() { for (const id of [...ptrs.keys()]) endPtr({ pointerId: id }, true); }
+addEventListener('blur', cancelAll);
+document.addEventListener('visibilitychange', () => { if (document.hidden) { cancelAll(); stopTalk(); } last = performance.now(); });
+addEventListener('pagehide', stopTalk);
+addEventListener('resize', () => { cancelAll(); layout(); });
+
+// ---- 更新 ----
+const dotPos = i => ({ x: P.dots.x + (i - 2.5) * P.dots.s * 1.05, y: P.dots.y });
+const foamPos = i => ({ x: P.bowl.x + P.bowl.s * (.30 + i * .1), y: P.bowl.y - P.bowl.s * .26 });
+function update(dt, now) {
+  // 落下的顏料滴
+  for (const f of st.falling) {
+    f.t += dt / .45;
+    if (f.t >= 1) { f.done = true; st.drops.push(f.k); changed(); Kid.tone(1200, .05, 'sine', .06); }
+  }
+  st.falling = st.falling.filter(f => !f.done);
+  // 靜置約 1.2 秒自己混勻
+  st.still += dt;
+  if (st.m < 1 && st.still > 1.2 && !st.falling.length) st.m = Math.min(1, st.m + dt / .6);
+  if (st.m >= 1) settle();
+  st.rot += dt * (st.m < 1 ? .6 : .15);
+  for (const k in st.shake) st.shake[k] = Math.max(0, st.shake[k] - dt * 3);
+  // 小象顏色過渡、走回原位
+  const t = st.toy;
+  if (t.k < 1) { t.k = Math.min(1, t.k + dt / .5); const to = t.color || '#FFFFFF'; t.shown = lerpHex(t.from || '#FFFFFF', to, t.k); if (t.k >= 1) t.shown = t.color; toyDirty = true; }
+  if (t.back && t.own == null) { t.x += (t.hx - t.x) * Math.min(1, dt * 6); t.y += (t.hy - t.y) * Math.min(1, dt * 6); if (hyp(t.x - t.hx, t.y - t.hy) < 1) { t.x = t.hx; t.y = t.hy; t.back = 0; } }
+  t.point = Math.max(0, t.point - dt * .8);
+  for (const p of st.spray) { p.vy += 600 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt; }
+  st.spray = st.spray.filter(p => p.life > 0);
+  st.flow = Math.max(0, st.flow - dt);
+  // 八秒沒動：示範一個可以點的地方
+  st.idle += dt;
+  if (st.idle > 8 && !st.hint) { const b = P.bottles[(Math.random() * 3) | 0]; st.hint = !st.drops.length ? { x: b.x, y: b.y } : st.toy.shown == null ? { x: t.x, y: t.y - P.toy.s * .45 } : { x: P.slots[0].x, y: P.slots[0].y }; }
+  flushTalk(now);
+}
+
+// ---- 畫面 ----
+function img(n, x, y, s, rot = 0) { const im = ART[n]; if (!im) return false; ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.drawImage(im, -s / 2, -s / 2, s, s); ctx.restore(); return true; }
+const CK = { R: BASE.R, Y: BASE.Y, B: BASE.B };
+function drawBottle(b, t) {
+  const sh = st.shake[b.k] ? Math.sin(t * 50) * .12 * st.shake[b.k] : 0, s = b.s * 512 / 469;
+  ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(sh);
+  if (b.k === 'W') { img('foam', 0, 0, b.s * .95) || (ctx.fillStyle = '#fff', ctx.beginPath(), ctx.arc(0, 0, b.s * .4, 0, TAU), ctx.fill()); ctx.restore(); return; }
+  // 瓶身顏料（畫在透明瓶身下面）
+  const k = s / 512; ctx.fillStyle = CK[b.k];
+  ctx.beginPath(); ctx.roundRect ? ctx.roundRect(-118 * k, (270 - 256) * k, 236 * k, 210 * k, 40 * k) : ctx.rect(-118 * k, 14 * k, 236 * k, 210 * k); ctx.fill();
+  if (!img('bottle', 0, 0, s)) { ctx.strokeStyle = '#4a3428'; ctx.lineWidth = 5; ctx.strokeRect(-b.s * .3, -b.s * .4, b.s * .6, b.s * .8); }
+  const fr = { R: 'strawberry', Y: 'banana', B: 'berry' }[b.k]; img(fr, 0, 40 * k, b.s * .42);
+  ctx.restore();
+}
+function liquidPath(bx, by, s, lvl) {
+  // 碗內部：上緣橢圓、下面沿碗壁的弧（bowl.png 碗口約 y 167–300，碗底約 y 455）
+  const k = s / 512, cx = bx, top = by + (240 - 256) * k + (1 - lvl) * 60 * k, rx = 190 * k * (.86 + .14 * lvl), ry = 34 * k;
+  ctx.beginPath(); ctx.ellipse(cx, top, rx, ry, 0, Math.PI, 0, true);
+  ctx.bezierCurveTo(cx + rx, top + 150 * k, cx + 110 * k, by + (450 - 256) * k, cx, by + (452 - 256) * k);
+  ctx.bezierCurveTo(cx - 110 * k, by + (450 - 256) * k, cx - rx, top + 150 * k, cx - rx, top);
+  ctx.closePath(); return { top, rx, ry };
+}
+function drawBowl(t) {
+  const b = P.bowl, s = b.s * 512 / 448, n = st.drops.length;
+  if (n || st.flow > 0) {
+    const lvl = clamp(.35 + n * .11, .35, 1);
+    ctx.save(); const g = liquidPath(b.x, b.y, s, lvl); ctx.clip();
+    if (n) {
+      const fin = st.color || '#ffffff';
+      ctx.fillStyle = fin; ctx.fillRect(b.x - s / 2, b.y - s / 2, s, s);
+      // 還沒混勻：一條一條的色帶跟著攪拌轉
+      if (st.m < 1) {
+        const a = 1 - st.m;
+        for (let i = 0; i < n; i++) {
+          const col = st.drops[i] === 'R' ? BASE.R : st.drops[i] === 'Y' ? BASE.Y : BASE.B;
+          const ang = st.rot + i * TAU / n;
+          ctx.save(); ctx.globalAlpha = a; ctx.translate(b.x, g.top + g.ry * 2.2); ctx.rotate(Math.sin(ang) * .6);
+          ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(Math.cos(ang) * g.rx * .5, 0, g.rx * .45, s * .5, 0, 0, TAU); ctx.fill(); ctx.restore();
+        }
+      }
+    }
+    if (st.flow > 0 && !n) { ctx.fillStyle = `rgba(120,190,255,${Math.min(.6, st.flow)})`; ctx.fillRect(b.x - s / 2, b.y - s / 2, s, s); }
+    ctx.restore();
+  }
+  if (!img('bowl', b.x, b.y, s)) { ctx.strokeStyle = '#4a3428'; ctx.lineWidth = 6; ctx.beginPath(); ctx.ellipse(b.x, b.y, b.s * .5, b.s * .4, 0, 0, TAU); ctx.stroke(); }
+  // 碗邊的白泡泡（點了會拿掉）
+  for (let i = 0; i < st.white; i++) { const f = foamPos(i); img('foam', f.x, f.y, Math.max(56, b.s * .2)); }
+  // 碗下面的顏料點
+  for (let i = 0; i < 6; i++) {
+    const d = dotPos(i), r = P.dots.s * .36; ctx.beginPath(); ctx.arc(d.x, d.y, r, 0, TAU);
+    if (i < n) { ctx.fillStyle = CK[st.drops[i]]; ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = '#4a3428'; ctx.stroke(); drawMark(st.drops[i], d.x, d.y, r); if (i === n - 1) { ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(74,52,40,.5)'; ctx.beginPath(); ctx.arc(d.x, d.y, r + 7, 0, TAU); ctx.stroke(); } }
+    else { ctx.lineWidth = 3; ctx.setLineDash([5, 6]); ctx.strokeStyle = 'rgba(74,52,40,.25)'; ctx.stroke(); ctx.setLineDash([]); }
+  }
+}
+// 色點上的小圖案（草莓、香蕉、藍莓），不靠顏色也分得出來
+function drawMark(k, x, y, r) { img({ R: 'strawberry', Y: 'banana', B: 'berry' }[k], x, y, r * 1.3); }
+function drawTap(t) {
+  const p = P.tap, s = p.s * 512 / 427; img('tap', p.x, p.y + s / 2 - 85 * s / 512, s);
+  if (st.flow > 0) { const a = Math.min(1, st.flow * 2), bot = Math.max(P.bowl.y, st.toy.own != null ? st.toy.y - P.toy.s * .6 : P.bowl.y);
+    ctx.fillStyle = `rgba(110,185,255,${.7 * a})`; ctx.fillRect(P.spout.x - 9, P.spout.y, 18, bot - P.spout.y); }
+}
+function drawToy(t) {
+  if (toyDirty) paintToy();
+  const tt = st.toy, s = P.toy.s * 512 / 460, wig = tt.point ? Math.sin(t * 9) * .06 * tt.point : 0;
+  ctx.save(); ctx.translate(tt.x, tt.y); ctx.rotate(wig);
+  if (ART['toy-mask']) ctx.drawImage(toyCv, -s / 2, -s + (512 - 508) * s / 512, s, s);
+  else { ctx.fillStyle = tt.shown || '#fff'; ctx.beginPath(); ctx.ellipse(0, -P.toy.s * .4, P.toy.s * .4, P.toy.s * .35, 0, 0, TAU); ctx.fill(); }
+  ctx.restore();
+  for (const p of st.spray) { ctx.globalAlpha = clamp(p.life, 0, 1); ctx.fillStyle = p.c; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, TAU); ctx.fill(); } ctx.globalAlpha = 1;
+}
+const printCache = {};
+function printImg(col) {
+  if (printCache[col]) return printCache[col]; const m = ART['print-mask']; if (!m) return null;
+  const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d');
+  g.fillStyle = col; g.fillRect(0, 0, 256, 256); g.globalCompositeOperation = 'destination-in'; g.drawImage(m, 0, 0, 256, 256);
+  return (printCache[col] = c);
+}
+function drawSlots(t) {
+  for (let i = 0; i < 3; i++) {
+    const s = P.slots[i], p = st.prints[i];
+    ctx.fillStyle = 'rgba(255,255,255,.7)'; ctx.strokeStyle = 'rgba(74,52,40,.35)'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.roundRect ? ctx.roundRect(s.x - s.s * .55, s.y - s.s * .55, s.s * 1.1, s.s * 1.1, 18) : ctx.rect(s.x - s.s * .55, s.y - s.s * .55, s.s * 1.1, s.s * 1.1); ctx.fill(); ctx.stroke();
+    if (p) {
+      const col = mixColor(p.d, p.w), im = printImg(col); if (im) ctx.drawImage(im, s.x - s.s * .42, s.y - s.s * .5, s.s * .84, s.s * .84);
+      // 下方配方：小色點＋白泡泡數
+      const n = p.d.length + p.w, d = Math.min(12, s.s * 1.0 / Math.max(n, 1)), x0 = s.x - (n - 1) * d / 2;
+      p.d.forEach((k, j) => { ctx.fillStyle = CK[k]; ctx.beginPath(); ctx.arc(x0 + j * d, s.y + s.s * .42, d * .42, 0, TAU); ctx.fill(); });
+      for (let j = 0; j < p.w; j++) { ctx.fillStyle = '#fff'; ctx.strokeStyle = '#aaa'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x0 + (p.d.length + j) * d, s.y + s.s * .42, d * .42, 0, TAU); ctx.fill(); ctx.stroke(); }
+    } else { ctx.save(); ctx.globalAlpha = .18; const im = printImg('#4a3428'); if (im) ctx.drawImage(im, s.x - s.s * .35, s.y - s.s * .4, s.s * .7, s.s * .7); ctx.restore(); }
+    if (st.erase === i) { ctx.font = '40px "Apple Color Emoji","Noto Color Emoji",sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('🧽', s.x + s.s * .45, s.y - s.s * .45); }
+  }
+}
+function drawFalling() { for (const f of st.falling) { const b = P.bowl, k = f.t * f.t, x = f.x + (b.x - f.x) * f.t, y = f.y + (b.y - b.s * .2 - f.y) * k - Math.sin(f.t * Math.PI) * 60; ctx.fillStyle = CK[f.k]; ctx.beginPath(); ctx.arc(x, y, 12, 0, TAU); ctx.fill(); } }
+function drawHint(t) { if (!st.hint) return; const k = (t * 1.4) % 1; ctx.save(); ctx.globalAlpha = (1 - k) * .8; ctx.lineWidth = 6; ctx.strokeStyle = '#fff'; ctx.beginPath(); ctx.arc(st.hint.x, st.hint.y, 40 + k * 40, 0, TAU); ctx.stroke(); ctx.restore(); }
+
+let last = performance.now();
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(.05, (now - last) / 1000); last = now; const t = now / 1000;
+  if (!document.hidden) update(dt, now);
+  ctx.fillStyle = '#fbeedd'; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = '#efd2ad'; ctx.fillRect(0, H * (PORT ? .58 : .62), W, H);       // 桌面
+  drawTap(t); P.bottles.forEach(b => drawBottle(b, t)); drawBowl(t); drawSlots(t); drawFalling(); drawToy(t); drawHint(t);
+}
+layout(); fresh(); requestAnimationFrame(frame);
+
+window.__colorlab = {
+  get st() { return st; }, ART, ART_NAMES, LINES, mixColor, talk,
+  pos(n) {
+    const b = P.bottles.find(q => q.k === n); if (b) return { x: b.x, y: b.y };
+    if (n === 'bowl') return { x: P.bowl.x, y: P.bowl.y, s: P.bowl.s };
+    if (n === 'tap') return { x: P.tap.x, y: P.tap.y + P.tap.s * .45 };
+    if (n === 'toy') return { x: st.toy.x, y: st.toy.y - P.toy.s * .45 };
+    if (n === 'spout') return P.spout;
+    if (n === 'undo') return st.drops.length ? dotPos(st.drops.length - 1) : null;
+    if (n === 'unwhite') return st.white ? foamPos(st.white - 1) : null;
+    if (/^slot\d$/.test(n)) return P.slots[+n[4]];
+    if (n === 'eraser' && st.erase >= 0) { const s = P.slots[st.erase]; return { x: s.x + s.s * .45, y: s.y - s.s * .45 }; }
+    return null;
+  },
+};
+})();
+</script>
+</body>
+</html>
