@@ -5,18 +5,24 @@
 |任務|狀態|已交付或依據|下一位與動作|
 |---|---|---|---|
 |協作制度|V2.0 定案|[工作流程](WORKFLOW.md) · [美術規範](ART-STYLE.md)|新任務採 V2，以下小河紀錄保留首輪 PR 編號|
-|animal-home 🏠 我的動物小屋|企劃完成，待整批交圖|[企劃](plans/animal-home/DESIGN.md) · [共用條件](plans/FOUR.md)|Gemini 備圖後整批交 Claude|
-|beach 🏖️ 沙灘玩沙|企劃完成，待整批交圖|[企劃](plans/beach/DESIGN.md) · [共用條件](plans/FOUR.md)|Gemini 備圖後整批交 Claude|
-|color-lab 🎨 顏色實驗室|企劃完成，待整批交圖|[企劃](plans/color-lab/DESIGN.md) · [共用條件](plans/FOUR.md)|Gemini 備圖後整批交 Claude|
-|magnet 🧲 神奇磁鐵|企劃完成，待整批交圖|[企劃](plans/magnet/DESIGN.md) · [共用條件](plans/FOUR.md)|Gemini 備圖後整批交 Claude|
+|animal-home 🏠 我的動物小屋|R4 初測 [#109](https://github.com/mimi860821/Games/pull/109) c679cb2 操作 58/58，離線 5/5|[企劃](plans/animal-home/DESIGN.md) · [共用條件](plans/FOUR.md)|確認動物坐睡姿與家具遮擋|
+|beach 🏖️ 沙灘玩沙|R4 初測 [#108](https://github.com/mimi860821/Games/pull/108) f860b8a 操作 52/52，離線 5/5|[企劃](plans/beach/DESIGN.md) · [共用條件](plans/FOUR.md)|人工聽辨 beach-03|
+|color-lab 🎨 顏色實驗室|R4 初測 [#110](https://github.com/mimi860821/Games/pull/110) 68d4eb2 操作 54/54，離線 5/5|[企劃](plans/color-lab/DESIGN.md) · [共用條件](plans/FOUR.md)|確認混色觀感與攪拌手感|
+|magnet 🧲 神奇磁鐵|R4 初測 [#107](https://github.com/mimi860821/Games/pull/107) 6282077 操作 44/44，離線 5/5|[企劃](plans/magnet/DESIGN.md) · [共用條件](plans/FOUR.md)|確認吸力與翻面手感|
 |river R1 開發|已交付|[PR #97](https://github.com/mimi860821/Games/pull/97)|已整合美術|
 |river R2 繪圖|已交付|[PR #98](https://github.com/mimi860821/Games/pull/98) 745d737|新版水車已核對|
 |river R3 整合|已交付|claude/river c113077|五句語音已接入|
 |river R4 驗收|核心玩法與五句離線播放通過|[驗收紀錄](plans/river/TEST.md)|待評估快速切換截句與實機聽感|
 |river R6 發布|已上線（main 4f016f7，CACHE v94）|[PR #97](https://github.com/mimi860821/Games/pull/97) 發布版本 1a6f3fd，主人同意發布。全站 128 組＋離線 131/131、v91→v94 升級實測通過；Pages 上 iPad／iPhone 進入、五圖、放水、離線重開、回首頁皆正常|主人已試玩並回報功能正常；Claude 待改：快速改道只播最後方向的台詞、斷流後小鴨漂回加快（R4 建議）|
 |river R5 試玩|主人回報功能正常|[紀錄](PLAYTEST.md)|未提供孩子操作細節，保留為後續觀察|
-|river 擴充 R0|已納入規劃，未開工|[玩法與分期](plans/river/DESIGN.md) · [驗收](plans/river/TEST.md)|依[整批交接](plans/FOUR.md)先備圖，再由 Claude 開發 A～C|
+|river 擴充|R4 需修正 [#111](https://github.com/mimi860821/Games/pull/111) 03238ec 操作 146/146，離線 5/5|[玩法與分期](plans/river/DESIGN.md) · [驗收](plans/river/TEST.md)|Claude 補新溝通船與半堵減流，增加兩項測試後再交 Codex 複驗|
 |共用工具（測試框架＋素材索引）|已上線（main 5ab57cc）|[PR #100](https://github.com/mimi860821/Games/pull/100) 驗收版本 3c54e84，Codex 第三輪 55/55 通過，主人同意發布。`tools/testing/`、`tools/assets/`、`docs/ASSET-CATALOG.md`|Codex 擴充 `specs/_monkey.js` 幼兒亂按壓力測試；加圖後跑 `python3 tools/assets/catalog.py`|
+
+### 本批 R4 初測
+
+Codex 已比對五個 Gemini 美術分支，48 個 PNG 與對應 Claude PR 一致。各自獨立使用 Chromium 模擬 iPad 橫向、iPhone 直向，離線測試使用 iPad 尺寸。未驗證 iOS 真機、全部語音聽感或合併後快取升級。初測不代表核准發布。
+
+Claude 整合時逐款同步最新 main。試算 #107 與 #108 會衝突，須保留 README、首頁、語音表與 sw.js 的雙方項目，再重建素材索引和封面總覽。對照 #105 封面與 #106 增量更新，合併前複跑全部五款並測舊快取升級。
 
 以上只列本輪協作。舊待辦見 [Claude 筆記](../CLAUDE.md)，接手前確認是否已有其他分支處理。
 
