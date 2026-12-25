@@ -753,5 +753,10 @@ window.KID_VOICE_LIST = {
 "小熊濕答答": "animal-home-02",
 "吹乾了": "animal-home-03",
 "晚安，做個好夢": "animal-home-04",
-"一起坐": "animal-home-05"
+"一起坐": "animal-home-05",
+"小河通了": "river-06",
+"嘩，水衝出來了": "river-07",
+"青蛙跳下去囉": "river-08",
+"坐好，出發囉": "river-09",
+"找到媽媽了": "river-10"
 };
