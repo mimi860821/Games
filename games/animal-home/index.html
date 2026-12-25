@@ -36,6 +36,10 @@ const TAU = Math.PI * 2, clamp = (v, a, b) => v < a ? a : v > b ? b : v, R = (a,
 const OWN = ['sofa', 'sofa-front', 'bed', 'quilt', 'rug', 'lamp', 'fridge-open', 'fridge-closed', 'tub-front'];
 const TOWN = ['dog', 'cat', 'teddy-bear', 'ball', 'rubber-duck', 'hair-dryer', 'apple', 'milk', 'bathtub'];
 const ART_NAMES = [...OWN, ...TOWN], ART = {};
+// 坐姿／睡姿：Gemini 補圖後把檔名加進來（見 docs/plans/animal-home/ART-GAP.md），也要列進 sw.js。
+// 沒列的就照舊用站姿縮小代替，不會去抓不存在的檔案。
+const POSE_ART = [];   // 例：['dog-sit', 'cat-sit', 'dog-sleep', 'cat-sleep']
+ART_NAMES.push(...POSE_ART); OWN.push(...POSE_ART);
 ART_NAMES.forEach(n => { const im = new Image(); im.onload = () => { ART[n] = im; }; im.src = (OWN.includes(n) ? 'img/' : '../town/img/') + n + '.png'; });
 // 內容範圍（同畫布的分層圖共用同一個範圍來縮放，才會對齊）
 const BOX = { sofa: [14, 124, 498, 512], bed: [20, 174, 494, 512], rug: [13, 322, 499, 512], lamp: [110, 74, 402, 512], fridge: [106, 52, 406, 512], bathtub: [22, 131, 490, 495],
@@ -427,7 +431,9 @@ function drawAnimal(a, t, inFurn) {
   const p = animalPos(a), w = AW(), d = A.own != null ? dragOff(A) : null, x = p.x + (d ? d.x : 0), y = p.y + (d ? d.y : 0) - A.hop * 14 * Math.sin(A.hop * Math.PI);
   const lean = A.loc.t === 'seat' && A.loc.f === 'sofa' && occupants('sofa').length === 2 ? Math.sin(t * 2) * .06 + (A.loc.seat ? -.08 : .08) : 0;
   const sleepy = A.sleep > 0 ? 1 : 0, sx = 1 + A.stretch * .15 * Math.sin(A.stretch * 10);
-  img(a, x, y, w * sx, null, A.face, lean + (sleepy ? -.12 : 0), 1, sleepy ? .9 : 1);
+  const seated = A.loc.t === 'seat' && A.own == null, pose = sleepy && ART[a + '-sleep'] ? a + '-sleep' : (seated || sleepy) && ART[a + '-sit'] ? a + '-sit' : null;
+  if (pose) img(pose, x, y, w * sx, [0, 0, 512, 512], A.face, lean, 1, 1);
+  else img(a, x, y, w * sx, null, A.face, lean + (sleepy ? -.12 : 0), 1, sleepy ? .9 : 1);
   if (A.wet) { ctx.fillStyle = 'rgba(80,170,240,.8)'; for (let k = 0; k < 3; k++) { const yy = y - w * .2 + ((t * 60 + k * 17) % 30); ctx.beginPath(); ctx.arc(x - w * .2 + k * w * .2, yy, 3, 0, TAU); ctx.fill(); } }
   if (A.sleep > 0) { ctx.fillStyle = '#5b6fb5'; ctx.font = `bold ${Math.round(w * .22)}px sans-serif`; ctx.fillText('z', x + w * .3, y - w * .8 - (t * 10 % 12)); ctx.fillText('Z', x + w * .45, y - w * 1 - (t * 8 % 14));
     // 抱著乾玩偶有夢境泡泡
