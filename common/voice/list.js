@@ -743,5 +743,10 @@ window.KID_VOICE_LIST = {
 "變綠色了": "color-lab-02",
 "紫色出來了": "color-lab-03",
 "顏色變淺了": "color-lab-04",
-"留下小腳印": "color-lab-05"
+"留下小腳印": "color-lab-05",
+"水流進來了": "beach-01",
+"開船囉": "beach-02",
+"滿滿一車沙": "beach-03",
+"沙堡蓋好囉": "beach-04",
+"螃蟹躲在這裡": "beach-05"
 };
