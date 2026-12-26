@@ -1062,7 +1062,7 @@ const CPOS = {
   port: { dock: { k: 'main', u: .5, o: -1.08 }, logs: [{ k: 'A', u: .22, o: 1.3 }, { k: 'B', u: .62, o: -1.3 }] }
 };
 const CX = {
-  boat: { st: 'dock', k: 'main', s: 0, rider: [], hop: 0, wait: 0, trips: 0, bob: 0, grid: null, detours: 0, routeT: 0 },
+  boat: { st: 'dock', k: 'main', s: 0, rider: [], hop: 0, wait: 0, trips: 0, bob: 0, grid: null, detours: 0, aborts: 0, routeT: 0, beach: null },
   rabbit: { st: 'dock', x: 0, y: 0, t: 0, from: null, to: null, play: 0 },
   logs: [], mama: { pond: 'B', drag: null, wave: 0, meet: 0, meets: 0, heart: 0 }, dock: null, carry: null
 };
@@ -1071,7 +1071,9 @@ function layoutC() {
   BS = WB * 1.35; LS = WB * 1.25; MS = DS * 1.25; KS = WB * 1.6;
   const cp = CPOS[PORT ? 'port' : 'land'], d = cp.dock, pt = at(PATH.main, PATH.main.len * d.u), w = wMain(PATH.main.len * d.u);
   CX.dock = { x: pt.x + pt.nx * d.o * w, y: pt.y + pt.ny * d.o * w, s: PATH.main.len * d.u, side: Math.sign(d.o), wx: pt.x + pt.nx * Math.sign(d.o) * w * .22, wy: pt.y + pt.ny * Math.sign(d.o) * w * .22 };
-  const b = CX.boat; b.grid = null; if (b.st === 'dock' || b.st === 'back') { b.st = 'dock'; b.k = 'main'; b.s = CX.dock.s; }
+  const b = CX.boat; if (b.beach) { const n = nearest(PATH.main, b.beach.x, b.beach.y); b.beach = null; b.k = 'main'; b.s = n.s; }
+  if (b.grid) { const g = b.grid, p = g.an ? unanchor(g.an) : { x: g.x, y: g.y }; g.x = p.x; g.y = p.y; g.i = 0; boatCheckRoute(true); }
+  if (b.st === 'dock' || b.st === 'back') { b.grid = null; b.st = 'dock'; b.k = 'main'; b.s = CX.dock.s; }
   const r = CX.rabbit; if (r.st !== 'boat') { r.st = 'dock'; r.x = CX.dock.x + KS * .05; r.y = CX.dock.y - KS * .12; }
   CX.logs = cp.logs.map((a, i) => { const old = CX.logs[i], p = unanchor({ ...a, t: 0 }), home = { x: p.x, y: p.y }; return old && old.st === 'float' ? { ...old, home } : { st: 'bank', home, x: home.x, y: home.y, k: null, s: 0, off: 0, rot: 0, push: 0, cross: 0, fade: 1 }; });
 }
@@ -1079,6 +1081,7 @@ function boatPos() {
   const b = CX.boat;
   if (b.st === 'dock') return { x: CX.dock.wx, y: CX.dock.wy, a: 0 };
   if (b.grid) return { x: b.grid.x, y: b.grid.y, a: b.grid.a };
+  if (b.beach) return b.beach;
   const p = PATH[b.k], pt = at(p, b.s); return { x: pt.x, y: pt.y, a: pt.a };
 }
 const sayPri = ['找到媽媽了', '小河通了', '嘩，水衝出來了', '坐好，出發囉', '青蛙跳下去囉'];
@@ -1107,23 +1110,47 @@ function unload(at) {   // 到岸：乘客跳到岸上玩
 function logFloat(l, k, s, off) { Object.assign(l, { st: 'float', k, s, off: clamp(off, -.3, .3), push: 0, cross: 0, fade: 1, stuck: 0 }); splashAt({ x: l.x, y: l.y }); }
 function stoneAhead(k, s0, s1, half) { for (const st0 of X.stones) { if (st0.a.k !== k) continue; const n = nearest(PATH[k], st0.x, st0.y); if (n.s > s0 && n.s < s1 && n.d < half) return n.s; } return -1; }
 // 船被壩（或岔口大石頭）擋住：在所有有水的格子（包括自己挖的溝）裡找一條路，繞到壩的下游再回到河上
-function boatRoute(k, s) {
-  const pt = at(PATH[k], s); let st0 = -1, bd = 1e9;
-  for (let c = 0; c < NC; c++) { if (!gReach[c] || gBlk[c]) continue; const d = Math.hypot(ccx(c) - pt.x, ccy(c) - pt.y); if (d < bd) { bd = d; st0 = c; } }
-  if (st0 < 0 || bd > WB) return null;
+const wetOK = c => gReach[c] && !gBlk[c];   // 船能走的格子：有水、沒被石頭擋
+function nearWet(x, y) { let st0 = -1, bd = 1e9; for (let c = 0; c < NC; c++) { if (!wetOK(c)) continue; const d = Math.hypot(ccx(c) - x, ccy(c) - y); if (d < bd) { bd = d; st0 = c; } } return { c: st0, d: bd }; }
+// 繞道的目的地：壩下游的河（主河被堵時也可以是支流）
+function detourGoal(k) {
   const kk = { main: 1, A: 2, B: 3 }[k], beyond = stopS(k) < Infinity ? stopS(k) + SR * 2.5 : PATH[k].len - WB * 1.5;
-  const isGoal = c => !gDug[c] && ((gKind[c] === kk && gS[c] > beyond) || (k === 'main' && (gKind[c] === 2 || gKind[c] === 3) && gS[c] > mouthS + WB));
+  return c => !gDug[c] && ((gKind[c] === kk && gS[c] > beyond) || (k === 'main' && (gKind[c] === 2 || gKind[c] === 3) && gS[c] > mouthS + WB));
+}
+function boatRoute(k, s) {
+  const pt = at(PATH[k], s), nw = nearWet(pt.x, pt.y);
+  if (nw.c < 0 || nw.d > WB) return null;
+  const r = routeFrom(nw.c, detourGoal(k), pt.x, pt.y, pt.a);
+  if (!r || !r.cells.some(c => gDug[c])) return null;   // 不走自挖的溝就繞不過去的才算繞道
+  return r;
+}
+// 從格子 st0 找到第一個符合 isGoal 的格子；只走 wetOK 的格子。回傳平滑後的點和對應的格子（pts[i+1] ↔ cells[i]）
+function routeFrom(st0, isGoal, x0, y0, a0) {
+  if (isGoal(st0)) { const c = st0; return { pts: [{ x: x0, y: y0 }, { x: ccx(c), y: ccy(c) }], cells: [c], i: 0, x: x0, y: y0, a: a0, k: ['', 'main', 'A', 'B'][gKind[c]], s: gS[c] }; }
   const par = new Int32Array(NC).fill(-2), q = new Int32Array(NC); let h = 0, t = 0; par[st0] = -1; q[t++] = st0; let goal = -1;
   while (h < t && goal < 0) { const c = q[h++], i = c % GX, j = (c / GX) | 0;
     for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const ii = i + di, jj = j + dj; if (ii < 0 || jj < 0 || ii >= GX || jj >= GY) continue; const n = jj * GX + ii;
       if (par[n] !== -2 || !gReach[n] || gBlk[n]) continue; par[n] = c; if (isGoal(n)) { goal = n; break; } q[t++] = n; } }
   if (goal < 0) return null;
   const cells = []; for (let c = goal; c >= 0; c = par[c]) cells.push(c); cells.reverse();
-  if (!cells.some(c => gDug[c])) return null;   // 不走自挖的溝就繞不過去的才算繞道
   const pts = cells.map(c => ({ x: ccx(c), y: ccy(c) })), sm = pts.map((p, i) => { const a = pts[Math.max(0, i - 2)], b = pts[Math.min(pts.length - 1, i + 2)]; return { x: (a.x + p.x * 2 + b.x) / 4, y: (a.y + p.y * 2 + b.y) / 4 }; });
-  sm.unshift({ x: pt.x, y: pt.y });
+  sm.unshift({ x: x0, y: y0 });
   const last = cells[cells.length - 1];
-  return { pts: sm, i: 0, x: pt.x, y: pt.y, a: pt.a, k: ['', 'main', 'A', 'B'][gKind[last]], s: gS[last] };
+  return { pts: sm, cells, i: 0, x: x0, y: y0, a: a0, k: ['', 'main', 'A', 'B'][gKind[last]], s: gS[last] };
+}
+// 地形改變（復原、放石、重挖）或畫面旋轉後，重新決定船怎麼走：
+// 剩下的路還通就照走；不通就從現在的位置重找繞道；再不行就回到最近的河面（壩的上游），這趟不算繞道成功；
+// 離水太遠（溝整條被收回、船擱在草地上）就原地靠岸讓乘客下船，點船會回碼頭
+function boatCheckRoute(force) {
+  const b = CX.boat, g = b.grid; if (!g) return;
+  if (!force && g.cells.slice(Math.max(0, g.i - 1)).every(wetOK)) return;
+  const nw = nearWet(g.x, g.y);
+  if (nw.c < 0 || nw.d > WB * .9) { b.grid = null; b.aborts++; b.st = 'arrive'; b.wait = 0; b.beach = { x: g.x, y: g.y, a: g.a }; unload(boatPos()); snd.boing(); return; }
+  let r = g.rescue ? null : routeFrom(nw.c, detourGoal(g.from), g.x, g.y, g.a);
+  if (!r) { const goal = c => !gDug[c] && gKind[c] >= 1 && gKind[c] <= 3 && gS[c] < stopS(['', 'main', 'A', 'B'][gKind[c]]) - SR * 2.4; r = routeFrom(nw.c, goal, g.x, g.y, g.a); if (r) r.rescue = true; }
+  if (!r) { b.grid = null; b.aborts++; b.st = 'arrive'; b.wait = 0; b.beach = { x: g.x, y: g.y, a: g.a }; unload(boatPos()); snd.boing(); return; }
+  if (r.rescue && !g.rescue) b.aborts++;
+  r.from = g.from; b.grid = r;
 }
 function stepC(dt) {
   const b = CX.boat; b.hop = Math.max(0, b.hop - dt * 3); b.bob += dt;
@@ -1131,16 +1158,17 @@ function stepC(dt) {
     const p = PATH[b.k], fl = (b.k === 'main' || X.cap[b.k] > 0 ? st.q : .3) * Math.max(.35, X.flow[b.k]);
     let boost = 0; for (const w of st.waves) if (w.p === b.k && Math.abs(w.u * p.len - b.s) < WB * 1.2) boost = Math.max(boost, w.str);
     b.prevS = b.s; b.s += (95 * S1 * Math.max(.3, Math.min(1.4, fl)) + boost * 160 * S1) * dt * (b.st === 'back' ? 2.4 : 1);
+    if (b.grid) boatCheckRoute(false);
     if (b.grid) {   // 走在繞道上
       const g = b.grid, v = (95 * S1 * Math.max(.35, Math.min(1.4, st.q)) + boost * 120 * S1) * dt;
       let left = v; while (left > 0 && g.i < g.pts.length - 1) { const nx = g.pts[g.i + 1], dx = nx.x - g.x, dy = nx.y - g.y, d = Math.hypot(dx, dy); if (d <= left) { g.x = nx.x; g.y = nx.y; g.i++; left -= d; } else { g.x += dx / d * left; g.y += dy / d * left; left = 0; } if (d > .5) g.a += (Math.atan2(dy, dx) - g.a) * .25; }
-      if (g.i >= g.pts.length - 1) { b.k = g.k; b.s = b.prevS = g.s; b.grid = null; b.detours++; }
-      b.routeT = 0;
+      if (g.i >= g.pts.length - 1) { b.k = g.k; b.s = b.prevS = g.s; b.grid = null; if (!g.rescue) b.detours++; }
+      b.routeT = 0; g.an = anchor(g.x, g.y);
     } else {
     const ss = stopS(b.k), lim = ss - SR * 2.2; if (b.s > lim && b.prevS <= lim + 1) b.s = Math.max(0, lim);   // 已經繞到壩下游的不拉回來
     const blocked = b.s >= lim - 1 || (b.k === 'main' && b.s >= p.len - 1 && !(X.cap[st.gate] > 0));
     b.routeT = blocked ? (b.routeT || 0) + dt : 0;
-    if (blocked && b.routeT > .6) { b.routeT = 0; const r = boatRoute(b.k, b.s); if (r) { b.grid = r; snd.whoosh(.25); } }
+    if (blocked && b.routeT > .6) { b.routeT = 0; const r = boatRoute(b.k, b.s); if (r) { r.from = b.k; b.grid = r; snd.whoosh(.25); } }
     if (b.s >= p.len - (b.k === 'main' ? 0 : WB * 1.6)) {
       if (b.k === 'main') { if (X.cap[st.gate] > 0) { b.k = st.gate; b.s = 0; } else b.s = p.len; }
       else if (b.st === 'go') { b.st = 'arrive'; b.wait = 0; const bp = boatPos(); unload(bp); snd.boing(); }
@@ -1216,7 +1244,7 @@ function cDown(x, y, id, grab) {
   if (hitRabbit(x, y)) { CX.carry = { who: 'rabbit', id, x, y, x0: x, y0: y, moved: false }; return grab('carry'); }
   if (hitBoat(x, y)) {
     if (b.st === 'dock') boatGo();
-    else if (b.st === 'arrive') { b.st = 'dock'; b.k = 'main'; b.s = CX.dock.s; b.grid = null; ripple(CX.dock.wx, CX.dock.wy); snd.whoosh(.25); if (CX.rabbit.st === 'play' || CX.rabbit.st === 'dock') { const r = CX.rabbit; Object.assign(r, { st: 'home', from: { x: r.x, y: r.y }, to: { x: CX.dock.x + KS * .05, y: CX.dock.y - KS * .12 }, t: 0 }); } }
+    else if (b.st === 'arrive') { b.st = 'dock'; b.k = 'main'; b.s = CX.dock.s; b.grid = null; b.beach = null; ripple(CX.dock.wx, CX.dock.wy); snd.whoosh(.25); if (CX.rabbit.st === 'play' || CX.rabbit.st === 'dock') { const r = CX.rabbit; Object.assign(r, { st: 'home', from: { x: r.x, y: r.y }, to: { x: CX.dock.x + KS * .05, y: CX.dock.y - KS * .12 }, t: 0 }); } }
     else { b.hop = 1; Kid.tone(700, .08, 'sine', .06); }
     return true;
   }
@@ -1351,6 +1379,7 @@ requestAnimationFrame(loop);
 
 window.__river = {
   st, PATH, G, ART, ART_NAMES, X, TOOLS, BX, CX, boatRoute, stopS,
+  boatSafe: () => { const b = CX.boat; if (!b.grid) return true; const n = nearWet(b.grid.x, b.grid.y); return n.c >= 0 && n.d <= WB * .9; },
   grid: () => ({ GC, GX, GY, kind: gKind, dug: gDug, reach: gReach, blk: gBlk }), cellAt, anchor, topo, snapStone, stonesLeft,
   get sizes() { return { WM, WB, RS, DS, WR, FH }; },
   pos(name) {
