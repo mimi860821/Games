@@ -4,9 +4,13 @@
 
 現在小狗、小貓坐沙發、躺床都是拿站姿 `dog.png`、`cat.png` 縮小、稍微歪一點代替（見 `art-gap-now.jpg` 右兩格）。
 看起來像「站在沙發上」「站在床上打呼」，和遊戲的故事（一起坐沙發、蓋被子睡覺）不搭，所以建議補 4 張。
-程式已預留好：圖收進來後，把檔名加進 `index.html` 的 `POSE_ART`、列進 `sw.js` 就會自動換上；沒圖時照舊用站姿，不會出錯。
+**已完成**：Gemini 於 `gemini/animal-home-art` 42264c9 交件，四張已收進 `games/animal-home/img/`，`POSE_ART` 已啟用、列進 sw.js。
 
 ![現況](art-gap-now.jpg)
+
+補圖後（坐沙發、蓋被子睡覺）：
+
+![補圖後](art-gap-after.jpg)
 
 ## 共同規格（同 docs/ART-STYLE.md）
 

@@ -38,7 +38,7 @@ const TOWN = ['dog', 'cat', 'teddy-bear', 'ball', 'rubber-duck', 'hair-dryer', '
 const ART_NAMES = [...OWN, ...TOWN], ART = {};
 // 坐姿／睡姿：Gemini 補圖後把檔名加進來（見 docs/plans/animal-home/ART-GAP.md），也要列進 sw.js。
 // 沒列的就照舊用站姿縮小代替，不會去抓不存在的檔案。
-const POSE_ART = [];   // 例：['dog-sit', 'cat-sit', 'dog-sleep', 'cat-sleep']
+const POSE_ART = ['dog-sit', 'cat-sit', 'dog-sleep', 'cat-sleep'];
 ART_NAMES.push(...POSE_ART); OWN.push(...POSE_ART);
 ART_NAMES.forEach(n => { const im = new Image(); im.onload = () => { ART[n] = im; }; im.src = (OWN.includes(n) ? 'img/' : '../town/img/') + n + '.png'; });
 // 內容範圍（同畫布的分層圖共用同一個範圍來縮放，才會對齊）
