@@ -29,7 +29,7 @@
 ## 整合分支的測試結果
 
 - `node tools/testing/run.js magnet color-lab beach animal-home river town carwash road aquarium --offline`
-  - 18 組（9 款 × iPad 橫向、iPhone 直向）全部通過，小河 85/85
+  - 18 組（9 款 × iPad 橫向、iPhone 直向）全部通過，共 457 項（第三輪：小河 98/98，含繞道途中復原、放石、旋轉；動物小屋已換上坐姿／睡姿圖）
   - 第一次跑時沙灘 iPad 有 2 項因機器忙、漲潮比固定等待時間慢而失敗；已在 #108 改成等漲潮結束再檢查（不放寬條件），重跑全部通過
   - 離線 21/21（增量更新的 Service Worker 存好全部檔案、清單是最新的）
 - 首頁：iPad、iPhone 九張封面都載入（512 px），沒有 JS 錯誤或 4xx
