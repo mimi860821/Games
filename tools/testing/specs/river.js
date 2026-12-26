@@ -301,5 +301,74 @@ module.exports = async t => {
     t.check(s.k !== by.k || s.s > s.dam, '繞完回到壩下游的河上繼續走', JSON.stringify(s));
     await t.shot('11-繞道');
   }
+  // ==== 船在繞道途中地形改變：復原挖溝、放石堵溝、旋轉畫面（各自重新開始一局） ====
+  // 每 100 ms 檢查一次船有沒有離開水面（擱淺靠岸不算），回傳不安全的次數
+  const watch = () => t.eval(() => { const R = __river; R._bad = 0; clearInterval(R._w); R._w = setInterval(() => { if (!R.boatSafe()) R._bad++; }, 100); });
+  const bad = () => t.eval(() => __river._bad);
+  const setup = async () => {
+    await t.goto(`games/${t.game}/`); await t.wait(900);
+    const by = await t.eval(require('./_river-bypass'));
+    if (!by) return null;
+    for (const p of by.stones) { await t.tap(await pos('basket')); await t.wait(60); await t.tap(p); await t.wait(120); }
+    await t.eval(k => { const R = __river, b = R.CX.boat, r = R.CX.rabbit; b.st = 'go'; b.k = k; b.s = Math.max(5, R.X.dam[k] - R.sizes.WB * 1.2); b.grid = null; r.st = 'boat'; b.rider = ['rabbit']; }, by.k);
+    await t.wait(1500);
+    await t.tap(await pos('shovel')); await t.wait(80);
+    const f = await t.down(by.pts[0]); for (const q of by.pts.slice(1)) await f.move(q, { steps: 8, ms: 120 }); await f.up();
+    // 等船走進溝、走到一半左右
+    await until(() => { const g = __river.CX.boat.grid; return g && !g.rescue && g.i >= 2 && g.i < g.pts.length * .7; }, 8000);
+    return by;
+  };
+  const midway = async () => X(() => { const g = __river.CX.boat.grid; return !!g && !g.rescue && g.i < g.pts.length - 1; });
+
+  // 1. 途中復原挖溝
+  let by2 = await setup();
+  t.check(by2 && await midway(), '中斷測試 1：船正在自挖的溝裡繞行');
+  if (by2) {
+    await watch();
+    await t.tap(await pos('undo')); await t.wait(250);
+    s = await X(() => ({ strokes: __river.X.strokes.length, flowA: __river.X.flow.A, grid: __river.CX.boat.grid ? (__river.CX.boat.grid.rescue ? 'rescue' : 'detour') : null, st: __river.CX.boat.st }));
+    t.check(s.strokes === 0 && s.grid !== 'detour', '復原後 0.25 秒內：船不再照舊路繞行（回到最近的河面或靠岸）', JSON.stringify(s));
+    await t.wait(6500);
+    s = await t.eval(k => { const R = __river, b = R.CX.boat, p = R.pos('boat'), r = R.pos('rabbit'); return { det: b.detours, ab: b.aborts, st: b.st, k: b.k, s: Math.round(b.s), dam: Math.round(R.X.dam[k]), grid: !!b.grid, rab: R.CX.rabbit.st, rx: Math.round(r.x), ry: Math.round(r.y), W: innerWidth, H: innerHeight }; }, by2.k);
+    t.check(s.det === 0 && s.ab >= 1 && (await bad()) === 0, '復原後：沒有穿越草地或石壩，不算繞道成功', JSON.stringify({ ...s, bad: await bad() }));
+    t.check(s.st === 'arrive' || (s.k === by2.k && s.s < s.dam), '復原後：船停在壩的上游河面，或安全靠岸', JSON.stringify(s));
+    t.check(s.rab !== 'gone' && s.rx > 0 && s.ry > 0 && s.rx < s.W && s.ry < s.H, '乘客（兔子）沒有消失', JSON.stringify(s));
+    // 重挖後可再出發
+    if (s.st === 'arrive') { await t.tap(await pos('boat')); await t.wait(500); await t.eval(k => { const R = __river, b = R.CX.boat; b.st = 'go'; b.k = k; b.s = Math.max(5, R.X.dam[k] - R.sizes.WB * 1.2); }, by2.k); }
+    await t.tap(await pos('shovel')); await t.wait(80);
+    const f = await t.down(by2.pts[0]); for (const q of by2.pts.slice(1)) await f.move(q, { steps: 8, ms: 120 }); await f.up();
+    t.check(await until(() => __river.CX.boat.detours >= 1, 12000) && (await bad()) === 0, '重挖同一條溝：船可以再出發、繞過壩');
+  }
+
+  // 2. 途中放石頭堵住溝
+  by2 = await setup();
+  t.check(by2 && await midway(), '中斷測試 2：船正在自挖的溝裡繞行');
+  if (by2) {
+    await watch();
+    const g = await X(() => { const g = __river.CX.boat.grid, j = Math.min(g.pts.length - 2, g.i + Math.max(3, Math.round((g.pts.length - g.i) / 2))); return g.pts[j]; });
+    await t.tap(await pos('basket')); await t.wait(60); await t.tap(g); await t.wait(250);
+    s = await X(() => ({ stones: __river.X.stones.length, grid: __river.CX.boat.grid ? (__river.CX.boat.grid.rescue ? 'rescue' : 'detour') : null }));
+    const blocked = await X(() => { const g = __river.CX.boat.grid; return !g || g.rescue || g.cells.slice(g.i).every(c => __river.grid().reach[c] && !__river.grid().blk[c]); });
+    t.check(blocked, '溝裡放石頭：船改走還通的路、回河面或靠岸，不照舊路', JSON.stringify(s));
+    await t.wait(6000);
+    s = await X(() => ({ det: __river.CX.boat.detours, st: __river.CX.boat.st, bad: __river._bad }));
+    t.check(s.bad === 0, '放石堵溝後：船沒有穿過石頭或草地', JSON.stringify(s));
+  }
+
+  // 3. 途中旋轉畫面（溝和石頭會跟著河道換位置）
+  by2 = await setup();
+  t.check(by2 && await midway(), '中斷測試 3：船正在自挖的溝裡繞行');
+  if (by2) {
+    await t.rotate(); await t.wait(300); await watch();
+    t.check(await X(() => __river.boatSafe()), '旋轉後：船還在水面上（換算到新畫面的溝裡）');
+    // 換方向後溝若仍接得上就繼續繞；接不上（這個方向的河道形狀不同）就回到壩上游的河面，或靠岸
+    const ok3 = await until(() => { const b = __river.CX.boat; return b.detours >= 1 || b.st === 'arrive' || (b.aborts >= 1 && !b.grid && b.s < __river.stopS(b.k)); }, 12000);
+    s = await X(() => { const R = __river, b = R.CX.boat, g = b.grid; return { det: b.detours, ab: b.aborts, st: b.st, k: b.k, s: Math.round(b.s), grid: g ? { i: g.i, n: g.pts.length, rescue: !!g.rescue, x: Math.round(g.x), y: Math.round(g.y) } : null, bad: R._bad, strokes: R.X.strokes.length, cap: R.X.cap, dam: R.X.dam }; });
+    t.check(ok3 && s.bad === 0, '旋轉後：溝還通就繼續繞過壩，不通就回壩上游河面或靠岸，途中沒有離開水面', JSON.stringify(s));
+    await t.shot('12-旋轉後繞道');
+    await t.rotate(); await t.wait(300);
+    t.check(await X(() => __river.boatSafe()), '轉回來：船仍在水面上');
+  }
+  await t.eval(() => clearInterval(__river._w));
   t.noErrors();
 };
