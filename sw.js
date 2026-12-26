@@ -3,7 +3,7 @@
 // - 下面的 VERSION 和 FILES 由 tools/offline/build_sw.py 自動產生；新增遊戲、換圖、加錄音後跑一次即可。
 // - 新版先在背景把缺的檔案下載並核對雜湊，全部到齊才接手；中途失敗或關掉 App，舊版照常能玩，下次從斷點續傳。
 // ==== 自動產生：tools/offline/build_sw.py（請勿手改這一段） ====
-const VERSION = '00721056d76f';
+const VERSION = '202c70c47f1b';
 // 路徑: [內容雜湊（SHA-256 前 16 碼）, 位元組]
 const FILES = {
   './': ['7ce175c79442fc87', 21642],
@@ -774,8 +774,12 @@ const FILES = {
   './common/voice/x-xmas-18.mp3': ['ed0d3e8f1163e552', 14254],
   './games/abc/': ['15ee0153a6a517a1', 13895],
   './games/airport/': ['cd3d064178cda420', 21869],
-  './games/animal-home/': ['7ae6089abb30a2d2', 43469],
+  './games/animal-home/': ['032924e8e6fdb50c', 43455],
   './games/animal-home/img/bed.png': ['0f361b6946c6b689', 21498],
+  './games/animal-home/img/cat-sit.png': ['cd6bb7d10c1e6343', 64184],
+  './games/animal-home/img/cat-sleep.png': ['e92c0a09c837ba57', 57669],
+  './games/animal-home/img/dog-sit.png': ['a041a2e82d925a22', 64609],
+  './games/animal-home/img/dog-sleep.png': ['33642c871d711150', 55529],
   './games/animal-home/img/fridge-closed.png': ['4b862f9eaa73a43f', 20135],
   './games/animal-home/img/fridge-open.png': ['ad79287b9cb88902', 26470],
   './games/animal-home/img/lamp.png': ['bd4d5c13660b7496', 45669],
@@ -991,7 +995,7 @@ const FILES = {
   './games/port/img/crane-spreader.png': ['3faebb945acd8a2b', 15950],
   './games/port/img/crane-trolley.png': ['7e193d810ad5a822', 50314],
   './games/port/img/ship.png': ['e1ab9d3e59fe722d', 45662],
-  './games/river/': ['f431570b2eacc700', 99928],
+  './games/river/': ['2f831fbb62bfec22', 102428],
   './games/river/img/bloom.png': ['4560cea9a843883f', 76679],
   './games/river/img/boat-back.png': ['bf21c738cee96ab1', 27823],
   './games/river/img/boat-front.png': ['c8105c35d7c15664', 41048],
