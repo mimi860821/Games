@@ -27,6 +27,11 @@ h1{font-size:clamp(28px,5vw,44px);text-align:center;margin:8px 0 28px}
 .card:active{transform:scale(.96) translateY(4px);box-shadow:0 2px 0 rgba(0,0,0,.25)}
 .icon{font-size:clamp(72px,12vw,110px);line-height:1}
 .name{font-size:clamp(24px,3.4vw,32px);font-weight:700}
+/* 有繪本封面的卡片：整張方形封面完整顯示（不裁切），下方保留遊戲名稱；卡片大小與排列跟其他卡片相同 */
+.card.cover{display:grid;grid-template-rows:minmax(0,1fr) auto;justify-items:center;align-items:end;gap:6px;padding:10px 10px 12px}
+.card.cover .art{height:100%;width:auto;max-width:100%;aspect-ratio:1;object-fit:contain;border-radius:20px;
+  box-shadow:0 3px 0 rgba(0,0,0,.18);background:rgba(255,255,255,.15);-webkit-user-drag:none;pointer-events:none}
+.card.cover .name{line-height:1.15}
 h1{-webkit-touch-callout:none;cursor:default}
 #hidden{display:none;margin-top:36px}
 #hidden.on{display:block}
@@ -61,9 +66,9 @@ main{position:relative}
     <a class="card" href="games/piano/" style="background:#b05cff"><span class="icon">🎹</span><span class="name">小小鋼琴</span></a>
     <a class="card" href="games/band/" style="background:#c0392b"><span class="icon">🥁</span><span class="name">動物樂團</span></a>
     <a class="card" href="games/shapes/" style="background:#3f8ee8"><span class="icon">🔷</span><span class="name">形狀配對</span></a>
-    <a class="card" href="games/carwash/" style="background:#2f7bff"><span class="icon">🧽</span><span class="name">洗車場</span></a>
+    <a class="card cover" href="games/carwash/" style="background:#2f7bff"><img class="art" src="icons/covers/home/carwash.jpg" width="512" height="512" alt="" decoding="async"><span class="name">洗車場</span></a>
     <a class="card" href="games/fireworks/" style="background:#2a2470"><span class="icon">🎆</span><span class="name">煙火星空</span></a>
-    <a class="card" href="games/aquarium/" style="background:#2a7fc4"><span class="icon">🐠</span><span class="name">海底世界</span></a>
+    <a class="card cover" href="games/aquarium/" style="background:#2a7fc4"><img class="art" src="icons/covers/home/aquarium.jpg" width="512" height="512" alt="" decoding="async"><span class="name">海底世界</span></a>
     <a class="card" href="games/cooking/" style="background:#e07a2c"><span class="icon">🍲</span><span class="name">煮飯家家酒</span></a>
     <a class="card" href="games/peekaboo/" style="background:#5aa83a"><span class="icon">🙈</span><span class="name">躲貓貓</span></a>
     <a class="card" href="games/teeth/" style="background:#2fa8e0"><span class="icon">🪥</span><span class="name">刷牙牙</span></a>
@@ -85,7 +90,7 @@ main{position:relative}
     <a class="card" href="games/buildcar/" style="background:#4fb0ff"><span class="icon">🧩</span><span class="name">拼一台車</span></a>
     <a class="card" href="games/stickers/" style="background:#ff6fa8"><span class="icon">📒</span><span class="name">貼紙書</span></a>
     <a class="card" href="games/bath/" style="background:#29c4c4"><span class="icon">🛁</span><span class="name">洗澡玩水</span></a>
-    <a class="card" href="games/town/" style="background:#5cb85c"><span class="icon">🏡</span><span class="name">動物小鎮</span></a>
+    <a class="card cover" href="games/town/" style="background:#5cb85c"><img class="art" src="icons/covers/home/town.jpg" width="512" height="512" alt="" decoding="async"><span class="name">動物小鎮</span></a>
     <a class="card" href="games/scoop/" style="background:#ff7a45"><span class="icon">🐟</span><span class="name">撈金魚</span></a>
     <a class="card" href="games/abc/" style="background:#3a86ff"><span class="icon">🔤</span><span class="name">寫字母</span></a>
     <a class="card" href="games/pizza/" style="background:#e8574f"><span class="icon">🍕</span><span class="name">披薩店</span></a>
@@ -96,7 +101,7 @@ main{position:relative}
     <a class="card" href="games/mail/" style="background:#d9534f"><span class="icon">📮</span><span class="name">郵差送信</span></a>
     <a class="card" href="games/laundry/" style="background:#4fb3bf"><span class="icon">🧺</span><span class="name">洗衣服</span></a>
     <a class="card" href="games/baby/" style="background:#e88fb0"><span class="icon">👶</span><span class="name">照顧小寶寶</span></a>
-    <a class="card" href="games/road/" style="background:#6c757d"><span class="icon">🛣️</span><span class="name">蓋馬路</span></a>
+    <a class="card cover" href="games/road/" style="background:#6c757d"><img class="art" src="icons/covers/home/road.jpg" width="512" height="512" alt="" decoding="async"><span class="name">蓋馬路</span></a>
     <a class="card" href="games/cake/" style="background:#ff7aa2"><span class="icon">🎂</span><span class="name">蛋糕店</span></a>
     <a class="card" href="games/park/" style="background:#2f9e6a"><span class="icon">🛝</span><span class="name">公園遊樂場</span></a>
     <a class="card" href="games/mama/" style="background:#f4a261"><span class="icon">🐣</span><span class="name">找媽媽</span></a>
@@ -109,7 +114,7 @@ main{position:relative}
     <a class="card" href="games/weather/" style="background:#5aa9e6"><span class="icon">🪄</span><span class="name">天氣魔法師</span></a>
     <a class="card" href="games/domino/" style="background:#ef7f5b"><span class="icon">🎳</span><span class="name">骨牌連鎖</span></a>
     <a class="card" href="games/doodle/" style="background:#f2a03d"><span class="icon">✏️</span><span class="name">畫什麼變什麼</span></a>
-    <a class="card" href="games/river/" style="background:#3aa9d6"><span class="icon">💧</span><span class="name">小河工程師</span></a>
+    <a class="card cover" href="games/river/" style="background:#3aa9d6"><img class="art" src="icons/covers/home/river.jpg" width="512" height="512" alt="" decoding="async"><span class="name">小河工程師</span></a>
     <!-- 新遊戲：複製上面一行，改 href、圖示、名稱與顏色 -->
   </div>
   <!-- 隱藏遊戲：長按標題「小遊戲」約一秒出現，再長按一次收起來 -->

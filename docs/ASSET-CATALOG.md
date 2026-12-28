@@ -4,7 +4,7 @@
 > 縮圖總覽在 [`docs/assets/`](assets/)，每個遊戲一張（棋盤格表示透明、圖片底部對齊）；遊戲封面 `icons/covers/` 和共用 `common/` 各自一類。
 > 掃描範圍：`games/`、`common/`、`icons/covers/`。
 
-共 **315** 張圖、12 個資料夾、合計 16.6 MB。
+共 **325** 張圖、13 個資料夾、合計 17.2 MB。
 
 ## 總覽
 
@@ -22,6 +22,7 @@
 | 紅綠燈過馬路 `traffic` | 14 | 563 KB | [traffic.jpg](assets/traffic.jpg) | — |
 | 隧道猜猜看 `tunnel` | 1 | 1 KB | [tunnel.jpg](assets/tunnel.jpg) | — |
 | 天氣魔法師 `weather` | 9 | 452 KB | [weather.jpg](assets/weather.jpg) | — |
+| 遊戲封面 `icons/covers/` | 10 | 608 KB | [_covers.jpg](assets/_covers.jpg) | 首頁 |
 
 ## 重複的圖片（內容完全相同）
 
@@ -465,4 +466,22 @@
 | <img src="../games/weather/img/snowman.png" width="48"> | snowman.png | `games/weather/img/snowman.png` | 512×512 | 78 KB | 透明（57% 透明） | 28,37,484,499 | — |  |
 | <img src="../games/weather/img/sun.png" width="48"> | sun.png | `games/weather/img/sun.png` | 512×512 | 79 KB | 透明（63% 透明） | 46,46,466,466 | — |  |
 | <img src="../games/weather/img/umbrella.png" width="48"> | umbrella.png | `games/weather/img/umbrella.png` | 512×512 | 49 KB | 透明（71% 透明） | 34,38,478,498 | — |  |
+
+### 遊戲封面 `icons/covers/`
+
+<!-- sheet _covers c2b2bf1ce2618bbf -->
+縮圖總覽：[assets/_covers.jpg](assets/_covers.jpg)
+
+| 預覽 | 檔名 | 路徑 | 尺寸 | 大小 | 透明 | 內容範圍 | 其他遊戲 | 重複 |
+|---|---|---|---|---:|---|---|---|---|
+| <img src="../icons/covers/aquarium.png" width="48"> | aquarium.png | `icons/covers/aquarium.png` | 512×512 | 93 KB | 無透明 | — | — |  |
+| <img src="../icons/covers/carwash.png" width="48"> | carwash.png | `icons/covers/carwash.png` | 512×512 | 81 KB | 無透明 | — | — |  |
+| <img src="../icons/covers/river.png" width="48"> | river.png | `icons/covers/river.png` | 512×512 | 115 KB | 無透明 | — | — |  |
+| <img src="../icons/covers/road.png" width="48"> | road.png | `icons/covers/road.png` | 512×512 | 79 KB | 無透明 | — | — |  |
+| <img src="../icons/covers/town.png" width="48"> | town.png | `icons/covers/town.png` | 512×512 | 77 KB | 無透明 | — | — |  |
+| <img src="../icons/covers/home/aquarium.jpg" width="48"> | aquarium.jpg | `icons/covers/home/aquarium.jpg` | 512×512 | 32 KB | 無透明 | — | 首頁 |  |
+| <img src="../icons/covers/home/carwash.jpg" width="48"> | carwash.jpg | `icons/covers/home/carwash.jpg` | 512×512 | 33 KB | 無透明 | — | 首頁 |  |
+| <img src="../icons/covers/home/river.jpg" width="48"> | river.jpg | `icons/covers/home/river.jpg` | 512×512 | 38 KB | 無透明 | — | 首頁 |  |
+| <img src="../icons/covers/home/road.jpg" width="48"> | road.jpg | `icons/covers/home/road.jpg` | 512×512 | 30 KB | 無透明 | — | 首頁 |  |
+| <img src="../icons/covers/home/town.jpg" width="48"> | town.jpg | `icons/covers/home/town.jpg` | 512×512 | 30 KB | 無透明 | — | 首頁 |  |
 
