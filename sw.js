@@ -3,7 +3,7 @@
 // - 下面的 VERSION 和 FILES 由 tools/offline/build_sw.py 自動產生；新增遊戲、換圖、加錄音後跑一次即可。
 // - 新版先在背景把缺的檔案下載並核對雜湊，全部到齊才接手；中途失敗或關掉 App，舊版照常能玩，下次從斷點續傳。
 // ==== 自動產生：tools/offline/build_sw.py（請勿手改這一段） ====
-const VERSION = '5da04e495568';
+const VERSION = '11f282d5a906';
 // 路徑: [內容雜湊（SHA-256 前 16 碼）, 位元組]
 const FILES = {
   './': ['7ce175c79442fc87', 21642],
@@ -148,7 +148,7 @@ const FILES = {
   './common/voice/garden-02.mp3': ['5dc9223e0a2f11b3', 6313],
   './common/voice/garden-03.mp3': ['6cb61787756a2523', 5686],
   './common/voice/garden-04.mp3': ['87e12efe2d163fc1', 29719],
-  './common/voice/list.js': ['ad63f50b99856bfe', 27273],
+  './common/voice/list.js': ['932fe32b7e76644e', 27437],
   './common/voice/magnet-01.mp3': ['de999b3ae2c4566d', 5477],
   './common/voice/magnet-02.mp3': ['66f187016f594b7c', 7149],
   './common/voice/magnet-03.mp3': ['04995600f5861911', 13627],
@@ -206,6 +206,11 @@ const FILES = {
   './common/voice/river-03.mp3': ['3bc21edb77b4c4fe', 5477],
   './common/voice/river-04.mp3': ['db690661331fa78c', 10701],
   './common/voice/river-05.mp3': ['c95ca4029857838f', 10910],
+  './common/voice/river-06.mp3': ['fd3736e596ac84d2', 7149],
+  './common/voice/river-07.mp3': ['9200120de73a5457', 13000],
+  './common/voice/river-08.mp3': ['5a1f989a1218544a', 14672],
+  './common/voice/river-09.mp3': ['35bf3161fa65e973', 11119],
+  './common/voice/river-10.mp3': ['db07c62f275ccbd5', 8194],
   './common/voice/shapes-01.mp3': ['85d27db52a4503e5', 16762],
   './common/voice/shapes-02.mp3': ['e6a03dc530e80f66', 17598],
   './common/voice/shop-02.mp3': ['83957e358c1c7965', 21150],
@@ -990,11 +995,23 @@ const FILES = {
   './games/port/img/crane-spreader.png': ['3faebb945acd8a2b', 15950],
   './games/port/img/crane-trolley.png': ['7e193d810ad5a822', 50314],
   './games/port/img/ship.png': ['e1ab9d3e59fe722d', 45662],
-  './games/river/': ['df56c8a824f80708', 42916],
+  './games/river/': ['2f831fbb62bfec22', 102428],
   './games/river/img/bloom.png': ['4560cea9a843883f', 76679],
+  './games/river/img/boat-back.png': ['bf21c738cee96ab1', 27823],
+  './games/river/img/boat-front.png': ['c8105c35d7c15664', 41048],
   './games/river/img/bud.png': ['480c643c31d3c928', 54177],
+  './games/river/img/dock.png': ['671e7b7e10c85ab7', 17570],
+  './games/river/img/duck-mama.png': ['47a50c70432728b0', 75247],
   './games/river/img/duck.png': ['32767ee4a21e7d65', 68047],
+  './games/river/img/frog-jump.png': ['245364371633e2ec', 58990],
+  './games/river/img/leaf.png': ['ceffe1a9c16b6f5d', 37358],
+  './games/river/img/log.png': ['77ae18e9a7a66e9a', 30347],
   './games/river/img/rock.png': ['5e6ca4eec31c107d', 46046],
+  './games/river/img/shovel.png': ['c399ea0a11284aa7', 38732],
+  './games/river/img/snail-hide.png': ['e571be60ba8d2cd1', 47414],
+  './games/river/img/snail.png': ['883ab16ac90373d8', 69010],
+  './games/river/img/stone-basket.png': ['25a5f10c24bfaeaf', 67127],
+  './games/river/img/stone.png': ['c9696ce828b2064a', 30206],
   './games/river/img/wheel.png': ['bf202d46823d22b5', 151864],
   './games/road/': ['4d9c51c1423db558', 14888],
   './games/scoop/': ['ef3bd908e1dde904', 14709],
