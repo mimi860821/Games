@@ -3,10 +3,10 @@
 // - 下面的 VERSION 和 FILES 由 tools/offline/build_sw.py 自動產生；新增遊戲、換圖、加錄音後跑一次即可。
 // - 新版先在背景把缺的檔案下載並核對雜湊，全部到齊才接手；中途失敗或關掉 App，舊版照常能玩，下次從斷點續傳。
 // ==== 自動產生：tools/offline/build_sw.py（請勿手改這一段） ====
-const VERSION = 'd8d55012cbd8';
+const VERSION = '5da04e495568';
 // 路徑: [內容雜湊（SHA-256 前 16 碼）, 位元組]
 const FILES = {
-  './': ['d055256a0be3e67f', 21414],
+  './': ['7ce175c79442fc87', 21642],
   './common/kid.css': ['981b9d5aee12dc17', 1559],
   './common/kid.js': ['47b42f3382986154', 8429],
   './common/vehicles.js': ['899551d6acb215c8', 9426],
@@ -38,6 +38,11 @@ const FILES = {
   './common/voice/an-say-pig.mp3': ['c6ae4fa250f8f0e8', 18852],
   './common/voice/an-say-rooster.mp3': ['b8c66be014fa95d4', 21359],
   './common/voice/an-say-sheep.mp3': ['5b56795d6ab42e60', 14463],
+  './common/voice/animal-home-01.mp3': ['0e7a1ffc54de869d', 8194],
+  './common/voice/animal-home-02.mp3': ['032cdc15d6b53183', 12164],
+  './common/voice/animal-home-03.mp3': ['8d93db63d6b07bcf', 6522],
+  './common/voice/animal-home-04.mp3': ['236a70c4c44a2e56', 12791],
+  './common/voice/animal-home-05.mp3': ['8553e257977bdf8e', 5059],
   './common/voice/aquarium-01.mp3': ['0fbe0ea57d919fdb', 12373],
   './common/voice/aquarium-02.mp3': ['36608c259699015d', 25957],
   './common/voice/aquarium-03.mp3': ['d9f95250f2163541', 6313],
@@ -143,7 +148,7 @@ const FILES = {
   './common/voice/garden-02.mp3': ['5dc9223e0a2f11b3', 6313],
   './common/voice/garden-03.mp3': ['6cb61787756a2523', 5686],
   './common/voice/garden-04.mp3': ['87e12efe2d163fc1', 29719],
-  './common/voice/list.js': ['bdd935c6b27a62d8', 27094],
+  './common/voice/list.js': ['ad63f50b99856bfe', 27273],
   './common/voice/magnet-01.mp3': ['de999b3ae2c4566d', 5477],
   './common/voice/magnet-02.mp3': ['66f187016f594b7c', 7149],
   './common/voice/magnet-03.mp3': ['04995600f5861911', 13627],
@@ -764,6 +769,20 @@ const FILES = {
   './common/voice/x-xmas-18.mp3': ['ed0d3e8f1163e552', 14254],
   './games/abc/': ['15ee0153a6a517a1', 13895],
   './games/airport/': ['cd3d064178cda420', 21869],
+  './games/animal-home/': ['032924e8e6fdb50c', 43455],
+  './games/animal-home/img/bed.png': ['0f361b6946c6b689', 21498],
+  './games/animal-home/img/cat-sit.png': ['7e259f386f788353', 64005],
+  './games/animal-home/img/cat-sleep.png': ['e92c0a09c837ba57', 57669],
+  './games/animal-home/img/dog-sit.png': ['6305523e61da82c5', 65037],
+  './games/animal-home/img/dog-sleep.png': ['33642c871d711150', 55529],
+  './games/animal-home/img/fridge-closed.png': ['4b862f9eaa73a43f', 20135],
+  './games/animal-home/img/fridge-open.png': ['ad79287b9cb88902', 26470],
+  './games/animal-home/img/lamp.png': ['bd4d5c13660b7496', 45669],
+  './games/animal-home/img/quilt.png': ['46f2c88a19a10936', 20592],
+  './games/animal-home/img/rug.png': ['8385c20348998a8a', 63795],
+  './games/animal-home/img/sofa-front.png': ['603cb0fbc7f3f398', 19551],
+  './games/animal-home/img/sofa.png': ['a609f035b5b6d3f7', 38524],
+  './games/animal-home/img/tub-front.png': ['c589b9c05a2d02f7', 45297],
   './games/animals/': ['c6adc678d927bb17', 12616],
   './games/animals/sounds/bird.mp3': ['2488ff60516fd847', 24991],
   './games/animals/sounds/cat.mp3': ['c5e1753f87f047fc', 24494],
@@ -1181,10 +1200,12 @@ const FILES = {
   './games/weather/img/sun.png': ['7b552f39b3ab50ef', 81102],
   './games/weather/img/umbrella.png': ['345019cb94118e55', 50436],
   './games/xmas/': ['1bed31ae9a3e1254', 18225],
+  './icons/covers/animal-home.png': ['4c3c09fc348e1e6f', 101664],
   './icons/covers/aquarium.png': ['46463f0e3a767480', 94806],
   './icons/covers/beach.png': ['ea178a6045532cc1', 70466],
   './icons/covers/carwash.png': ['3834f2fe3dc78bf7', 83101],
   './icons/covers/color-lab.png': ['c43b300a0f4f9fa4', 90579],
+  './icons/covers/home/animal-home.jpg': ['87f608b40ae39afc', 41547],
   './icons/covers/home/aquarium.jpg': ['89a62f2186ae580b', 32573],
   './icons/covers/home/beach.jpg': ['82ff2ebdab202211', 29489],
   './icons/covers/home/carwash.jpg': ['350a7c74207e0714', 34301],
@@ -1200,7 +1221,7 @@ const FILES = {
   './icons/icon-180.png': ['ef6ea6ea66edbbb5', 7926],
   './icons/icon-192.png': ['d76b7da3fa7cddfd', 8806],
   './icons/icon-512.png': ['eb1423f0a7deaede', 38530],
-  './index.html': ['d055256a0be3e67f', 21414],
+  './index.html': ['7ce175c79442fc87', 21642],
   './manifest.webmanifest': ['b39ca9462148ca1e', 453],
 };
 // ==== 自動產生結束 ====
