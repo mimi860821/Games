@@ -1,4 +1,4 @@
-"""把 vout/*.wav 做成 D 版本（調高音調、加快）mp3 放進 common/voice/，並寫 list.js、更新 sw.js。
+"""把 vout/*.wav 做成 D 版本（調高音調、加快）mp3 放進 common/voice/，並寫 list.js、重新產生 sw.js 離線清單。
 用法：python3 build_voice.py <wav 資料夾> <lines json ...>
 （wav 資料夾裡是 gen_batch.py 產生的 <id>.wav）"""
 import json, os, re, subprocess, sys
@@ -21,9 +21,6 @@ for i, k in keys.items():
     inv[i] = k
 lst = {k: i for i, k in inv.items() if os.path.exists(os.path.join(OUT, i + '.mp3'))}
 open(lp, 'w').write('// 自動產生：遊戲台詞 → 錄音檔（common/voice/*.mp3）\nwindow.KID_VOICE_LIST = ' + json.dumps(lst, ensure_ascii=False, indent=0) + ';\n')
-s = open(G + '/sw.js').read()
-s = re.sub(r"  './common/voice(/[^']+|\.js)',\n", '', s)
-add = "  './common/voice.js',\n  './common/voice/list.js',\n" + ''.join(f"  './common/voice/{i}.mp3',\n" for i in sorted(set(lst.values())))
-s = s.replace("  './common/kid.js',\n", "  './common/kid.js',\n" + add)
-open(G + '/sw.js', 'w').write(s)
+# 離線清單（sw.js）改由 tools/offline/build_sw.py 依實際檔案自動產生
+subprocess.run([sys.executable, os.path.join(G, 'tools', 'offline', 'build_sw.py')], check=True)
 print(len(lst), 'clips')

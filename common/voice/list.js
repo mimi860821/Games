@@ -739,5 +739,19 @@ window.KID_VOICE_LIST = {
 "小熊濕答答": "animal-home-02",
 "吹乾了": "animal-home-03",
 "晚安，做個好夢": "animal-home-04",
-"一起坐": "animal-home-05"
+"一起坐": "animal-home-05",
+"水流進來了": "beach-01",
+"開船囉": "beach-02",
+"滿滿一車沙": "beach-03",
+"沙堡蓋好囉": "beach-04",
+"螃蟹躲在這裡": "beach-05",
+"紅色加黃色，變橘色": "color-lab-01",
+"變綠色了": "color-lab-02",
+"紫色出來了": "color-lab-03",
+"顏色變淺了": "color-lab-04",
+"留下小腳印": "color-lab-05",
+"吸住了": "magnet-01",
+"排成一串了": "magnet-02",
+"車車跟過來了": "magnet-03",
+"咻，推走了": "magnet-04"
 };

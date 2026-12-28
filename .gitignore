@@ -1,2 +1,3 @@
 # 自動化測試輸出（tools/testing/run.js）
 test-output/
+__pycache__/
