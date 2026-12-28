@@ -5,7 +5,7 @@
 |任務|狀態|已交付或依據|下一位與動作|
 |---|---|---|---|
 |協作制度|V2.0 定案|[工作流程](WORKFLOW.md) · [美術規範](ART-STYLE.md)|新任務採 V2，以下小河紀錄保留首輪 PR 編號|
-|animal-home 🏠 我的動物小屋|R4 初測 [#109](https://github.com/mimi860821/Games/pull/109) b725849 操作 58/58，離線 5/5|[企劃](plans/animal-home/DESIGN.md) · [共用條件](plans/FOUR.md)|Gemini 依 [ART-GAP](https://github.com/mimi860821/Games/blob/b725849/docs/plans/animal-home/ART-GAP.md) 補四姿勢，Claude 啟用 POSE_ART|
+|animal-home 🏠 我的動物小屋|R4 模擬通過 [#109](https://github.com/mimi860821/Games/pull/109) 17c9550 操作 58/58|[企劃](plans/animal-home/DESIGN.md) · [共用條件](plans/FOUR.md)|四姿勢已驗，待家庭試玩|
 |beach 🏖️ 沙灘玩沙|R4 初測 [#108](https://github.com/mimi860821/Games/pull/108) f589d64 操作 52/52，離線 5/5|[企劃](plans/beach/DESIGN.md) · [共用條件](plans/FOUR.md)|人工聽辨 beach-03|
 |color-lab 🎨 顏色實驗室|R4 初測 [#110](https://github.com/mimi860821/Games/pull/110) 68d4eb2 操作 54/54，離線 5/5|[企劃](plans/color-lab/DESIGN.md) · [共用條件](plans/FOUR.md)|確認混色觀感與攪拌手感|
 |magnet 🧲 神奇磁鐵|R4 初測 [#107](https://github.com/mimi860821/Games/pull/107) 6282077 操作 44/44，離線 5/5|[企劃](plans/magnet/DESIGN.md) · [共用條件](plans/FOUR.md)|確認吸力與翻面手感|
@@ -15,8 +15,14 @@
 |river R4 驗收|核心玩法與五句離線播放通過|[驗收紀錄](plans/river/TEST.md)|待評估快速切換截句與實機聽感|
 |river R6 發布|已上線（main 4f016f7，CACHE v94）|[PR #97](https://github.com/mimi860821/Games/pull/97) 發布版本 1a6f3fd，主人同意發布。全站 128 組＋離線 131/131、v91→v94 升級實測通過；Pages 上 iPad／iPhone 進入、五圖、放水、離線重開、回首頁皆正常|主人已試玩並回報功能正常；Claude 待改：快速改道只播最後方向的台詞、斷流後小鴨漂回加快（R4 建議）|
 |river R5 試玩|主人回報功能正常|[紀錄](PLAYTEST.md)|未提供孩子操作細節，保留為後續觀察|
-|river 擴充|R4 需修正 [#111](https://github.com/mimi860821/Games/pull/111) b80d7bb 整合版操作 170/170，另測復原失敗|[玩法與分期](plans/river/DESIGN.md) · [驗收](plans/river/TEST.md)|Claude 修正在繞道中復原挖溝仍穿過草地，見 TEST 末段|
+|river 擴充|R4 模擬通過 [#111](https://github.com/mimi860821/Games/pull/111) 3e0de04 操作 196/196|[玩法與分期](plans/river/DESIGN.md) · [驗收](plans/river/TEST.md)|中途復原問題已修正，待家庭試玩|
 |共用工具（測試框架＋素材索引）|已上線（main 5ab57cc）|[PR #100](https://github.com/mimi860821/Games/pull/100) 驗收版本 3c54e84，Codex 第三輪 55/55 通過，主人同意發布。`tools/testing/`、`tools/assets/`、`docs/ASSET-CATALOG.md`|Codex 擴充 `specs/_monkey.js` 幼兒亂按壓力測試；加圖後跑 `python3 tools/assets/catalog.py`|
+
+### R4 第三輪｜[整合草稿 #112](https://github.com/mimi860821/Games/pull/112) 5bee3db 模擬驗收通過
+
+Chromium 模擬 iPad 橫向和 iPhone 直向，19 組 457/457。五款專項 404 項，四款基本檢查 32 項，全新安裝離線 21 項。sw.js 清單 212dd8578d32 核對通過。小河中斷問題已結案，見 [TEST](plans/river/TEST.md)。小屋圖檔與 Gemini 8ec07ea 相同，另在平板尺寸拖曳貓狗坐沙發及上床關燈，查驗四張圖的實際繪製與畫面。
+
+下方為歷史紀錄。這輪未重跑 v94 升級，未測 iOS 真機與 beach-03 人耳聽辨。#112 保留演練用，正式整合須主人同意，解完衝突再回測。
 
 ### R4 整合複驗｜[草稿 #112](https://github.com/mimi860821/Games/pull/112) b96f3d0
 
