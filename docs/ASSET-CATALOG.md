@@ -59,15 +59,15 @@
 
 ### 動物小屋（`games/animal-home/`）
 
-<!-- sheet animal-home 2b298a5f846284b0 -->
+<!-- sheet animal-home 1a8cbe66692a8e92 -->
 縮圖總覽：[assets/animal-home.jpg](assets/animal-home.jpg)
 
 | 預覽 | 檔名 | 路徑 | 尺寸 | 大小 | 透明 | 內容範圍 | 其他遊戲 | 重複 |
 |---|---|---|---|---:|---|---|---|---|
 | <img src="../games/animal-home/img/bed.png" width="48"> | bed.png | `games/animal-home/img/bed.png` | 512×512 | 21 KB | 透明（65% 透明） | 22,176,492,512 | — |  |
-| <img src="../games/animal-home/img/cat-sit.png" width="48"> | cat-sit.png | `games/animal-home/img/cat-sit.png` | 512×512 | 63 KB | 透明（65% 透明） | 85,55,450,511 | — |  |
+| <img src="../games/animal-home/img/cat-sit.png" width="48"> | cat-sit.png | `games/animal-home/img/cat-sit.png` | 512×512 | 63 KB | 透明（66% 透明） | 85,55,450,511 | — |  |
 | <img src="../games/animal-home/img/cat-sleep.png" width="48"> | cat-sleep.png | `games/animal-home/img/cat-sleep.png` | 512×512 | 56 KB | 透明（68% 透明） | 50,248,465,512 | — |  |
-| <img src="../games/animal-home/img/dog-sit.png" width="48"> | dog-sit.png | `games/animal-home/img/dog-sit.png` | 512×512 | 63 KB | 透明（64% 透明） | 64,77,451,512 | — |  |
+| <img src="../games/animal-home/img/dog-sit.png" width="48"> | dog-sit.png | `games/animal-home/img/dog-sit.png` | 512×512 | 64 KB | 透明（65% 透明） | 64,77,451,512 | — |  |
 | <img src="../games/animal-home/img/dog-sleep.png" width="48"> | dog-sleep.png | `games/animal-home/img/dog-sleep.png` | 512×512 | 54 KB | 透明（69% 透明） | 35,258,478,512 | — |  |
 | <img src="../games/animal-home/img/fridge-closed.png" width="48"> | fridge-closed.png | `games/animal-home/img/fridge-closed.png` | 512×512 | 20 KB | 透明（51% 透明） | 108,54,404,511 | — |  |
 | <img src="../games/animal-home/img/fridge-open.png" width="48"> | fridge-open.png | `games/animal-home/img/fridge-open.png` | 512×512 | 26 KB | 透明（36% 透明） | 108,54,500,511 | — |  |
