@@ -4,7 +4,7 @@
 > 縮圖總覽在 [`docs/assets/`](assets/)，每個遊戲一張（棋盤格表示透明、圖片底部對齊）；遊戲封面 `icons/covers/` 和共用 `common/` 各自一類。
 > 掃描範圍：`games/`、`common/`、`icons/covers/`。
 
-共 **322** 張圖、14 個資料夾、合計 16.8 MB。
+共 **333** 張圖、14 個資料夾、合計 17.5 MB。
 
 ## 總覽
 
@@ -23,7 +23,7 @@
 | 紅綠燈過馬路 `traffic` | 14 | 563 KB | [traffic.jpg](assets/traffic.jpg) | — |
 | 隧道猜猜看 `tunnel` | 1 | 1 KB | [tunnel.jpg](assets/tunnel.jpg) | — |
 | 天氣魔法師 `weather` | 9 | 452 KB | [weather.jpg](assets/weather.jpg) | — |
-| 遊戲封面 `icons/covers/` | 1 | 54 KB | [_covers.jpg](assets/_covers.jpg) | — |
+| 遊戲封面 `icons/covers/` | 12 | 682 KB | [_covers.jpg](assets/_covers.jpg) | 首頁 |
 
 ## 重複的圖片（內容完全相同）
 
@@ -484,10 +484,21 @@
 
 ### 遊戲封面 `icons/covers/`
 
-<!-- sheet _covers e311bb2c2c78a8ae -->
+<!-- sheet _covers 53e0bd71e93560c0 -->
 縮圖總覽：[assets/_covers.jpg](assets/_covers.jpg)
 
 | 預覽 | 檔名 | 路徑 | 尺寸 | 大小 | 透明 | 內容範圍 | 其他遊戲 | 重複 |
 |---|---|---|---|---:|---|---|---|---|
+| <img src="../icons/covers/aquarium.png" width="48"> | aquarium.png | `icons/covers/aquarium.png` | 512×512 | 93 KB | 無透明 | — | — |  |
+| <img src="../icons/covers/carwash.png" width="48"> | carwash.png | `icons/covers/carwash.png` | 512×512 | 81 KB | 無透明 | — | — |  |
 | <img src="../icons/covers/magnet.png" width="48"> | magnet.png | `icons/covers/magnet.png` | 512×512 | 54 KB | 有 alpha 但全不透明 | — | — |  |
+| <img src="../icons/covers/river.png" width="48"> | river.png | `icons/covers/river.png` | 512×512 | 115 KB | 無透明 | — | — |  |
+| <img src="../icons/covers/road.png" width="48"> | road.png | `icons/covers/road.png` | 512×512 | 79 KB | 無透明 | — | — |  |
+| <img src="../icons/covers/town.png" width="48"> | town.png | `icons/covers/town.png` | 512×512 | 77 KB | 無透明 | — | — |  |
+| <img src="../icons/covers/home/aquarium.jpg" width="48"> | aquarium.jpg | `icons/covers/home/aquarium.jpg` | 512×512 | 32 KB | 無透明 | — | 首頁 |  |
+| <img src="../icons/covers/home/carwash.jpg" width="48"> | carwash.jpg | `icons/covers/home/carwash.jpg` | 512×512 | 33 KB | 無透明 | — | 首頁 |  |
+| <img src="../icons/covers/home/magnet.jpg" width="48"> | magnet.jpg | `icons/covers/home/magnet.jpg` | 512×512 | 20 KB | 無透明 | — | 首頁 |  |
+| <img src="../icons/covers/home/river.jpg" width="48"> | river.jpg | `icons/covers/home/river.jpg` | 512×512 | 38 KB | 無透明 | — | 首頁 |  |
+| <img src="../icons/covers/home/road.jpg" width="48"> | road.jpg | `icons/covers/home/road.jpg` | 512×512 | 30 KB | 無透明 | — | 首頁 |  |
+| <img src="../icons/covers/home/town.jpg" width="48"> | town.jpg | `icons/covers/home/town.jpg` | 512×512 | 30 KB | 無透明 | — | 首頁 |  |
 

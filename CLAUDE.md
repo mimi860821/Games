@@ -23,13 +23,13 @@
   - `common/voice.js` + `common/voice/list.js` + `common/voice/*.mp3`：預錄配音，`Kid.say(字串)` 會自動找
   - `common/vehicles.js`：舊的程式畫車子（fire、carwash、road、construction、buzz 還在用）
 - 共用圖庫 `games/town/img/`（約 150 張：動物、車子、食物…），其他遊戲用 `../town/img/xxx.png` 引用
-- 只有 Claude 更新 `sw.js`。FILES 逐一列出路徑、圖片和音檔。最終驗收前同步 main，CACHE 在現行版本上加一，測試快取升級和離線重開。純文件變更不升版。（目前 main 是 games-v94）
+- 只有 Claude 更新 `sw.js`。離線清單（每個檔案的內容雜湊）由 `python3 tools/offline/build_sw.py` 自動產生，加圖、加遊戲、改程式後跑一次即可，不用手動改版本號（見 `tools/offline/README.md`）。最終驗收前同步 main 再跑一次，測試快取升級和離線重開。純文件變更不需要重新產生。
 - 首頁 🔄 按鈕可以強制更新快取（使用者看到舊版時請他按）
 
 ## 新增遊戲的清單
 1. `games/<name>/index.html`（參考現有遊戲的開頭：viewport、kid.css、kid.js、🏠 回首頁按鈕）
 2. `index.html` 加卡片
-3. `sw.js` 的 FILES 加 `./games/<name>/` 和所有圖片，CACHE +1
+3. 跑 `python3 tools/offline/build_sw.py` 更新 sw.js 離線清單（遊戲和圖片會自動收錄）
 4. `README.md` 表格加一列
 5. 台詞錄音（可以之後補）
 
