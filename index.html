@@ -146,41 +146,90 @@ main{position:relative}
   h.addEventListener('pointerdown', start); ['pointerup', 'pointerleave', 'pointercancel'].forEach(n => h.addEventListener(n, stop));
   h.addEventListener('contextmenu', e => e.preventDefault());
 })();
-// 🔄 更新：確認有網路 → 看有沒有新版的離線程式 → 把所有檔案跟網路對一次 → 重新載入
+// 🔄 更新（增量）：問網路上最新的版本號 → 跟手上的一樣就只在本機核對（幾乎不用網路）
+// → 不一樣就讓新版在背景補下載有變的檔案，全部到齊才換上並重新載入；失敗時舊版照常能玩。
 const toastEl = document.getElementById('toast');
 function toastMsg(t, ms = 1800) { toastEl.textContent = t; toastEl.classList.add('on'); clearTimeout(toastMsg.t); if (ms) toastMsg.t = setTimeout(() => toastEl.classList.remove('on'), ms); }
+const mb = b => b >= 1e5 ? `，${(b / 1e6).toFixed(1)} MB` : '';
+// 跟某個 Service Worker 要一次回覆（逾時回 null）
+function askSW(w, msg, want, ms) {
+  return new Promise(ok => {
+    if (!w) return ok(null);
+    const on = e => { if (e.data && want.includes(e.data.type)) { done(); ok(e.data); } };
+    const done = () => { clearTimeout(t); navigator.serviceWorker.removeEventListener('message', on); };
+    const t = setTimeout(() => { done(); ok(null); }, ms);
+    navigator.serviceWorker.addEventListener('message', on);
+    w.postMessage(msg);
+  });
+}
+async function latestVersion() {
+  const ac = 'AbortController' in window ? new AbortController() : null;
+  const t = ac && setTimeout(() => ac.abort(), 12000);
+  try {
+    const r = await fetch('sw.js?check=' + Date.now(), { cache: 'no-store', signal: ac && ac.signal });
+    if (!r.ok) throw 0;
+    return ((await r.text()).match(/const VERSION = '([0-9a-f]+)'/) || [])[1] || 'old';
+  } finally { clearTimeout(t); }
+}
+let updating = false;
 document.getElementById('refresh').onclick = async () => {
-  const btn = document.getElementById('refresh'); if (btn.classList.contains('spin')) return;
-  try { const r = await fetch('sw.js?check=' + Date.now(), { cache: 'no-store' }); if (!r.ok) throw 0; }
-  catch (e) { toastMsg('📵 沒有網路，等一下再試'); return; }
-  btn.classList.add('spin'); toastMsg('🔄 更新中…', 0);
-  const done = () => { toastMsg('✅ 更新好了！', 0); setTimeout(() => location.reload(), 600); };
-  if (!('serviceWorker' in navigator)) return done();
+  const btn = document.getElementById('refresh');
+  if (updating) return;                                  // 正在更新：多按不會重複開始
+  updating = true; btn.classList.add('spin');
+  const end = (msg, ms = 2200) => { updating = false; btn.classList.remove('spin'); if (msg) toastMsg(msg, ms); };
+  let latest;
+  try { latest = await latestVersion(); } catch (e) { return end('📵 沒有網路，等一下再試'); }
+  if (!('serviceWorker' in navigator)) { toastMsg('✅ 更新好了！', 0); return setTimeout(() => location.reload(), 600); }
   const reg = await navigator.serviceWorker.getRegistration();
-  if (!reg) return done();
+  if (!reg) { toastMsg('✅ 更新好了！', 0); return setTimeout(() => location.reload(), 600); }
+  toastMsg('🔄 檢查中…', 0);
+  const cur = reg.active && !reg.installing && !reg.waiting ? await askSW(reg.active, 'status', ['status'], 3000) : null;
+  // 已經是最新版：只在本機補齊缺檔
+  if (cur && cur.version && cur.version === latest) {
+    const prog = setInterval(async () => { const s = await askSW(reg.active, 'status', ['status'], 900); if (s && s.syncing && s.have < s.total) toastMsg(`🔄 補齊檔案 ${Math.floor(s.have / s.total * 100)}%`, 0); }, 800);
+    const r = await askSW(reg.active, 'refresh', ['refreshed', 'refresh-failed'], 600000);
+    clearInterval(prog);
+    if (!r || r.type === 'refresh-failed') return end('⚠️ 有檔案沒抓到，等一下再按 🔄', 3000);
+    return end(r.fetched ? `✅ 補好 ${r.fetched} 個檔案` : '✅ 已經是最新版');
+  }
   try { await reg.update(); } catch (e) {}
   const w = reg.installing || reg.waiting;
-  const ask = () => { const x = reg.installing || reg.waiting || reg.active; if (x) x.postMessage('status'); };
-  const tick = setInterval(ask, 500);
-  navigator.serviceWorker.addEventListener('message', e => {
-    if (!e.data) return;
-    if (e.data.type === 'status' && (e.data.refreshing || w) && e.data.total) toastMsg(`🔄 更新中 ${Math.floor(e.data.have / e.data.total * 100)}%`, 0);
-    if (e.data.type === 'refreshed') { clearInterval(tick); done(); }
-  });
-  if (w) navigator.serviceWorker.addEventListener('controllerchange', () => { clearInterval(tick); done(); });
-  else if (reg.active) reg.active.postMessage('refresh');
-  else { clearInterval(tick); done(); }
+  if (!w) {
+    // 舊版離線程式（v94 以前）沒有版本號：沿用舊的整批核對
+    if (cur && !cur.version) { toastMsg('🔄 更新中…', 0); await askSW(reg.active, 'refresh', ['refreshed'], 900000); toastMsg('✅ 更新好了！', 0); return setTimeout(() => location.reload(), 600); }
+    return end('⏳ 新版還在發布，過幾分鐘再按一次', 3000);
+  }
+  // 新版正在背景下載（只抓有變的檔案）
+  toastMsg('🔄 更新中…', 0);
+  let last = -1, still = Date.now();
+  const fin = (ok, msg) => { clearInterval(tick); navigator.serviceWorker.removeEventListener('message', onMsg); if (ok) { toastMsg('✅ 更新好了！', 0); setTimeout(() => location.reload(), 600); } else end(msg, 3500); };
+  const onMsg = e => {
+    const d = e.data; if (!d) return;
+    if (d.type === 'update-failed') fin(false, '⚠️ 更新沒完成，舊版還能玩，等一下再按 🔄');
+    if (d.type === 'status' && d.syncing && d.version !== (cur && cur.version) && d.total) {
+      if (d.have !== last) { last = d.have; still = Date.now(); }
+      toastMsg(`🔄 更新中 ${Math.floor(d.have / d.total * 100)}%${mb(d.bytes)}`, 0);
+    }
+  };
+  navigator.serviceWorker.addEventListener('message', onMsg);
+  navigator.serviceWorker.addEventListener('controllerchange', () => fin(true), { once: true });
+  w.addEventListener('statechange', () => { if (w.state === 'redundant') fin(false, '⚠️ 更新沒完成，舊版還能玩，等一下再按 🔄'); if (w.state === 'installed') w.postMessage('skip'); });
+  if (w.state === 'installed') w.postMessage('skip');
+  const tick = setInterval(() => {
+    w.postMessage('status');
+    if (Date.now() - still > 90000) fin(false, '⚠️ 網路太慢，更新暫停了，等一下再按 🔄'); // 90 秒沒有進度
+  }, 600);
 };
 // 離線版：註冊後在角落顯示下載進度，存好後顯示「離線也能玩」
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(reg => {
   const box = document.getElementById('offline'); let shown = false, timer;
   navigator.serviceWorker.addEventListener('message', e => {
-    if (!e.data || e.data.type !== 'status' || e.data.refreshing) return;
+    if (!e.data || e.data.type !== 'status' || e.data.refreshing || updating) return;
     const { have, total } = e.data;
     if (have >= total && reg.active && !reg.installing) {
       clearInterval(timer);
       if (shown) { box.textContent = '✅ 離線也能玩'; setTimeout(() => box.style.opacity = 0, 3000); }
-    } else { shown = true; box.style.display = 'block'; box.textContent = `⬇️ 下載離線版 ${Math.floor(have / total * 100)}%`; }
+    } else if (!reg.active || !navigator.serviceWorker.controller) { shown = true; box.style.display = 'block'; box.textContent = `⬇️ 下載離線版 ${Math.floor(have / total * 100)}%`; }
   });
   const ask = () => { const w = reg.installing || reg.waiting || reg.active; if (w) w.postMessage('status'); };
   timer = setInterval(ask, 1000); ask();
