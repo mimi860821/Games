@@ -3,10 +3,10 @@
 // - 下面的 VERSION 和 FILES 由 tools/offline/build_sw.py 自動產生；新增遊戲、換圖、加錄音後跑一次即可。
 // - 新版先在背景把缺的檔案下載並核對雜湊，全部到齊才接手；中途失敗或關掉 App，舊版照常能玩，下次從斷點續傳。
 // ==== 自動產生：tools/offline/build_sw.py（請勿手改這一段） ====
-const VERSION = '1b82212c50b0';
+const VERSION = 'd8d55012cbd8';
 // 路徑: [內容雜湊（SHA-256 前 16 碼）, 位元組]
 const FILES = {
-  './': ['54baef2db3b6be1e', 21198],
+  './': ['d055256a0be3e67f', 21414],
   './common/kid.css': ['981b9d5aee12dc17', 1559],
   './common/kid.js': ['47b42f3382986154', 8429],
   './common/vehicles.js': ['899551d6acb215c8', 9426],
@@ -45,6 +45,11 @@ const FILES = {
   './common/voice/art10-01.mp3': ['43add38b6df17c77', 4223],
   './common/voice/art10-02.mp3': ['5b76381e725b1946', 5895],
   './common/voice/band-01.mp3': ['0bd241f281285d12', 9866],
+  './common/voice/beach-01.mp3': ['7dae7d4ca1f87553', 9866],
+  './common/voice/beach-02.mp3': ['c9972c65ba064779', 5268],
+  './common/voice/beach-03.mp3': ['260fcb1ebc290f94', 9448],
+  './common/voice/beach-04.mp3': ['64ac00237df35f28', 10493],
+  './common/voice/beach-05.mp3': ['42ea3606541805c2', 9030],
   './common/voice/bedtime-01.mp3': ['3fd2df7b92cd352a', 2760],
   './common/voice/bedtime-02.mp3': ['0b2390f322135d09', 15299],
   './common/voice/bedtime-03.mp3': ['a646de2790c5ac61', 17389],
@@ -138,7 +143,7 @@ const FILES = {
   './common/voice/garden-02.mp3': ['5dc9223e0a2f11b3', 6313],
   './common/voice/garden-03.mp3': ['6cb61787756a2523', 5686],
   './common/voice/garden-04.mp3': ['87e12efe2d163fc1', 29719],
-  './common/voice/list.js': ['fcfe1f428610e614', 26942],
+  './common/voice/list.js': ['bdd935c6b27a62d8', 27094],
   './common/voice/magnet-01.mp3': ['de999b3ae2c4566d', 5477],
   './common/voice/magnet-02.mp3': ['66f187016f594b7c', 7149],
   './common/voice/magnet-03.mp3': ['04995600f5861911', 13627],
@@ -777,6 +782,16 @@ const FILES = {
   './games/baby/': ['1335d870c624de74', 18800],
   './games/band/': ['b1eb89024c781b32', 6066],
   './games/bath/': ['b06809e4766f66f7', 21312],
+  './games/beach/': ['1d2b45fba624192a', 36176],
+  './games/beach/img/bucket.png': ['1d340ee8e8183a05', 57974],
+  './games/beach/img/castle-wet.png': ['b50012d826cbbda3', 35903],
+  './games/beach/img/castle-worn.png': ['bb2bcc8af5035bdc', 28589],
+  './games/beach/img/castle.png': ['0fb54fbc59d88a72', 31183],
+  './games/beach/img/crab.png': ['4c6b81ab30da8759', 85760],
+  './games/beach/img/dump-truck-empty.png': ['bfe6778fb78fc885', 52007],
+  './games/beach/img/flag.png': ['1d122ebcfa429b43', 17780],
+  './games/beach/img/shell.png': ['35fd5e3d961bbb86', 63841],
+  './games/beach/img/spade.png': ['2742c6ea11d460fe', 37748],
   './games/bedtime/': ['6eeac11436731780', 13633],
   './games/blocks/': ['24a1f3e4d9f76f33', 11162],
   './games/blow/': ['f98945ab7f22ab25', 10805],
@@ -1167,9 +1182,11 @@ const FILES = {
   './games/weather/img/umbrella.png': ['345019cb94118e55', 50436],
   './games/xmas/': ['1bed31ae9a3e1254', 18225],
   './icons/covers/aquarium.png': ['46463f0e3a767480', 94806],
+  './icons/covers/beach.png': ['ea178a6045532cc1', 70466],
   './icons/covers/carwash.png': ['3834f2fe3dc78bf7', 83101],
   './icons/covers/color-lab.png': ['c43b300a0f4f9fa4', 90579],
   './icons/covers/home/aquarium.jpg': ['89a62f2186ae580b', 32573],
+  './icons/covers/home/beach.jpg': ['82ff2ebdab202211', 29489],
   './icons/covers/home/carwash.jpg': ['350a7c74207e0714', 34301],
   './icons/covers/home/color-lab.jpg': ['11a0c9bca61b1349', 31364],
   './icons/covers/home/magnet.jpg': ['547b7c5d1245707f', 20555],
@@ -1183,7 +1200,7 @@ const FILES = {
   './icons/icon-180.png': ['ef6ea6ea66edbbb5', 7926],
   './icons/icon-192.png': ['d76b7da3fa7cddfd', 8806],
   './icons/icon-512.png': ['eb1423f0a7deaede', 38530],
-  './index.html': ['54baef2db3b6be1e', 21198],
+  './index.html': ['d055256a0be3e67f', 21414],
   './manifest.webmanifest': ['b39ca9462148ca1e', 453],
 };
 // ==== 自動產生結束 ====
