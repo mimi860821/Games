@@ -3,10 +3,10 @@
 // - 下面的 VERSION 和 FILES 由 tools/offline/build_sw.py 自動產生；新增遊戲、換圖、加錄音後跑一次即可。
 // - 新版先在背景把缺的檔案下載並核對雜湊，全部到齊才接手；中途失敗或關掉 App，舊版照常能玩，下次從斷點續傳。
 // ==== 自動產生：tools/offline/build_sw.py（請勿手改這一段） ====
-const VERSION = '9a5a4e307be4';
+const VERSION = 'd8fdaa69de4d';
 // 路徑: [內容雜湊（SHA-256 前 16 碼）, 位元組]
 const FILES = {
-  './': ['96c9e8841fd4af2b', 20753],
+  './': ['c8cd3cd9b53fadeb', 20971],
   './common/kid.css': ['981b9d5aee12dc17', 1559],
   './common/kid.js': ['47b42f3382986154', 8429],
   './common/vehicles.js': ['899551d6acb215c8', 9426],
@@ -133,7 +133,11 @@ const FILES = {
   './common/voice/garden-02.mp3': ['5dc9223e0a2f11b3', 6313],
   './common/voice/garden-03.mp3': ['6cb61787756a2523', 5686],
   './common/voice/garden-04.mp3': ['87e12efe2d163fc1', 29719],
-  './common/voice/list.js': ['21c8666293046cf2', 26633],
+  './common/voice/list.js': ['6330eadb95e86de6', 26758],
+  './common/voice/magnet-01.mp3': ['de999b3ae2c4566d', 5477],
+  './common/voice/magnet-02.mp3': ['66f187016f594b7c', 7149],
+  './common/voice/magnet-03.mp3': ['04995600f5861911', 13627],
+  './common/voice/magnet-04.mp3': ['69f01ccf53785b46', 10910],
   './common/voice/milk-01.mp3': ['75d8ec530ff1ae8b', 21568],
   './common/voice/milk-02.mp3': ['01c94df98f5228bc', 5686],
   './common/voice/milk-03.mp3': ['0830582f18b9b2c7', 18016],
@@ -902,6 +906,13 @@ const FILES = {
   './games/garden/': ['ee34cddfd1c244c1', 13777],
   './games/laundry/': ['65b5504d9fa28eef', 19224],
   './games/lineup/': ['c06ba9bbd48de130', 20258],
+  './games/magnet/': ['71f698c4b3561b6a', 26950],
+  './games/magnet/img/bar-frame.png': ['ed685d58dda5b342', 18994],
+  './games/magnet/img/cart.png': ['317d9bf042cf25f9', 38389],
+  './games/magnet/img/iron-ring.png': ['d31069c05726ee9b', 47489],
+  './games/magnet/img/iron-star.png': ['e12dc31db64c5711', 32359],
+  './games/magnet/img/iron-tile.png': ['35c827cca84c1bb7', 23064],
+  './games/magnet/img/wood.png': ['85f29ced47f77f49', 30129],
   './games/mail/': ['1c6f6df4ca06c35c', 18831],
   './games/mama/': ['113fedb7e6a7d0c0', 7596],
   './games/match/': ['4d6cfc466193a338', 9121],
@@ -1145,16 +1156,18 @@ const FILES = {
   './icons/covers/carwash.png': ['3834f2fe3dc78bf7', 83101],
   './icons/covers/home/aquarium.jpg': ['89a62f2186ae580b', 32573],
   './icons/covers/home/carwash.jpg': ['350a7c74207e0714', 34301],
+  './icons/covers/home/magnet.jpg': ['547b7c5d1245707f', 20555],
   './icons/covers/home/river.jpg': ['bc75918701d5a17d', 39315],
   './icons/covers/home/road.jpg': ['b877010169b256a7', 30711],
   './icons/covers/home/town.jpg': ['79e6f8d8db2a9b16', 30793],
+  './icons/covers/magnet.png': ['94b33f6dd1b17270', 55259],
   './icons/covers/river.png': ['2be4569832b4f40c', 117445],
   './icons/covers/road.png': ['f4ee5eafeb8605fa', 81124],
   './icons/covers/town.png': ['785e858e16d229c9', 78515],
   './icons/icon-180.png': ['ef6ea6ea66edbbb5', 7926],
   './icons/icon-192.png': ['d76b7da3fa7cddfd', 8806],
   './icons/icon-512.png': ['eb1423f0a7deaede', 38530],
-  './index.html': ['96c9e8841fd4af2b', 20753],
+  './index.html': ['c8cd3cd9b53fadeb', 20971],
   './manifest.webmanifest': ['b39ca9462148ca1e', 453],
 };
 // ==== 自動產生結束 ====
