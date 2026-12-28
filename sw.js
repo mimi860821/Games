@@ -3,10 +3,10 @@
 // - 下面的 VERSION 和 FILES 由 tools/offline/build_sw.py 自動產生；新增遊戲、換圖、加錄音後跑一次即可。
 // - 新版先在背景把缺的檔案下載並核對雜湊，全部到齊才接手；中途失敗或關掉 App，舊版照常能玩，下次從斷點續傳。
 // ==== 自動產生：tools/offline/build_sw.py（請勿手改這一段） ====
-const VERSION = '4fb9ee5af838';
+const VERSION = '9a5a4e307be4';
 // 路徑: [內容雜湊（SHA-256 前 16 碼）, 位元組]
 const FILES = {
-  './': ['31c7474e47679b06', 19831],
+  './': ['96c9e8841fd4af2b', 20753],
   './common/kid.css': ['981b9d5aee12dc17', 1559],
   './common/kid.js': ['47b42f3382986154', 8429],
   './common/vehicles.js': ['899551d6acb215c8', 9426],
@@ -1141,10 +1141,20 @@ const FILES = {
   './games/weather/img/sun.png': ['7b552f39b3ab50ef', 81102],
   './games/weather/img/umbrella.png': ['345019cb94118e55', 50436],
   './games/xmas/': ['1bed31ae9a3e1254', 18225],
+  './icons/covers/aquarium.png': ['46463f0e3a767480', 94806],
+  './icons/covers/carwash.png': ['3834f2fe3dc78bf7', 83101],
+  './icons/covers/home/aquarium.jpg': ['89a62f2186ae580b', 32573],
+  './icons/covers/home/carwash.jpg': ['350a7c74207e0714', 34301],
+  './icons/covers/home/river.jpg': ['bc75918701d5a17d', 39315],
+  './icons/covers/home/road.jpg': ['b877010169b256a7', 30711],
+  './icons/covers/home/town.jpg': ['79e6f8d8db2a9b16', 30793],
+  './icons/covers/river.png': ['2be4569832b4f40c', 117445],
+  './icons/covers/road.png': ['f4ee5eafeb8605fa', 81124],
+  './icons/covers/town.png': ['785e858e16d229c9', 78515],
   './icons/icon-180.png': ['ef6ea6ea66edbbb5', 7926],
   './icons/icon-192.png': ['d76b7da3fa7cddfd', 8806],
   './icons/icon-512.png': ['eb1423f0a7deaede', 38530],
-  './index.html': ['31c7474e47679b06', 19831],
+  './index.html': ['96c9e8841fd4af2b', 20753],
   './manifest.webmanifest': ['b39ca9462148ca1e', 453],
 };
 // ==== 自動產生結束 ====
