@@ -3,10 +3,10 @@
 // - 下面的 VERSION 和 FILES 由 tools/offline/build_sw.py 自動產生；新增遊戲、換圖、加錄音後跑一次即可。
 // - 新版先在背景把缺的檔案下載並核對雜湊，全部到齊才接手；中途失敗或關掉 App，舊版照常能玩，下次從斷點續傳。
 // ==== 自動產生：tools/offline/build_sw.py（請勿手改這一段） ====
-const VERSION = 'd8fdaa69de4d';
+const VERSION = '1b82212c50b0';
 // 路徑: [內容雜湊（SHA-256 前 16 碼）, 位元組]
 const FILES = {
-  './': ['c8cd3cd9b53fadeb', 20971],
+  './': ['54baef2db3b6be1e', 21198],
   './common/kid.css': ['981b9d5aee12dc17', 1559],
   './common/kid.js': ['47b42f3382986154', 8429],
   './common/vehicles.js': ['899551d6acb215c8', 9426],
@@ -56,6 +56,11 @@ const FILES = {
   './common/voice/cars-01.mp3': ['116170ece35384f9', 10075],
   './common/voice/cars-02.mp3': ['6b18bcdbd2cbc42c', 13836],
   './common/voice/carwash-01.mp3': ['6da7fc7b5d54839a', 7985],
+  './common/voice/color-lab-01.mp3': ['b40e8546e67c6b90', 21359],
+  './common/voice/color-lab-02.mp3': ['338f257b4f8ff372', 6104],
+  './common/voice/color-lab-03.mp3': ['7247d668696bc2be', 9866],
+  './common/voice/color-lab-04.mp3': ['1e2ac8806b50ff36', 10910],
+  './common/voice/color-lab-05.mp3': ['278c9662d88573c2', 10910],
   './common/voice/cooking-01.mp3': ['c4c5bb382f18506d', 16971],
   './common/voice/cooking-02.mp3': ['696c393025ec82cb', 14881],
   './common/voice/cooking-03.mp3': ['d04e54f2a3ec8280', 26375],
@@ -133,7 +138,7 @@ const FILES = {
   './common/voice/garden-02.mp3': ['5dc9223e0a2f11b3', 6313],
   './common/voice/garden-03.mp3': ['6cb61787756a2523', 5686],
   './common/voice/garden-04.mp3': ['87e12efe2d163fc1', 29719],
-  './common/voice/list.js': ['6330eadb95e86de6', 26758],
+  './common/voice/list.js': ['fcfe1f428610e614', 26942],
   './common/voice/magnet-01.mp3': ['de999b3ae2c4566d', 5477],
   './common/voice/magnet-02.mp3': ['66f187016f594b7c', 7149],
   './common/voice/magnet-03.mp3': ['04995600f5861911', 13627],
@@ -782,6 +787,15 @@ const FILES = {
   './games/cake/': ['7c00967d0ac8c519', 15514],
   './games/cars/': ['6e856936a957749f', 20273],
   './games/carwash/': ['5155e3ae0e497b7d', 9873],
+  './games/color-lab/': ['af41ee39f931d9e3', 27112],
+  './games/color-lab/img/berry.png': ['01b81be34e48526c', 70620],
+  './games/color-lab/img/bottle.png': ['1a807e3167f7bc92', 22749],
+  './games/color-lab/img/bowl.png': ['cf4fc91fa891733b', 73178],
+  './games/color-lab/img/foam.png': ['c40511f1fd74a640', 48177],
+  './games/color-lab/img/print-mask.png': ['cb402646de5a08ce', 15115],
+  './games/color-lab/img/tap.png': ['c2ab83b82ee9ac8d', 44219],
+  './games/color-lab/img/toy-mask.png': ['ea2661df90dad1e9', 14234],
+  './games/color-lab/img/toy-outline.png': ['6e11f8e0714b6442', 83269],
   './games/coloring/': ['3c6e551b7c7e41ae', 15167],
   './games/coloring/fonts/noto-emoji-lines.woff2': ['82bd9165031ed796', 16488],
   './games/coloring/img/page-bus.png': ['29e4313ec4fa6a0f', 9353],
@@ -1154,8 +1168,10 @@ const FILES = {
   './games/xmas/': ['1bed31ae9a3e1254', 18225],
   './icons/covers/aquarium.png': ['46463f0e3a767480', 94806],
   './icons/covers/carwash.png': ['3834f2fe3dc78bf7', 83101],
+  './icons/covers/color-lab.png': ['c43b300a0f4f9fa4', 90579],
   './icons/covers/home/aquarium.jpg': ['89a62f2186ae580b', 32573],
   './icons/covers/home/carwash.jpg': ['350a7c74207e0714', 34301],
+  './icons/covers/home/color-lab.jpg': ['11a0c9bca61b1349', 31364],
   './icons/covers/home/magnet.jpg': ['547b7c5d1245707f', 20555],
   './icons/covers/home/river.jpg': ['bc75918701d5a17d', 39315],
   './icons/covers/home/road.jpg': ['b877010169b256a7', 30711],
@@ -1167,7 +1183,7 @@ const FILES = {
   './icons/icon-180.png': ['ef6ea6ea66edbbb5', 7926],
   './icons/icon-192.png': ['d76b7da3fa7cddfd', 8806],
   './icons/icon-512.png': ['eb1423f0a7deaede', 38530],
-  './index.html': ['c8cd3cd9b53fadeb', 20971],
+  './index.html': ['54baef2db3b6be1e', 21198],
   './manifest.webmanifest': ['b39ca9462148ca1e', 453],
 };
 // ==== 自動產生結束 ====
