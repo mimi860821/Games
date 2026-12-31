@@ -758,5 +758,9 @@ window.KID_VOICE_LIST = {
 "吸住了": "magnet-01",
 "排成一串了": "magnet-02",
 "車車跟過來了": "magnet-03",
-"咻，推走了": "magnet-04"
+"咻，推走了": "magnet-04",
+"飛高高": "block-island-01",
+"噗通": "block-island-02",
+"船開出來了": "block-island-03",
+"再蓋一次": "block-island-04"
 };
