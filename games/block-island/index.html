@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#bfe8ff">
+<link rel="manifest" href="../../manifest.webmanifest">
+<link rel="apple-touch-icon" href="../../icons/icon-180.png">
+<link rel="stylesheet" href="../../common/kid.css">
+<title>砰砰積木島</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#bfe8ff}
+#cv{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
+#home{position:absolute;left:max(12px,env(safe-area-inset-left));top:max(12px,env(safe-area-inset-top));z-index:8}
+.btn{position:absolute;z-index:8;width:72px;height:72px;font-size:38px;border-radius:50%}
+#cam{right:max(14px,env(safe-area-inset-right));top:max(14px,env(safe-area-inset-top));width:64px;height:64px;font-size:32px}
+#rebuild{right:max(16px,env(safe-area-inset-right));bottom:max(22px,calc(env(safe-area-inset-bottom) + 14px))}
+#rebuild.hint{animation:wig 1.2s ease-in-out 2}
+@keyframes wig{0%,100%{transform:rotate(0)}25%{transform:rotate(-12deg) scale(1.08)}75%{transform:rotate(12deg) scale(1.08)}}
+#nogl{display:none;position:absolute;inset:0;align-items:center;justify-content:center;flex-direction:column;font:bold 26px sans-serif;color:#24527a;text-align:center;gap:18px}
+#nogl .big{font-size:90px}
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<div id="nogl"><div class="big">🧱🚙💥</div><div>這台裝置不能顯示 3D 積木島<br>先玩別的遊戲吧</div></div>
+<a class="round emoji" id="home" href="../../" aria-label="回到遊戲選單">🏠</a>
+<button class="round emoji btn" id="cam" aria-label="切換鏡頭">🎥</button>
+<button class="round emoji btn" id="rebuild" aria-label="重新蓋積木">🧱</button>
+<script src="../../common/kid.js"></script>
+<script src="vendor/three-cannon.js"></script>
+<script>
+(() => {
+'use strict';
+// 💥 砰砰積木島：點一下讓玩具車把球射過海，打中橋腳橋會倒、小船開出來；打塔頂旗子掉下來變成船帆。
+// 企劃：docs/plans/block-island/（PR #113）。3D：Three.js r188 + cannon-es 0.20（MIT，打包在 vendor/，不連外）。
+// 沒有分數、倒數或失敗。座標：Y 向上，玩具車在 +Z 岸邊，對岸積木約在 Z=-4（約 10 公尺外）。
+const T3 = window.LIB3D, C = T3 && T3.CANNON;
+const cv = document.getElementById('cv');
+function glOK() { try { const c = document.createElement('canvas'); return !!(window.WebGLRenderingContext && (c.getContext('webgl2') || c.getContext('webgl'))); } catch (e) { return false; } }
+if (!T3 || !glOK()) { document.getElementById('nogl').style.display = 'flex'; cv.style.display = 'none'; document.getElementById('cam').style.display = document.getElementById('rebuild').style.display = 'none'; return; }
+
+const G = 9.8, STEP = 1 / 60, MUZZLE = new T3.Vector3(0, 1.25, 4.7);
+const LOWT = .9, HIGHT = 1.35;
+const reduced = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// ---------- 畫面 ----------
+const renderer = new T3.WebGLRenderer({ canvas: cv, antialias: true, powerPreference: 'high-performance' });
+renderer.outputColorSpace = T3.SRGBColorSpace;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = T3.PCFShadowMap;
+const scene = new T3.Scene(); scene.background = new T3.Color('#bfe8ff'); scene.fog = new T3.Fog('#bfe8ff', 18, 42);
+const camera = new T3.PerspectiveCamera(45, 1, .1, 120);
+scene.add(new T3.HemisphereLight('#ffffff', '#9fc9a0', 1.6));
+const sun = new T3.DirectionalLight('#fff4dc', 1.9); sun.position.set(5, 10, 6); sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024); Object.assign(sun.shadow.camera, { left: -7, right: 7, top: 7, bottom: -7, near: 1, far: 30 }); sun.shadow.bias = -.002;
+scene.add(sun);
+const Q = { dpr: Math.min(window.devicePixelRatio || 1, 2), shadows: true, low: false };
+
+const lam = c => new T3.MeshLambertMaterial({ color: c });
+function rbox(w, h, d, r, c) { const m = new T3.Mesh(new T3.RoundedBoxGeometry(w, h, d, 3, Math.min(r, w / 2, h / 2, d / 2)), lam(c)); m.castShadow = m.receiveShadow = true; return m; }
+function canvasTex(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new T3.CanvasTexture(c); t.colorSpace = T3.SRGBColorSpace; return t; }
+function starPath(g, cx, cy, r) { g.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * .45 : r; g.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); } g.closePath(); }
+const ballTex = canvasTex(256, 128, (g, w, h) => { g.fillStyle = '#2f7fe0'; g.fillRect(0, 0, w, h); g.fillStyle = '#ffffff'; g.fillRect(0, h * .46, w, h * .08); for (const x of [w * .25, w * .75]) { starPath(g, x, h * .5, h * .26); g.fill(); } });
+const flagTex = canvasTex(128, 128, (g, w, h) => { g.fillStyle = '#e8453c'; g.fillRect(0, 0, w, h); g.fillStyle = '#ffd23f'; starPath(g, w * .38, h * .5, w * .2); g.fill(); });
+
+// 海、岸、島
+const water = new T3.Mesh(new T3.PlaneGeometry(90, 90), new T3.MeshLambertMaterial({ color: '#7fd3e6' })); water.rotation.x = -Math.PI / 2; water.receiveShadow = true; scene.add(water);
+const sand = rbox(16, .7, 7, .3, '#f3e0b5'); sand.position.set(0, -.25, 8.3); scene.add(sand);
+const foam = [];
+function ring(x, z, r) { const m = new T3.Mesh(new T3.RingGeometry(r, r + .12, 40), new T3.MeshBasicMaterial({ color: '#e9fbff', transparent: true, opacity: .8 })); m.rotation.x = -Math.PI / 2; m.position.set(x, .02, z); scene.add(m); foam.push(m); return m; }
+ring(0, 4.9, 7.4).scale.set(1, .2, 1);
+const ISLES = [{ x: -2.15, w: 2.7 }, { x: 2.15, w: 2.7 }];
+for (const s of ISLES) { const m = rbox(s.w, .8, 2.4, .25, '#efd9a6'); m.position.set(s.x, -.35, -4); scene.add(m); const g = rbox(s.w - .3, .1, 2.1, .05, '#8fd16a'); g.position.set(s.x - Math.sign(s.x) * .05, .06, -4.05); scene.add(g); ring(s.x, -4, 1.55).scale.set(1, .62, 1); }
+// 遠方小島與雲
+for (const [x, z, s] of [[-7, -13, 1.6], [8, -15, 2.1], [1.5, -19, 1.3]]) { const m = new T3.Mesh(new T3.SphereGeometry(s, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), lam('#a5d98a')); m.position.set(x, -.05, z); m.scale.y = .55; scene.add(m); }
+for (const [x, y, z] of [[-6, 7, -16], [5, 8.5, -18], [-1, 9, -22]]) { const g = new T3.Group(); for (const [dx, dy, r] of [[0, 0, 1.1], [1.1, -.2, .8], [-1.1, -.25, .8]]) { const m = new T3.Mesh(new T3.SphereGeometry(r, 16, 10), new T3.MeshBasicMaterial({ color: '#ffffff' })); m.position.set(dx, dy, 0); g.add(m); } g.position.set(x, y, z); scene.add(g); }
+
+// 玩具車（橘黃履帶車＋喇叭形球筒）
+const car = new T3.Group(); scene.add(car); car.position.set(0, .05, 5.3);
+{ const body = rbox(1.25, .5, 1.25, .18, '#f39c34'); body.position.y = .55; car.add(body);
+  const top = rbox(.8, .25, .7, .1, '#ffd25a'); top.position.set(0, .88, .2); car.add(top);
+  for (const sx of [-1, 1]) { const t = rbox(.34, .38, 1.55, .17, '#5a3d2b'); t.position.set(sx * .74, .22, 0); car.add(t);
+    for (const z of [-.5, 0, .5]) { const w = new T3.Mesh(new T3.CylinderGeometry(.13, .13, .06, 16), lam('#d9d9d9')); w.rotation.z = Math.PI / 2; w.position.set(sx * .93, .22, z); car.add(w); } } }
+const barrel = new T3.Group(); barrel.position.set(0, .95, -.15); car.add(barrel);
+{ const tube = new T3.Mesh(new T3.CylinderGeometry(.36, .22, .8, 24, 1, true), new T3.MeshLambertMaterial({ color: '#ff8a2a', side: T3.DoubleSide })); tube.rotation.x = Math.PI / 2; tube.position.z = -.3; tube.castShadow = true; barrel.add(tube);
+  const lip = new T3.Mesh(new T3.TorusGeometry(.36, .05, 10, 28), lam('#ffb257')); lip.position.z = -.7; barrel.add(lip); }
+const BALL_R = .28;
+const ballGeo = new T3.SphereGeometry(BALL_R, 28, 18), ballMat = new T3.MeshLambertMaterial({ map: ballTex });
+const loaded = new T3.Mesh(ballGeo, ballMat); loaded.castShadow = true; loaded.position.set(0, .0, -.55); barrel.add(loaded);
+function aimBarrel(v) { const d = v.clone().normalize(); barrel.rotation.set(0, 0, 0); barrel.lookAt(barrel.getWorldPosition(new T3.Vector3()).sub(d)); barrel.rotateY(Math.PI); }
+
+// 浮標
+const buoy = new T3.Group(); buoy.position.set(2.1, 0, -.9); scene.add(buoy);
+{ const a = new T3.Mesh(new T3.CylinderGeometry(.22, .3, .35, 16), lam('#ff5a4a')); a.position.y = .1; buoy.add(a); const b = new T3.Mesh(new T3.CylinderGeometry(.1, .2, .3, 16), lam('#ffffff')); b.position.y = .42; buoy.add(b); const c = new T3.Mesh(new T3.SphereGeometry(.09, 10, 8), lam('#ffd23f')); c.position.y = .62; buoy.add(c); }
+
+// ---------- 物理 ----------
+const world = new C.World({ gravity: new C.Vec3(0, -G, 0) });
+world.broadphase = new C.SAPBroadphase(world); world.allowSleep = true; world.solver.iterations = 14;
+const mWood = new C.Material('wood'), mBall = new C.Material('ball'), mStatic = new C.Material('static');
+world.addContactMaterial(new C.ContactMaterial(mWood, mWood, { friction: .55, restitution: .02 }));
+world.addContactMaterial(new C.ContactMaterial(mWood, mStatic, { friction: .45, restitution: .02 }));
+world.addContactMaterial(new C.ContactMaterial(mBall, mWood, { friction: .3, restitution: .25 }));
+world.addContactMaterial(new C.ContactMaterial(mBall, mStatic, { friction: .4, restitution: .35 }));
+{ const floor = new C.Body({ mass: 0, material: mStatic }); floor.addShape(new C.Plane()); floor.quaternion.setFromEuler(-Math.PI / 2, 0, 0); floor.position.y = -1.1; world.addBody(floor);
+  for (const s of ISLES) { const b = new C.Body({ mass: 0, material: mStatic }); b.addShape(new C.Box(new C.Vec3(s.w / 2, .4, 1.2))); b.position.set(s.x, -.35, -4); world.addBody(b); b.userData = { isle: 1 }; } }
+
+// 積木配置（12 塊）：黃色橋板架在兩根橋腳上（左邊紅色粗橋腳比較凸出來、最好打），
+// 左右各一座矮塔；右塔頂的積木插著旗子。打橋腳 → 橋倒、船開出來；打塔頂 → 旗子掉下來變船帆、橋還在
+const Y0 = .05, U = .6;
+const LAYOUT = [
+  { id: 'leg', x: -1.05, y: Y0 + .9, z: -3.92, w: .56, h: 1.8, d: .86, c: '#e8453c' },
+  { id: 'rp', x: 1.05, y: Y0 + .9, z: -4, w: .5, h: 1.8, d: .62, c: '#4f9be8' },
+  { id: 'plank', x: 0, y: Y0 + 1.9, z: -4, w: 2.7, h: .2, d: .8, c: '#f7c948', mass: 1.4 },
+  { id: 'l1', x: -1.95, y: Y0 + .3, z: -4.1, w: U, h: U, d: U, c: '#4f9be8' },
+  { id: 'l2', x: -1.95, y: Y0 + .9, z: -4.1, w: U, h: U, d: U, c: '#f5c242' },
+  { id: 'topL', x: -1.95, y: Y0 + 1.5, z: -4.1, w: U, h: U, d: U, c: '#e8453c' },
+  { id: 'r1', x: 1.95, y: Y0 + .3, z: -4.1, w: U, h: U, d: U, c: '#e8453c' },
+  { id: 'r2', x: 1.95, y: Y0 + .9, z: -4.1, w: U, h: U, d: U, c: '#f5c242' },
+  { id: 'topR', x: 1.95, y: Y0 + 1.5, z: -4.1, w: U, h: U, d: U, c: '#4f9be8' },
+  { id: 'h1', x: -2.95, y: Y0 + .3, z: -4.45, w: .7, h: .6, d: .7, c: '#f5c242' },
+  { id: 'h2', x: 2.9, y: Y0 + .3, z: -4.45, w: U, h: U, d: U, c: '#4f9be8' },
+  { id: 'h3', x: 2.9, y: Y0 + .9, z: -4.45, w: U, h: U, d: U, c: '#e8453c' },
+];
+const blocks = [];   // { id, body, mesh, hy, home }
+const st = { phase: 'idle', gen: 0, shots: 0, queue: 0, camMode: reduced ? 'fixed' : 'follow', said: {}, events: [], bridgeDown: false, flagDown: false, sail: false,
+  boat: null, flag: null, ball: null, idle: 0, rebuilds: 0, splashes: 0, hits: {}, frames: 0, fps: 60, lastShotKind: null, built: 0 };
+
+function makeBlocks() {
+  for (const L of LAYOUT) {
+    const mesh = rbox(L.w, L.h, L.d, .07, L.c); mesh.userData.block = L.id; scene.add(mesh);
+    const body = new C.Body({ mass: L.mass || (L.w * L.h * L.d / (U * U * U)) * .9, material: mWood, linearDamping: .04, angularDamping: .08 });
+    body.addShape(new C.Box(new C.Vec3(L.w / 2, L.h / 2, L.d / 2))); body.position.set(L.x, L.y, L.z);
+    body.sleepSpeedLimit = .12; body.sleepTimeLimit = .5; body.userData = { block: L.id };
+    world.addBody(body); body.sleep();
+    blocks.push({ id: L.id, L, body, mesh, hy: L.h / 2, home: new T3.Vector3(L.x, L.y, L.z), pop: 0 });
+  }
+}
+const B = id => blocks.find(b => b.id === id);
+
+// 旗子（插在右塔頂）與小帆船（在橋後面，桅杆比橋板高，被橋擋住出不來）
+function flagGroup() {
+  const g = new T3.Group();
+  const pole = new T3.Mesh(new T3.CylinderGeometry(.025, .025, .9, 8), lam('#7a5333')); pole.position.y = .45; g.add(pole);
+  const sh = new T3.Shape(); sh.moveTo(0, 0); sh.lineTo(.55, .2); sh.lineTo(0, .4); sh.closePath();
+  const geo = new T3.ShapeGeometry(sh); geo.setAttribute('uv', new T3.BufferAttribute(new Float32Array([0, 0, 1, .5, 0, 1]), 2));
+  const cloth = new T3.Mesh(geo, new T3.MeshLambertMaterial({ map: flagTex, side: T3.DoubleSide })); cloth.position.set(.03, .48, 0); cloth.castShadow = true; g.add(cloth); g.userData.cloth = cloth;
+  return g;
+}
+const boatMesh = new T3.Group(); scene.add(boatMesh);
+{ const hull = rbox(.62, .32, 1.15, .14, '#ff6b5a'); hull.position.y = .08; boatMesh.add(hull); const deck = rbox(.5, .06, .95, .03, '#ffffff'); deck.position.y = .25; boatMesh.add(deck);
+  const mast = new T3.Mesh(new T3.CylinderGeometry(.035, .04, 1.85, 8), lam('#7a5333')); mast.position.y = 1.1; mast.castShadow = true; boatMesh.add(mast);
+  const sail = flagGroup(); sail.children[0].visible = false; sail.position.set(0, .95, 0); sail.scale.set(1.9, 2.2, 1.9); sail.rotation.y = Math.PI / 2; boatMesh.add(sail); boatMesh.userData.sail = sail; }
+const BOAT0 = new T3.Vector3(0, 0, -5.55), DOCK = new T3.Vector3(2.5, 0, 2.2);
+function makeBoat() {
+  const body = new C.Body({ mass: 0, type: C.Body.KINEMATIC, material: mStatic });
+  body.addShape(new C.Box(new C.Vec3(.31, .2, .58)), new C.Vec3(0, .08, 0)); body.addShape(new C.Box(new C.Vec3(.05, .95, .05)), new C.Vec3(0, 1.1, 0));
+  body.position.set(BOAT0.x, BOAT0.y, BOAT0.z); world.addBody(body);
+  st.boat = { body, st: 'stuck', clearT: 0, t: 0, path: null, yaw: 0 };
+  boatMesh.userData.sail.visible = false; boatMesh.userData.sail.scale.set(.01, .01, .01);
+}
+function makeFlag() { const g = flagGroup(); g.position.set(0, .3, 0); B('topR').mesh.add(g); st.flag = { g, st: 'on', body: null, t: 0 }; }
+
+// ---------- 重搭 ----------
+function clearAll() {
+  st.gen++;
+  for (const b of blocks) { world.removeBody(b.body); scene.remove(b.mesh); b.mesh.geometry.dispose(); }
+  blocks.length = 0;
+  if (st.boat) world.removeBody(st.boat.body);
+  if (st.flag) { if (st.flag.body) world.removeBody(st.flag.body); if (st.flag.g.parent) st.flag.g.parent.remove(st.flag.g); }
+  if (st.ball) removeBall();
+  for (const p of parts) p.life = 0;
+  st.events.length = 0; st.queue = 0; st.phase = 'idle'; st.bridgeDown = st.flagDown = st.sail = false; st.hits = {};
+}
+function build(pop) {
+  clearAll(); makeBlocks(); makeBoat(); makeFlag(); st.built++;
+  if (pop) for (const b of blocks) { b.pop = .001; b.mesh.scale.setScalar(.001); }
+  buoy.rotation.set(0, 0, 0); buoy.userData.flip = 0;
+  loaded.visible = true; aimBarrel(defaultAim().v);
+  camGoBase(true);
+}
+
+// ---------- 發射與瞄準 ----------
+function velFor(target, T) { return new T3.Vector3((target.x - MUZZLE.x) / T, (target.y - MUZZLE.y + .5 * G * T * T) / T, (target.z - MUZZLE.z) / T); }
+function legIntact() { const b = B('leg'); return b && b.body.position.distanceTo(new C.Vec3(b.home.x, b.home.y, b.home.z)) < .15; }
+function defaultAim() {
+  let tgt;
+  if (legIntact() && !st.bridgeDown) tgt = B('leg').home.clone().add(new T3.Vector3(0, -.05, .4));   // 橋腳正面中間
+  else { const p = B('plank'); tgt = p && p.body.position.y > 1 ? new T3.Vector3(p.body.position.x, p.body.position.y, p.body.position.z) : new T3.Vector3(0, .1, -3.4); }
+  return { target: tgt, T: LOWT, v: velFor(tgt, LOWT) };
+}
+// 依軌跡找第一個撞到的東西（積木、島、水面），供預覽落點與鏡頭停格時間
+const ray = new T3.Raycaster();
+function predict(v, T) {
+  const hitables = blocks.map(b => b.mesh).concat(isleMeshes);
+  let prev = MUZZLE.clone();
+  for (let t = .03; t < T * 2.2; t += .03) {
+    const p = new T3.Vector3(MUZZLE.x + v.x * t, MUZZLE.y + v.y * t - .5 * G * t * t, MUZZLE.z + v.z * t);
+    const d = p.clone().sub(prev), len = d.length(); ray.set(prev, d.normalize()); ray.far = len + BALL_R;
+    const h = ray.intersectObjects(hitables, false)[0];
+    if (h) return { point: h.point, t: t - .03 + (h.distance / len) * .03, water: false };
+    if (p.y <= 0) return { point: new T3.Vector3(p.x, 0, p.z), t, water: true };
+    prev = p;
+  }
+  return { point: prev, t: T, water: true };
+}
+const isleMeshes = []; scene.traverse(o => { if (o.isMesh && o.geometry && o.geometry.type === 'RoundedBoxGeometry' && Math.abs(o.position.z + 4) < .2 && o.position.y < 0) isleMeshes.push(o); });
+
+const balls = [];
+function removeBall() { const b = st.ball; if (!b) return; world.removeBody(b.body); scene.remove(b.mesh); st.ball = null; }
+function fire(aim) {
+  if (st.phase !== 'idle' && st.phase !== 'aim') return false;
+  hidePreview();
+  if (st.ball) removeBall();
+  const body = new C.Body({ mass: 6, material: mBall, linearDamping: .01, angularDamping: .05 }); body.addShape(new C.Sphere(BALL_R));
+  body.position.set(MUZZLE.x, MUZZLE.y, MUZZLE.z); body.velocity.set(aim.v.x, aim.v.y, aim.v.z); body.userData = { ball: 1 };
+  const mesh = new T3.Mesh(ballGeo, ballMat); mesh.castShadow = true; scene.add(mesh);
+  const pr = predict(aim.v, aim.T);
+  st.ball = { body, mesh, t: 0, first: null, water: false, pr, T: aim.T, high: aim.T > 1.1, overTop: false, gen: st.gen };
+  st.shot = st.ball;   // 這一球的紀錄（球沉下去被移除後還留著，給台詞和測試用）
+  body.addEventListener('collide', e => { const ub = e.body.userData || {}; if (st.ball && st.ball.body === body && !st.ball.first) { st.ball.first = ub.block || (ub.isle ? 'isle' : 'other'); st.ball.hitT = st.ball.t; if (ub.block) { st.hits[ub.block] = (st.hits[ub.block] || 0) + 1; st.ball.boost = { id: ub.block, v: body.velocity.clone() }; } snd.knock(); } });
+  world.addBody(body);
+  loaded.visible = false; aimBarrel(aim.v); st.recoil = 1; st.shots++; st.phase = 'flight'; st.flightT = 0; st.idle = 0;
+  snd.pop();
+  if (st.camMode === 'follow') st.cam.mode = 'follow';
+  return true;
+}
+function queueShot() { if (st.queue < 1) { st.queue = 1; st.carFlash = 1; snd.tick(); } else st.carFlash = 1; }
+
+// 預覽：三顆點加落點水圈
+const dots = [0, 1, 2].map(() => { const m = new T3.Mesh(new T3.SphereGeometry(.09, 12, 8), new T3.MeshBasicMaterial({ color: '#ffffff' })); m.visible = false; scene.add(m); return m; });
+const landRing = new T3.Mesh(new T3.RingGeometry(.28, .4, 32), new T3.MeshBasicMaterial({ color: '#24527a', transparent: true, opacity: .85, side: T3.DoubleSide, depthTest: false }));
+landRing.visible = false; landRing.renderOrder = 5; scene.add(landRing);
+function showPreview(aim) {
+  const pr = predict(aim.v, aim.T);
+  dots.forEach((m, i) => { const t = pr.t * (i + 1) / 4; m.position.set(MUZZLE.x + aim.v.x * t, MUZZLE.y + aim.v.y * t - .5 * G * t * t, MUZZLE.z + aim.v.z * t); m.visible = true; });
+  landRing.position.copy(pr.point); landRing.position.y += pr.water ? .03 : .02; landRing.lookAt(camera.position); landRing.visible = true; aimBarrel(aim.v);
+}
+function hidePreview() { dots.forEach(m => m.visible = false); landRing.visible = false; }
+
+// ---------- 觸控 ----------
+const ptr = { id: null, x0: 0, y0: 0, moved: false, aim: null };
+function scr2ndc(x, y) { const r = cv.getBoundingClientRect(); return new T3.Vector2((x - r.left) / r.width * 2 - 1, -((y - r.top) / r.height) * 2 + 1); }
+function tapAim(x, y) {
+  ray.setFromCamera(scr2ndc(x, y), camera); ray.far = 200;
+  const h = ray.intersectObjects(blocks.map(b => b.mesh), false)[0];
+  if (h) { const b = blocks.find(q => q.mesh === h.object), c = b.body.position, tgt = new T3.Vector3(c.x, c.y, c.z); const T = tgt.y > 2 ? 1.05 : LOWT; return { target: tgt, T, v: velFor(tgt, T), tapped: b.id }; }
+  return defaultAim();
+}
+function dragAim(dx, dy) {
+  const base = ptr.base, W = cv.clientWidth, H = cv.clientHeight, s = Math.min(W, H);
+  const lob = Math.max(0, Math.min(1, -dy / (s * .45)));
+  const tgt = base.target.clone(); tgt.x = Math.max(-4.5, Math.min(4.5, tgt.x + dx / s * 7)); tgt.y = Math.max(.1, base.target.y + lob * 1.9);
+  const T = LOWT + (HIGHT - LOWT) * lob;
+  return { target: tgt, T, v: velFor(tgt, T), lob };
+}
+cv.addEventListener('pointerdown', e => {
+  Kid.audio && Kid.audio(); st.idle = 0;
+  if (ptr.id !== null) return;                          // 第一指捕捉，其他指不搶
+  if (st.phase !== 'idle') { queueShot(); return; }    // 飛行中再點：亮一下，回岸後至多補一球
+  ptr.id = e.pointerId; ptr.x0 = e.clientX; ptr.y0 = e.clientY; ptr.moved = false; ptr.base = defaultAim();
+  try { cv.setPointerCapture(e.pointerId); } catch (er) {}
+});
+cv.addEventListener('pointermove', e => {
+  if (e.pointerId !== ptr.id) return;
+  const dx = e.clientX - ptr.x0, dy = e.clientY - ptr.y0;
+  if (!ptr.moved && Math.hypot(dx, dy) < 10) return;
+  ptr.moved = true; st.phase = 'aim'; ptr.aim = dragAim(dx, dy); showPreview(ptr.aim);
+});
+function endPtr(e, fireIt) {
+  if (e.pointerId !== ptr.id) return;
+  const was = ptr; ptr.id = null;
+  if (!fireIt) { cancelAim(); return; }
+  if (!was.moved) { st.phase = 'idle'; fire(tapAim(e.clientX, e.clientY)); }
+  else { st.phase = 'idle'; fire(was.aim); }
+}
+cv.addEventListener('pointerup', e => endPtr(e, true));
+cv.addEventListener('pointercancel', e => endPtr(e, false));
+function cancelAim() { ptr.id = null; ptr.aim = null; hidePreview(); if (st.phase === 'aim') st.phase = 'idle'; aimBarrel(defaultAim().v); }
+document.addEventListener('visibilitychange', () => { if (document.hidden) { cancelAim(); KidVoice && KidVoice.stop && KidVoice.stop(); } });
+window.addEventListener('pagehide', () => { KidVoice && KidVoice.stop && KidVoice.stop(); });
+
+const btnCam = document.getElementById('cam'), btnRe = document.getElementById('rebuild');
+function camIcon() { btnCam.textContent = st.camMode === 'follow' ? '🎥' : '🖼️'; }
+btnCam.addEventListener('click', () => { st.camMode = st.camMode === 'follow' ? 'fixed' : 'follow'; camIcon(); if (st.camMode === 'fixed') camGoBase(); snd.tick(); });
+btnRe.addEventListener('click', () => {
+  Kid.audio && Kid.audio();
+  if (performance.now() - (st.reT || 0) < 350) return; st.reT = performance.now();
+  build(true); st.rebuilds++; snd.build(); st.idle = 0; btnRe.classList.remove('hint');
+  const g = st.gen; setTimeout(() => { if (g === st.gen) sayOnce('再蓋一次'); }, 650);
+});
+
+// ---------- 鏡頭 ----------
+const KEY = [[0, .2, 6.2], [-1, .2, 5.2], [1, .2, 5.2], [0, 1.6, 4.6], [-3.3, 0, -4], [3.3, 0, -4], [-1.95, 2.2, -4], [1.95, 3.2, -4], [0, 2.2, -4], [0, 0, -6]].map(a => new T3.Vector3(...a));
+const BASE = { pos: new T3.Vector3(), look: new T3.Vector3() };
+function fitBase() {
+  const W = cv.clientWidth, H = cv.clientHeight, asp = W / H; camera.aspect = asp; camera.fov = asp < 1 ? 40 : 30; camera.updateProjectionMatrix();
+  const look = new T3.Vector3(0, asp < 1 ? .4 : .7, asp < 1 ? .6 : .2), dir = new T3.Vector3(0, asp < 1 ? .5 : .36, 1).normalize();
+  let lo = 4, hi = 40;
+  for (let i = 0; i < 22; i++) { const d = (lo + hi) / 2; camera.position.copy(look).addScaledVector(dir, d); camera.lookAt(look); camera.updateMatrixWorld();
+    const ok = KEY.every(p => { const q = p.clone().project(camera); return Math.abs(q.x) < .9 && q.y < .78 && q.y > -.9 && q.z < 1; }); if (ok) hi = d; else lo = d; }
+  BASE.pos.copy(look).addScaledVector(dir, hi); BASE.look.copy(look);
+}
+st.cam = { mode: 'base', pos: new T3.Vector3(), look: new T3.Vector3(), holdT: 0 };
+function camGoBase(now) { st.cam.mode = 'return'; if (now) { st.cam.pos.copy(BASE.pos); st.cam.look.copy(BASE.look); st.cam.mode = 'base'; } }
+function stepCam(dt) {
+  const c = st.cam, b = st.ball;
+  if (c.mode === 'follow' && b) {
+    const p = b.mesh.position;
+    const stopT = (b.pr ? b.pr.t : b.T) - .28;
+    if (b.first || b.water || b.t >= stopT || p.z < -1.2) c.mode = 'hold';
+    else {   // 從車後平滑往前，球留在畫面下方；鏡頭不翻滾、不跟球轉
+      const tp = new T3.Vector3(p.x * .6, Math.max(p.y + 1.7, 2.2), p.z + 4.2), tl = new T3.Vector3(p.x * .6, p.y + .35, p.z - 4);
+      const k = 1 - Math.exp(-dt * 5); c.pos.lerp(tp, k); c.look.lerp(tl, k);
+    }
+  } else if (c.mode === 'return' || c.mode === 'base') { const k = 1 - Math.exp(-dt * (c.mode === 'return' ? 3.2 : 8)); c.pos.lerp(BASE.pos, k); c.look.lerp(BASE.look, k); if (c.pos.distanceTo(BASE.pos) < .02) c.mode = 'base'; }
+  camera.position.copy(c.pos); camera.up.set(0, 1, 0); camera.lookAt(c.look);
+}
+
+// ---------- 粒子（水花）----------
+const parts = [];
+const partMesh = new T3.InstancedMesh(new T3.SphereGeometry(.08, 8, 6), new T3.MeshBasicMaterial({ color: '#ffffff' }), 60); partMesh.frustumCulled = false; scene.add(partMesh);
+for (let i = 0; i < 60; i++) parts.push({ p: new T3.Vector3(), v: new T3.Vector3(), life: 0 });
+const splashRings = [];
+function splash(x, z, big) {
+  let n = big ? 26 : 10;
+  for (const q of parts) { if (q.life > 0 || !n) continue; n--; const a = Math.random() * Math.PI * 2, s = (big ? 2.2 : 1.2) * (.4 + Math.random()); q.p.set(x, .05, z); q.v.set(Math.cos(a) * s * .5, (big ? 4 : 2.4) * (.6 + Math.random() * .6), Math.sin(a) * s * .5); q.life = 1; }
+  const r = new T3.Mesh(new T3.RingGeometry(.2, .32, 32), new T3.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: .9 })); r.rotation.x = -Math.PI / 2; r.position.set(x, .03, z); scene.add(r); splashRings.push({ m: r, t: 0 });
+  if (Math.hypot(x - buoy.position.x, z - buoy.position.z) < 3.6 && !buoy.userData.flip) buoy.userData.flip = .0001;
+}
+const M4 = new T3.Matrix4(), V0 = new T3.Vector3(), QI = new T3.Quaternion();
+function stepParts(dt) {
+  let i = 0;
+  for (const q of parts) { if (q.life > 0) { q.life -= dt * 1.1; q.v.y -= G * dt; q.p.addScaledVector(q.v, dt); if (q.p.y < 0) q.life = 0; } const s = q.life > 0 ? Math.max(.2, q.life) : 0; M4.compose(q.p, QI, V0.set(s, s, s)); partMesh.setMatrixAt(i++, M4); }
+  partMesh.instanceMatrix.needsUpdate = true;
+  for (let k = splashRings.length - 1; k >= 0; k--) { const r = splashRings[k]; r.t += dt; r.m.scale.setScalar(1 + r.t * 6); r.m.material.opacity = Math.max(0, .9 - r.t); if (r.t > .9) { scene.remove(r.m); r.m.geometry.dispose(); splashRings.splice(k, 1); } }
+}
+
+// ---------- 音效 ----------
+const snd = {
+  pop() { Kid.noise(.18, 180, .5, .02, 0, 'lowpass', 600); Kid.tone(220, .12, 'triangle', .12, .5); },
+  knock() { Kid.pluck(330 + Math.random() * 120, 'xylo', .22); },
+  plop() { Kid.noise(.45, 900, .35, .02, 0, 'lowpass', 1400); Kid.tone(520, .2, 'sine', .08, .3); },
+  tick() { Kid.tone(880, .06, 'sine', .07); },
+  build() { [523, 659, 784].forEach((f, i) => Kid.pluck(f, 'xylo', .14, i * .08)); },
+  horn() { Kid.tone(392, .25, 'square', .05, .8); Kid.tone(392, .3, 'square', .05, .8, .32); },
+  sail() { [784, 988, 1175].forEach((f, i) => Kid.pluck(f, 'bell', .1, i * .09)); },
+};
+
+// ---------- 台詞：每次進場每句最多一次；每球只選一句、等結果確定後再播；正在說就略過 ----------
+const LINES = ['船開出來了', '飛高高', '噗通', '再蓋一次'];
+const talk = { busy: false };
+function sayOnce(k) {
+  if (st.said[k] || talk.busy) return;
+  st.said[k] = 1; talk.busy = true; const done = () => { talk.busy = false; }; clearTimeout(talk.t); talk.t = setTimeout(done, 4000);
+  if (window.KidVoice && KidVoice.has(k)) KidVoice.say(k, () => Kid.say(k), done); else { Kid.say(k); talk.t = setTimeout(done, 2000); }
+}
+
+// ---------- 每一步 ----------
+const tmpV = new C.Vec3(), tmpW = new C.Vec3();
+function physicsStep() {
+  // 水的浮力與阻力：木頭浮在水面變成小浮台，球慢慢沉下去
+  for (const b of blocks) {
+    const bd = b.body; if (bd.sleepState === 2) continue;
+    const y = bd.position.y, f = Math.max(0, Math.min(1, (b.hy - y) / (2 * b.hy)));
+    if (f > 0) { bd.applyForce(tmpV.set(0, bd.mass * G * 1.75 * f, 0), bd.position); bd.velocity.scale(1 - 2.2 * STEP * f, bd.velocity); bd.angularVelocity.scale(1 - 2.6 * STEP * f, bd.angularVelocity); }
+  }
+  if (st.flag && st.flag.body) { const fb = st.flag.body; if (fb.position.y < .1) { fb.applyForce(tmpV.set(0, fb.mass * G * 1.6, 0), fb.position); fb.velocity.scale(.95, fb.velocity); } }
+  if (st.ball) { const bb = st.ball.body; if (bb.position.y < BALL_R) { const f = Math.min(1, (BALL_R - bb.position.y) / (2 * BALL_R)); bb.applyForce(tmpV.set(0, bb.mass * G * .55 * f, 0), bb.position); bb.velocity.scale(1 - 3 * STEP * f, bb.velocity); } }
+  stepBoat(STEP);
+  world.step(STEP);
+  // 玩具式的「砰」：第一個被打到的積木再沿球的方向多推一把（速度有上限），讓腳下被壓住的積木也推得出去
+  const bo = st.ball && st.ball.boost;
+  if (bo) { st.ball.boost = null; const b = B(bo.id); if (b) { const h = Math.hypot(bo.v.x, bo.v.z) || 1, sp = Math.min(5, h * .55), bd = b.body;
+    bd.wakeUp(); bd.velocity.x += bo.v.x / h * sp; bd.velocity.z += bo.v.z / h * sp; bd.velocity.y += .6; bd.angularVelocity.x += -bo.v.z / h * 1.5; bd.angularVelocity.z += bo.v.x / h * 1.5;
+    for (const o of blocks) if (o !== b && o.body.position.distanceTo(bd.position) < 1.6) o.body.wakeUp(); } }
+}
+function stepBoat(dt) {
+  const bo = st.boat; if (!bo) return;
+  const bd = bo.body;
+  if (bo.st === 'stuck') {
+    // 桅杆要過的地方（橋下）都空了，小船才出發
+    // 在每塊積木的正面取 7×5 個點，看有沒有點落在桅杆要經過的通道（積木斜靠著也算擋住）
+    let clear = true;
+    for (const b of blocks) { const L = b.L, q = b.body.quaternion, c = b.body.position;
+      for (let i = 0; i <= 6 && clear; i++) { for (let j = 0; j <= 4; j++) { tmpV.set((i / 6 - .5) * L.w, (j / 4 - .5) * L.h, 0); q.vmult(tmpV, tmpW); tmpW.vadd(c, tmpW);
+        if (Math.abs(tmpW.x) < .45 && tmpW.y > .5 && tmpW.y < 2.3 && tmpW.z > -4.8 && tmpW.z < -3.1) { clear = false; break; } } }
+      if (!clear) break; }
+    bo.clearT = clear ? bo.clearT + dt : 0; bd.velocity.set(0, 0, 0);
+    if (bo.clearT > .5) { bo.st = 'go'; bo.t = 0; st.events.push('boat'); snd.horn(); }
+  } else if (bo.st === 'go') {
+    // 直直往前開出橋下，再轉向右邊岸邊停好（運動學物體：會推開漂浮的積木，不會穿過去）
+    bo.t += dt; const sp = 1.1;
+    const p = bd.position, tgt = p.z < -1.4 ? new C.Vec3(0, 0, p.z + 1) : new C.Vec3(DOCK.x, 0, DOCK.z);
+    const dx = tgt.x - p.x, dz = tgt.z - p.z, d = Math.hypot(dx, dz);
+    if (p.z >= -1.4 && d < .08) { bo.st = 'docked'; bd.velocity.set(0, 0, 0); }
+    else { bd.velocity.set(dx / d * sp, 0, dz / d * sp); let dy = Math.atan2(dx, dz) - bo.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); bo.yaw += Math.max(-dt * 2, Math.min(dt * 2, dy)); bd.quaternion.setFromEuler(0, bo.yaw, 0); }
+  } else bd.velocity.set(0, 0, 0);
+}
+function checkFlag(dt) {
+  const f = st.flag; if (!f) return;
+  if (f.st === 'on') {
+    const b = B('topR'), p = b.body.position, up = b.mesh.up.clone().applyQuaternion(b.mesh.quaternion);
+    if (p.distanceTo(new C.Vec3(b.home.x, b.home.y, b.home.z)) > .3 || up.y < .85) {
+      // 旗子脫落：變成自己的小物體掉下去
+      const wp = f.g.getWorldPosition(new T3.Vector3()), wq = f.g.getWorldQuaternion(new T3.Quaternion());
+      b.mesh.remove(f.g); scene.add(f.g); f.g.position.copy(wp); f.g.quaternion.copy(wq);
+      const fb = new C.Body({ mass: .25, material: mWood, linearDamping: .1, angularDamping: .3 }); fb.addShape(new C.Box(new C.Vec3(.06, .45, .06)), new C.Vec3(0, .45, 0));
+      fb.position.set(wp.x, wp.y, wp.z); fb.quaternion.set(wq.x, wq.y, wq.z, wq.w); fb.velocity.copy(b.body.velocity); fb.velocity.y += 1.2; world.addBody(fb);
+      f.body = fb; f.st = 'fall'; f.t = 0; st.flagDown = true; st.events.push('flag');
+    }
+  } else if (f.st === 'fall') {
+    f.t += dt; f.g.position.copy(f.body.position); f.g.quaternion.copy(f.body.quaternion);
+    if (f.t > 1.3 || (f.body.position.y < .25 && f.t > .4)) { world.removeBody(f.body); f.body = null; f.st = 'fly'; f.t = 0; f.from = f.g.position.clone(); }
+  } else if (f.st === 'fly') {
+    // 飛到小船桅杆上變成船帆
+    f.t += dt / .9; const k = Math.min(1, f.t), to = boatMesh.position.clone().add(new T3.Vector3(0, 1.6, 0));
+    f.g.position.lerpVectors(f.from, to, k); f.g.position.y += Math.sin(k * Math.PI) * 1.2; f.g.scale.setScalar(1 - k * .7);
+    if (k >= 1) { scene.remove(f.g); f.st = 'sail'; st.sail = true; const s = boatMesh.userData.sail; s.visible = true; s.userData.grow = 0; snd.sail(); }
+  }
+}
+function settled() { for (const b of blocks) { const v = b.body.velocity, w = b.body.angularVelocity; if (b.body.sleepState !== 2 && (v.length() > .35 || w.length() > .6) && b.body.position.y > -.5) return false; } return !(st.flag && (st.flag.st === 'fall' || st.flag.st === 'fly')); }
+function stepGame(dt) {
+  const b = st.ball;
+  if (b) {
+    b.t += dt;
+    const p = b.body.position;
+    if (b.high && !b.overTop && p.y > 3.3 && p.z < -2.5) b.overTop = true;
+    if (!b.water && !b.first && p.y < .05) { b.water = true; b.first = 'water'; b.hitT = b.t; splash(p.x, p.z, true); snd.plop(); st.splashes++; }
+    else if (!b.water && b.first && p.y < .05 && b.t - b.hitT < 3) { b.water = true; splash(p.x, p.z, false); }
+    if (p.y < -.9 || b.t > 9) removeBall();
+  }
+  if (st.phase === 'flight') { st.flightT += dt; if ((b && b.first) || st.flightT > 3) { st.phase = 'watch'; st.watchT = 0; } }
+  else if (st.phase === 'watch') {
+    st.watchT += dt;
+    if ((st.watchT > 1.6 && settled()) || st.watchT > 4.5) {
+      // 這一球的結果確定了：只選一句
+      const ev = st.events.splice(0), sb = st.shot || {};
+      if (ev.includes('boat')) sayOnce('船開出來了'); else if (sb.overTop) sayOnce('飛高高'); else if (sb.first === 'water') sayOnce('噗通');
+      st.lastShot = { first: sb.first || null, events: ev };
+      st.phase = 'return'; st.returnT = 0; camGoBase();
+    }
+  } else if (st.phase === 'return') {
+    st.returnT += dt;
+    if (st.returnT > (st.camMode === 'follow' ? 1.1 : .3)) {
+      st.phase = 'idle'; if (st.ball) removeBall(); loaded.visible = true; aimBarrel(defaultAim().v);
+      if (st.queue) { st.queue = 0; const g = st.gen; setTimeout(() => { if (g === st.gen && st.phase === 'idle' && ptr.id === null) fire(defaultAim()); }, 350); }
+    }
+  }
+  // 橋板掉下來
+  const pl = B('plank'); if (pl && !st.bridgeDown && pl.body.position.y < 1.3) { st.bridgeDown = true; st.events.push('bridge'); }
+  // 船沒出發但後來的事件（例如漂走的積木）清出航道：只記事件，不補台詞
+  if (st.boat && st.boat.st !== 'stuck' && st.phase === 'idle') { const ev = st.events.indexOf('boat'); if (ev >= 0) { st.events.splice(ev, 1); sayOnce('船開出來了'); } }
+  checkFlag(dt);
+  // 靜置八秒：輕晃球筒或重搭圖示，不代玩
+  if (st.phase === 'idle' && ptr.id === null) { st.idle += dt; if (st.idle > 8) { st.idle = 0; if (st.bridgeDown || st.flagDown) btnRe.classList.add('hint'); else st.wiggle = 1; setTimeout(() => btnRe.classList.remove('hint'), 2600); } }
+}
+
+// ---------- 畫面同步 ----------
+function sync(dt, t) {
+  for (const b of blocks) {
+    b.mesh.position.copy(b.body.position); b.mesh.quaternion.copy(b.body.quaternion);
+    if (b.pop) { b.pop = Math.min(1, b.pop + dt * 3.5); const s = b.pop < 1 ? 1 + Math.sin(b.pop * Math.PI) * .15 : 1; b.mesh.scale.setScalar(Math.max(.001, b.pop * s)); if (b.pop >= 1) { b.pop = 0; b.mesh.scale.setScalar(1); } }
+  }
+  if (st.ball) { st.ball.mesh.position.copy(st.ball.body.position); st.ball.mesh.quaternion.copy(st.ball.body.quaternion); }
+  if (st.boat) { const bd = st.boat.body, bob = st.boat.st === 'stuck' ? Math.sin(t * 2) * .02 : Math.sin(t * 4) * .03; boatMesh.position.set(bd.position.x, bd.position.y + bob, bd.position.z); boatMesh.quaternion.copy(bd.quaternion); }
+  const s = boatMesh.userData.sail; if (s.visible && s.userData.grow < 1) { s.userData.grow = Math.min(1, s.userData.grow + dt * 2.5); const k = s.userData.grow; s.scale.set(1.9 * k, 2.2 * k, 1.9 * k); }
+  if (s.visible) s.userData.cloth.rotation.y = Math.sin(t * 3) * .12;
+  if (st.flag && st.flag.st === 'on') st.flag.g.userData.cloth.rotation.y = Math.sin(t * 3.2) * .25;
+  // 浮標翻身
+  const u = buoy.userData; buoy.position.y = Math.sin(t * 2.2) * .04;
+  if (u.flip) { u.flip += dt / .9; buoy.rotation.z = Math.min(1, u.flip) * Math.PI * 2; buoy.position.y += Math.sin(Math.min(1, u.flip) * Math.PI) * .5; if (u.flip >= 1) { u.flip = 0; buoy.rotation.z = 0; } }
+  // 車：後座、收到補球的閃光、靜置輕晃
+  st.recoil = Math.max(0, (st.recoil || 0) - dt * 3); car.position.z = 5.3 + Math.sin(Math.min(1, st.recoil) * Math.PI) * .22;
+  st.carFlash = Math.max(0, (st.carFlash || 0) - dt * 2.5); car.children[1].material.emissive && car.children[1].material.emissive.setRGB(st.carFlash * .6, st.carFlash * .5, 0);
+  st.wiggle = Math.max(0, (st.wiggle || 0) - dt * .8); loaded.position.y = Math.sin(st.wiggle * 18) * .05 * st.wiggle;
+  foam.forEach((m, i) => { m.material.opacity = .55 + Math.sin(t * 1.5 + i) * .25; });
+}
+
+// ---------- 主迴圈 ----------
+let acc = 0, last = performance.now(), ftAcc = 0, ftN = 0, tsec = 0;
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (document.hidden) { last = now; return; }
+  let dt = Math.min(.1, (now - last) / 1000); last = now; tsec += dt;
+  acc += dt; let n = 0; while (acc >= STEP && n < 3) { physicsStep(); acc -= STEP; n++; } if (n === 3) acc = 0;   // 每幀最多補三步
+  stepGame(dt); stepParts(dt); checkQuality(dt); sync(dt, tsec); stepCam(dt);
+  renderer.render(scene, camera); st.frames++;
+}
+// 弱裝置：先降像素比、再關陰影，目標 30 fps 以上
+function checkQuality(dt) {
+  ftAcc += dt; ftN++;
+  if (ftAcc >= 2) { st.fps = ftN / ftAcc; ftAcc = 0; ftN = 0;
+    if (st.fps < 40 && Q.dpr > 1) { Q.dpr = Math.max(1, Q.dpr - .5); resize(); }
+    else if (st.fps < 32 && Q.shadows) { Q.shadows = false; renderer.shadowMap.enabled = false; scene.traverse(o => { if (o.material) o.material.needsUpdate = true; }); } }
+}
+function resize() {
+  const W = innerWidth, H = innerHeight; renderer.setPixelRatio(Q.dpr); renderer.setSize(W, H, false); fitBase();
+  if (st.cam.mode === 'base' || st.cam.mode === 'return') { st.cam.pos.copy(BASE.pos); st.cam.look.copy(BASE.look); }
+}
+window.addEventListener('resize', () => { cancelAim(); resize(); });
+window.addEventListener('orientationchange', () => { cancelAim(); setTimeout(resize, 200); });
+
+resize(); build(false); camIcon(); camGoBase(true);
+requestAnimationFrame(frame);
+
+// 測試鉤子
+window.__island = {
+  get st() { return st; }, blocks, B, world, scene, camera, LAYOUT, fire, defaultAim, tapAim, predict, velFor, build, splash,
+  get bodies() { return world.bodies.length; }, get meshes() { let n = 0; scene.traverse(() => n++); return n; },
+  pos(name) {
+    let v;
+    if (name === 'car') v = car.position.clone().add(new T3.Vector3(0, .6, 0));
+    else if (name === 'sea') v = new T3.Vector3(-1.6, 0, 1);
+    else if (name === 'flag') v = B('topR').mesh.position.clone().add(new T3.Vector3(0, .1, 0));
+    else if (name === 'boat') v = boatMesh.position.clone();
+    else { const b = B(name); v = b ? b.mesh.position.clone() : new T3.Vector3(); }
+    camera.updateMatrixWorld(); const q = v.project(camera), r = cv.getBoundingClientRect();
+    return { x: r.left + (q.x + 1) / 2 * r.width, y: r.top + (1 - q.y) / 2 * r.height };
+  },
+};
+})();
+</script>
+</body>
+</html>

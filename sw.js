@@ -3,10 +3,10 @@
 // - 下面的 VERSION 和 FILES 由 tools/offline/build_sw.py 自動產生；新增遊戲、換圖、加錄音後跑一次即可。
 // - 新版先在背景把缺的檔案下載並核對雜湊，全部到齊才接手；中途失敗或關掉 App，舊版照常能玩，下次從斷點續傳。
 // ==== 自動產生：tools/offline/build_sw.py（請勿手改這一段） ====
-const VERSION = '11f282d5a906';
+const VERSION = '9be090c7d8bd';
 // 路徑: [內容雜湊（SHA-256 前 16 碼）, 位元組]
 const FILES = {
-  './': ['7ce175c79442fc87', 21642],
+  './': ['2e2c7c902e0acf6d', 21792],
   './common/kid.css': ['981b9d5aee12dc17', 1559],
   './common/kid.js': ['47b42f3382986154', 8429],
   './common/vehicles.js': ['899551d6acb215c8', 9426],
@@ -60,6 +60,10 @@ const FILES = {
   './common/voice/bedtime-03.mp3': ['a646de2790c5ac61', 17389],
   './common/voice/bedtime-04.mp3': ['3e6233f7e4fdf67b', 15299],
   './common/voice/bedtime-05.mp3': ['cc27e94b3f592165', 24494],
+  './common/voice/block-island-01.mp3': ['73e942d8b6a85fa8', 5895],
+  './common/voice/block-island-02.mp3': ['22f42ce513ead100', 3387],
+  './common/voice/block-island-03.mp3': ['9e7158fe34355ab7', 11955],
+  './common/voice/block-island-04.mp3': ['30c76d735ff64c89', 5686],
   './common/voice/blocks-01.mp3': ['0d648f765b84dc4f', 10493],
   './common/voice/blocks-02.mp3': ['d705b6c919b7c387', 7776],
   './common/voice/blocks-03.mp3': ['8fe7ee1ee5905bae', 13418],
@@ -148,7 +152,7 @@ const FILES = {
   './common/voice/garden-02.mp3': ['5dc9223e0a2f11b3', 6313],
   './common/voice/garden-03.mp3': ['6cb61787756a2523', 5686],
   './common/voice/garden-04.mp3': ['87e12efe2d163fc1', 29719],
-  './common/voice/list.js': ['932fe32b7e76644e', 27437],
+  './common/voice/list.js': ['a016fb2b8b2a8d28', 27571],
   './common/voice/magnet-01.mp3': ['de999b3ae2c4566d', 5477],
   './common/voice/magnet-02.mp3': ['66f187016f594b7c', 7149],
   './common/voice/magnet-03.mp3': ['04995600f5861911', 13627],
@@ -817,6 +821,8 @@ const FILES = {
   './games/beach/img/shell.png': ['35fd5e3d961bbb86', 63841],
   './games/beach/img/spade.png': ['2742c6ea11d460fe', 37748],
   './games/bedtime/': ['6eeac11436731780', 13633],
+  './games/block-island/': ['e55101271af286a2', 39667],
+  './games/block-island/vendor/three-cannon.js': ['1c42ef276052fdab', 675250],
   './games/blocks/': ['24a1f3e4d9f76f33', 11162],
   './games/blow/': ['f98945ab7f22ab25', 10805],
   './games/bubble-pop/': ['f412bb77e91e187a', 13940],
@@ -1238,7 +1244,7 @@ const FILES = {
   './icons/icon-180.png': ['ef6ea6ea66edbbb5', 7926],
   './icons/icon-192.png': ['d76b7da3fa7cddfd', 8806],
   './icons/icon-512.png': ['eb1423f0a7deaede', 38530],
-  './index.html': ['7ce175c79442fc87', 21642],
+  './index.html': ['2e2c7c902e0acf6d', 21792],
   './manifest.webmanifest': ['b39ca9462148ca1e', 453],
 };
 // ==== 自動產生結束 ====
