@@ -4,7 +4,8 @@
 
 |任務|狀態|已交付或依據|下一位與動作|
 |---|---|---|---|
-|砰砰積木島|R0 初稿，尚未派工|[五份企劃](plans/block-island/DESIGN.md)|先討論點射、落點和跟球鏡頭|
+|三方交接|已寫入 [PR #113](https://github.com/mimi860821/Games/pull/113)|[每次完成都提供轉交提示詞](WORKFLOW.md#每次完成都提供轉交提示詞)|由使用者手動轉交|
+|砰砰積木島|R0 已備，待通知開工|[五份企劃](plans/block-island/DESIGN.md)|Claude 先做原型，附橫直截圖後再評估封面|
 |舊作精進|本批已選定，待通知開工|[火車](plans/train/DESIGN.md) · [停車場](plans/parking/DESIGN.md) · [收拾玩具](plans/tidy-up/DESIGN.md)|Claude 待通知，首版沿用素材。車子排排站、吹蠟燭、公車保留原樣|
 |首頁精簡|[PR #114](https://github.com/mimi860821/Games/pull/114) 草稿|找媽媽、小寶寶、小醫生、形狀配對移至隱藏區。兩尺寸長按展開與收起通過|Claude 更新離線清單並測舊版升級，未上線|
 |協作制度|V2.0 定案|[工作流程](WORKFLOW.md) · [美術規範](ART-STYLE.md)|新任務採 V2，以下小河紀錄保留首輪 PR 編號|
