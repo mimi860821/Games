@@ -4,6 +4,8 @@
 
 |任務|狀態|已交付或依據|下一位與動作|
 |---|---|---|---|
+|砰砰積木島|R0 初稿，尚未派工|[五份企劃](plans/block-island/DESIGN.md)|先討論點射、落點和跟球鏡頭|
+|舊作精進|68 款已分組，尚未派工|[改版候選](plans/REFRESH.md)|優先討論火車、停車場與收拾玩具|
 |協作制度|V2.0 定案|[工作流程](WORKFLOW.md) · [美術規範](ART-STYLE.md)|新任務採 V2，以下小河紀錄保留首輪 PR 編號|
 |animal-home 🏠 我的動物小屋|R4 模擬通過 [#109](https://github.com/mimi860821/Games/pull/109) 17c9550 操作 58/58|[企劃](plans/animal-home/DESIGN.md) · [共用條件](plans/FOUR.md)|四姿勢已驗，待家庭試玩|
 |beach 🏖️ 沙灘玩沙|R4 初測 [#108](https://github.com/mimi860821/Games/pull/108) f589d64 操作 52/52，離線 5/5|[企劃](plans/beach/DESIGN.md) · [共用條件](plans/FOUR.md)|人工聽辨 beach-03|
