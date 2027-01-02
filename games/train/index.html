@@ -48,7 +48,40 @@ canvas{position:absolute;inset:0;width:100%;height:100%}
 .cargo{font-size:clamp(48px,min(9vw,11vh),92px);line-height:1;touch-action:none;cursor:grab;transition:transform .3s}
 .cargo.used{visibility:hidden}
 .cargo.drag{position:fixed;z-index:30;transition:none;transform:scale(1.2);pointer-events:none}
-#msg{position:absolute;left:50%;top:max(14px,env(safe-area-inset-top));transform:translateX(-50%);background:#fff;border-radius:24px;padding:10px 20px;font-size:clamp(18px,3vmin,26px);font-weight:800;box-shadow:0 4px 0 rgba(0,0,0,.08);white-space:nowrap;z-index:22;pointer-events:none}
+#msg{display:none}
+/* 路線小地圖＋大撥桿（撥桿圓球握把在上＝果園、在下＝野餐站；亮黃線一路連到目的地） */
+#map{position:absolute;z-index:7;pointer-events:none}
+#lever{position:absolute;z-index:8;width:84px;height:150px;margin:-75px 0 0 -42px;touch-action:none;cursor:grab}
+#lever .slot{position:absolute;left:34px;top:22px;width:16px;height:106px;border-radius:8px;background:#6b4a2e;box-shadow:inset 0 3px 0 rgba(0,0,0,.25)}
+#lever .stick{position:absolute;left:37px;width:10px;background:#9aa3ad;border-radius:5px;transition:top .18s,height .18s}
+#lever .knob{position:absolute;left:10px;width:64px;height:64px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ff9a8a,#ff5a5a 55%,#d63d3d);border:4px solid #5a3a22;box-sizing:border-box;box-shadow:0 5px 0 rgba(0,0,0,.2);transition:top .18s}
+#lever.up .knob{top:0}#lever.up .stick{top:32px;height:43px}
+#lever.down .knob{top:86px}#lever.down .stick{top:75px;height:43px}
+#lever .base{position:absolute;left:27px;top:64px;width:30px;height:22px;border-radius:11px;background:#ffd34d;border:3px solid #5a3a22;box-sizing:border-box}
+#lever.flip .knob{animation:pop .3s}
+@keyframes pop{50%{transform:scale(1.15)}}
+/* 目的地（出現在月台上） */
+#dest{position:absolute;left:0;right:0;z-index:6;pointer-events:none;display:none}
+#dest .prop{position:absolute;bottom:0}
+#dest img,#keep img{display:block;width:100%;height:auto}
+.press{width:var(--ps);height:calc(var(--ps)*1.05)}
+.press .frame{position:absolute;left:8%;right:8%;top:0;bottom:22%;border:calc(var(--ps)*.06) solid #8a5a32;border-bottom:0;border-radius:calc(var(--ps)*.08) calc(var(--ps)*.08) 0 0}
+.press .screw{position:absolute;left:46%;width:8%;top:-10%;height:34%;background:#9aa3ad;border-radius:4px;transition:top .25s}
+.press .wheelbar{position:absolute;left:22%;right:22%;top:-14%;height:8%;background:#5a3a22;border-radius:99px;transition:top .25s,transform .25s}
+.press .plate{position:absolute;left:18%;right:18%;top:22%;height:10%;background:#c78a4f;border:3px solid #5a3a22;border-radius:6px;transition:top .25s}
+.press .tub{position:absolute;left:10%;right:10%;bottom:0;height:30%;background:#d9a066;border:4px solid #5a3a22;border-radius:0 0 calc(var(--ps)*.12) calc(var(--ps)*.12);box-sizing:border-box}
+.press .spout{position:absolute;right:-6%;bottom:12%;width:16%;height:9%;background:#5a3a22;border-radius:0 6px 6px 0}
+.press.squeeze .plate{top:46%}.press.squeeze .screw{top:12%}.press.squeeze .wheelbar{top:8%;transform:rotate(180deg)}
+.cupbox{position:relative;width:calc(var(--ps)*.62)}
+.cupbox .juice{position:absolute;left:21%;right:21%;bottom:5%;height:0;background:rgba(255,92,60,.78);mix-blend-mode:multiply;clip-path:polygon(0 0,100% 0,93% 100%,7% 100%);transition:height .8s}
+.bite{-webkit-mask:radial-gradient(circle at 96% 34%,transparent 20%,#000 21%);mask:radial-gradient(circle at 96% 34%,transparent 20%,#000 21%)}
+.mat{position:absolute;bottom:0;height:calc(var(--ps)*.22);border-radius:10px;background:repeating-conic-gradient(#ff7a7a 0 25%,#fff 0 50%) 0 0/calc(var(--ps)*.22) calc(var(--ps)*.22);opacity:.9}
+.bearbox.chomp{animation:chomp .5s 2}
+@keyframes chomp{50%{transform:translateY(-6%) scale(1.04)}}
+.flyer{position:fixed;z-index:40;pointer-events:none;line-height:1}
+#keep{position:absolute;z-index:5;pointer-events:none;display:none}
+#keep.show{display:block;animation:pop .4s}
+.dsign{position:absolute;bottom:100%;left:50%;transform:translateX(-50%);font-size:calc(var(--ps)*.32);line-height:1;margin-bottom:4px}
 </style>
 </head>
 <body>
@@ -56,16 +89,24 @@ canvas{position:absolute;inset:0;width:100%;height:100%}
 <div id="train"></div>
 <div id="tunnel"><div class="m"></div><div class="arch" style="left:6%"></div><div class="arch" style="right:6%"></div></div>
 <div id="dock"></div>
+<div id="dest"></div>
+<div id="keep"></div>
+<canvas id="map"></canvas>
+<div id="lever" class="up" role="button" aria-label="切換路線"><div class="slot"></div><div class="stick"></div><div class="base"></div><div class="knob"></div></div>
 <div class="top"><a class="round emoji" href="../../" aria-label="回到遊戲選單">🏠</a></div>
 <div id="msg"></div>
 <script src="../../common/kid.js"></script>
 <script>
 (() => {
-const K = Kid, $ = id => document.getElementById(id), cv = $('c'), ctx = cv.getContext('2d');
-let W, H, DPR, RAIL;
-function resize() { DPR = Math.min(devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight; cv.width = W * DPR; cv.height = H * DPR; ctx.setTransform(DPR, 0, 0, DPR, 0, 0); RAIL = H * .66; $('dock').style.top = (RAIL + H * .07) + 'px'; }
-addEventListener('resize', resize); resize();
-const msg = t => $('msg').textContent = t;
+'use strict';
+// 🚂 小火車送貨（改版：小小鐵路世界）
+// 貨物可以放進任何車廂（同色仍會亮）；點車頭提早出發、裝滿自動出發。
+// 旅途中撥大撥桿選路：上＝果園（預設）、下＝野餐站。車頭過岔口就鎖定這一班，之後再撥只影響下一班。
+// 蘋果送到果園 → 壓汁機擠出果汁；送到野餐站 → 小熊接住咬一口。其他貨物照舊跳下車。
+// 所有計時都跟著畫面的遊戲時間（切到背景就停）。企劃：docs/plans/train/（PR #113）
+const K = Kid, $ = id => document.getElementById(id), cv = $('c'), ctx = cv.getContext('2d'), mc = $('map'), mx = mc.getContext('2d');
+let W, H, DPR, RAIL, MAP = null;
+const IMG = {}; for (const n of ['apple', 'bear', 'cup', 'plate', 'tree']) { IMG[n] = new Image(); IMG[n].src = `../town/img/${n}.png`; }
 const COLORS = [
   { n: '紅色', c: '#ff5a5a', items: ['🍎', '🍓', '🍅', '🚗', '🌶️', '🍒'] },
   { n: '黃色', c: '#ffcf2e', items: ['🍌', '🌽', '🐥', '⭐', '🧀', '🍋'] },
@@ -74,66 +115,193 @@ const COLORS = [
   { n: '紫色', c: '#9b6bff', items: ['🍇', '🍆', '🔮', '☂️', '🦄', '👾'] },
 ];
 const DRIVERS = ['🐻', '🐰', '🐱', '🐶', '🐼', '🐵'];
-let wagons = [], x = 0, target = 0, speed = 0, phase = 'in', wheel = 0, scroll = 0, gen = 0, journey = 0;
+const DEST = { orchard: { icon: '🍎', sign: '🌳' }, picnic: { icon: '🧺', sign: '🐻' } };
+const CAP = 2, JUNCTION = .42, JT = 8.4;      // 每節車廂兩件；岔口在路線 42% 處（約旅途第 3.5 秒）
+let wagons = [], x = 0, speed = 0, phase = 'in', wheel = 0, scroll = 0, gen = 0, journey = 0, saidTunnel = false;
+const st = { route: 'orchard', next: 'orchard', locked: false, trip: 0, departs: 0, last: null, results: [], loads: 0, drag: null, gtime: 0, said: {} };
+let timers = [];
+function later(sec, fn) { const g = gen; timers.push({ t: st.gtime + sec, fn: () => { if (g === gen) fn(); } }); }
+
+function resize() {
+  DPR = Math.min(devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight; cv.width = W * DPR; cv.height = H * DPR; ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  RAIL = H * .66; $('dock').style.top = (RAIL + H * .07) + 'px';
+  const ps = Math.max(80, Math.min(H * .2, W * .3));
+  document.documentElement.style.setProperty('--ps', ps + 'px');
+  const dt = RAIL + H * .07, dh = H - dt - Math.max(12, H * .02);
+  Object.assign($('dest').style, { top: dt + 'px', height: dh + 'px' });
+  Object.assign($('keep').style, { right: Math.max(14, W * .03) + 'px', bottom: Math.max(14, H * .02) + 'px', width: ps * .55 + 'px' });
+  layoutMap();
+}
+function layoutMap() {
+  const narrow = W < 700, pw = Math.min(560, W - (narrow ? 24 : 190)), ph = narrow ? 150 : 160, px = (W - pw) / 2, py = narrow ? 84 : 14;
+  MAP = { x: px, y: py, w: pw, h: ph, S: { x: 34, y: ph / 2 }, J: { x: pw * .44, y: ph / 2 }, O: { x: pw - 40, y: 36 }, P: { x: pw - 40, y: ph - 36 } };
+  mc.width = pw * DPR; mc.height = ph * DPR; Object.assign(mc.style, { left: px + 'px', top: py + 'px', width: pw + 'px', height: ph + 'px' });
+  mx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  Object.assign($('lever').style, { left: (px + MAP.J.x) + 'px', top: (py + MAP.J.y) + 'px' });
+}
+addEventListener('resize', resize);
 
 function build() {
   const t = $('train'); t.innerHTML = '';
-  wagons = K.shuffle(COLORS).slice(0, 3).map(col => {
+  const cols = K.shuffle(COLORS.slice(1)).slice(0, 2); cols.splice(Math.floor(Math.random() * 3), 0, COLORS[0]);   // 一定有紅色車廂，蘋果才有同色的家
+  wagons = cols.map(col => {
     const el = document.createElement('div'); el.className = 'car wagon'; el.style.setProperty('--c', col.c);
     el.innerHTML = '<div class="load emoji"></div><div class="box"></div><div class="wheel" style="left:12%"></div><div class="wheel" style="right:12%"></div><div class="couple"></div>';
-    t.appendChild(el); return { col, el, n: 0 };
+    t.appendChild(el); return { col, el, items: [] };
   });
-  const en = document.createElement('div'); en.className = 'car engine';
+  const en = document.createElement('div'); en.className = 'car engine'; en.id = 'engine';
   en.innerHTML = `<div class="boiler"></div><div class="band" style="left:calc(var(--u)*12)"></div><div class="band" style="left:calc(var(--u)*17)"></div><div class="chim"></div><div class="bell"></div><div class="light"></div><div class="cab"></div><div class="roof"></div><div class="win emoji">${K.pick(DRIVERS)}</div><div class="catcher"></div><div class="wheel" style="left:6%;width:calc(var(--u)*5);height:calc(var(--u)*5)"></div><div class="wheel" style="left:44%"></div><div class="wheel" style="left:66%"></div>`;
-  en.addEventListener('pointerdown', e => { e.preventDefault(); K.audio(); whistle(); });
+  en.addEventListener('pointerdown', e => { e.preventDefault(); K.audio(); tapEngine(); });
   t.appendChild(en);
-  // 月台上的貨物：每個車廂兩個
-  const goods = K.shuffle(wagons.flatMap(w => K.shuffle(w.col.items).slice(0, 2).map(e => ({ e, col: w.col }))));
+  // 月台上的貨物：六件，一定有一顆蘋果
+  let goods = wagons.flatMap(w => K.shuffle(w.col.items.filter(e => e !== '🍎')).slice(0, 2).map(e => ({ e, col: w.col })));
+  goods[goods.findIndex(g => g.col === COLORS[0])] = { e: '🍎', col: COLORS[0] };
+  goods = K.shuffle(goods);
   $('dock').innerHTML = '';
   goods.forEach(g => { const d = document.createElement('div'); d.className = 'cargo emoji'; d.textContent = g.e; d.addEventListener('pointerdown', ev => grab(ev, d, g)); $('dock').appendChild(d); });
 }
 function whistle() { K.tone(880, .5, 'sine', .14, 1.01); K.tone(1108, .5, 'sine', .1, 1.01); K.tone(880, .7, 'sine', .14, 1.01, .55); K.tone(1108, .7, 'sine', .1, 1.01, .55); puff(6); }
 function trainW() { return $('train').getBoundingClientRect().width; }
+const loaded = () => wagons.reduce((n, w) => n + w.items.length, 0);
 
-/* ---------- 拖貨物上車 ---------- */
+/* ---------- 拖貨物上車：任何車廂都收；同色車廂會亮 ---------- */
+function hitWagon(m) {
+  let best = null, bd = 1e9;
+  for (const w of wagons) { const b = w.el.getBoundingClientRect(); if (m.clientX > b.left - 30 && m.clientX < b.right + 30 && m.clientY > b.top - 90 && m.clientY < b.bottom + 40) { const d = Math.abs(m.clientX - (b.left + b.right) / 2); if (d < bd) { bd = d; best = w; } } }
+  if (best && best.items.length >= CAP) {   // 滿了就放進最近還有空位的車廂
+    const b0 = best.el.getBoundingClientRect(), cx = (b0.left + b0.right) / 2; let alt = null, ad = 1e9;
+    for (const w of wagons) if (w.items.length < CAP) { const b = w.el.getBoundingClientRect(), d = Math.abs((b.left + b.right) / 2 - cx); if (d < ad) { ad = d; alt = w; } }
+    best = alt;
+  }
+  return best;
+}
 function grab(ev, d, g) {
-  ev.preventDefault(); K.audio(); if (phase !== 'load' || d.classList.contains('used')) return;
-  const r = d.getBoundingClientRect(), ox = ev.clientX - r.left, oy = ev.clientY - r.top;
+  ev.preventDefault(); K.audio();
+  if (phase !== 'load' || d.classList.contains('used') || st.drag) return;   // 一次只拖一件，第二指不搶
+  const id = ev.pointerId, r = d.getBoundingClientRect(), ox = ev.clientX - r.left, oy = ev.clientY - r.top;
   const ghost = d.cloneNode(true); ghost.classList.add('drag'); document.body.appendChild(ghost); d.style.opacity = .3;
-  const move = m => { ghost.style.left = (m.clientX - ox) + 'px'; ghost.style.top = (m.clientY - oy) + 'px';
-    wagons.forEach(w => { const b = w.el.getBoundingClientRect(); w.el.classList.toggle('glow', m.clientX > b.left && m.clientX < b.right && m.clientY > b.top - 60 && m.clientY < b.bottom + 30); }); };
-  move(ev); K.tone(600, .06, 'sine', .1);
+  const glow = w => wagons.forEach(q => q.el.classList.toggle('glow', !!w && (q === w || q.col === g.col)));   // 手指下的車廂和同色車廂一起亮
+  const move = m => { if (m.pointerId !== id) return; ghost.style.left = (m.clientX - ox) + 'px'; ghost.style.top = (m.clientY - oy) + 'px'; glow(hitWagon(m) || { none: 1 }); };
+  const cleanup = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', end); removeEventListener('pointercancel', cancel); ghost.remove(); d.style.opacity = ''; wagons.forEach(q => q.el.classList.remove('glow')); st.drag = null; };
+  const cancel = m => { if (m && m.pointerId !== undefined && m.pointerId !== id) return; cleanup(); };
   const end = m => {
-    removeEventListener('pointermove', move); removeEventListener('pointerup', end); removeEventListener('pointercancel', end);
-    ghost.remove(); d.style.opacity = ''; wagons.forEach(w => w.el.classList.remove('glow'));
-    const w = wagons.find(w => { const b = w.el.getBoundingClientRect(); return m.clientX > b.left && m.clientX < b.right && m.clientY > b.top - 60 && m.clientY < b.bottom + 30; });
-    if (!w) return;
-    if (w.col !== g.col) { K.buzz(); K.say(`這是${g.col.n}的，放${g.col.n}車廂`); const right = wagons.find(x => x.col === g.col); right.el.classList.add('glow'); setTimeout(() => right.el.classList.remove('glow'), 1200); return; }
-    d.classList.add('used'); w.n++;
+    if (m.pointerId !== id) return; cleanup();
+    if (phase !== 'load') return;
+    const w = hitWagon(m); if (!w) return;
+    d.classList.add('used'); w.items.push(g.e); st.loads++;
     w.el.querySelector('.load').insertAdjacentHTML('beforeend', `<span>${g.e}</span>`);
     w.el.classList.remove('hit'); void w.el.offsetWidth; w.el.classList.add('hit');
-    K.pluck(K.rand(300, 420), 'xylo', .35); K.bingo(); K.say(g.col.n); K.vib(12);
-    if (wagons.every(w => w.n >= 2)) depart();
-    else msg('把東西放進一樣顏色的車廂 🎨');
+    K.pluck(K.rand(300, 420), 'xylo', .35); K.vib(12);
+    if (w.col === g.col) { K.bingo(); K.say(g.col.n); } else K.tone(660, .12, 'triangle', .1);
+    if (loaded() >= wagons.length * CAP) depart();
+    else nudgeEngine();
   };
-  addEventListener('pointermove', move); addEventListener('pointerup', end); addEventListener('pointercancel', end);
+  st.drag = { cancel };
+  move(ev); K.tone(600, .06, 'sine', .1);
+  addEventListener('pointermove', move); addEventListener('pointerup', end); addEventListener('pointercancel', cancel);
+}
+function nudgeEngine() { const en = $('engine'); if (!en) return; en.animate([{ transform: 'translateY(0)' }, { transform: 'translateY(-6%)' }, { transform: 'translateY(0)' }], { duration: 320 }); }
+function tapEngine() {
+  if (phase === 'load' && loaded() > 0) depart();
+  else { whistle(); }
 }
 
-/* ---------- 開車、穿過山洞、送到 ---------- */
-function depart() {
-  phase = 'go'; const my = gen; msg('出發囉！嘟嘟～ 🚂'); K.cheer(); setTimeout(() => { if (gen === my) { whistle(); K.say('裝好了！出發囉，嘟嘟'); } }, 500);
-  setTimeout(() => { if (gen === my) { phase = 'journey'; journey = 0; saidTunnel = false; } }, 1600);
+/* ---------- 撥桿：點一下切換，或上下拉 ---------- */
+const lever = $('lever');
+function showLever() { lever.classList.toggle('up', st.next === 'orchard'); lever.classList.toggle('down', st.next === 'picnic'); }
+function setNext(r) {
+  if (st.next === r) return; st.next = r; if (!st.locked) st.route = r;
+  showLever(); lever.classList.remove('flip'); void lever.offsetWidth; lever.classList.add('flip');
+  K.tone(r === 'orchard' ? 520 : 390, .09, 'square', .07); K.noise(.05, 2400, 1, .08); K.vib(10);
 }
+let lv = null;
+lever.addEventListener('pointerdown', e => { e.preventDefault(); K.audio(); if (lv) return; lv = { id: e.pointerId, y0: e.clientY, moved: false }; try { lever.setPointerCapture(e.pointerId); } catch (er) {} });
+lever.addEventListener('pointermove', e => { if (!lv || e.pointerId !== lv.id) return; const dy = e.clientY - lv.y0; if (Math.abs(dy) > 16) { lv.moved = true; setNext(dy < 0 ? 'orchard' : 'picnic'); } });
+lever.addEventListener('pointerup', e => { if (!lv || e.pointerId !== lv.id) return; if (!lv.moved) setNext(st.next === 'orchard' ? 'picnic' : 'orchard'); lv = null; });
+lever.addEventListener('pointercancel', () => { lv = null; });
+
+/* ---------- 開車、岔口、山洞、送到 ---------- */
+function depart() {
+  if (phase !== 'load') return;   // 防連按／滿載同時觸發
+  phase = 'go'; st.departs++; $('dock').style.visibility = 'hidden';   // 沒裝的貨留在月台，等下一班再換新的 st.trip++; st.locked = false; st.route = st.next;
+  if (st.drag) st.drag.cancel();
+  K.cheer(); later(.5, () => { whistle(); K.say('裝好了！出發囉，嘟嘟'); });
+  later(1.6, () => { phase = 'journey'; journey = 0; saidTunnel = false; });
+}
+function progress() { return phase === 'journey' || phase === 'slow' ? Math.min(1, journey / JT) : phase === 'arrive' || phase === 'out' ? 1 : 0; }
 function arrive() {
-  phase = 'arrive'; const my = gen; msg('送到了！🎉');
-  K.say('送到了！謝謝小火車'); whistle(); K.party();
-  // 貨物跳下車
-  wagons.forEach((w, i) => w.el.querySelectorAll('.load span').forEach((s, j) => { const r = s.getBoundingClientRect(); setTimeout(() => { s.style.visibility = 'hidden'; K.fx(s.textContent, r.left + r.width / 2, r.top + r.height / 2, { vx: K.rand(-120, 120), vy: -420, g: 900, life: 1.4, size: r.height }); K.pluck(600 + i * 120 + j * 60, 'xylo', .25); }, 400 + (i * 2 + j) * 220); }));
-  setTimeout(() => { if (gen === my) { phase = 'out'; } }, 3200);
+  phase = 'arrive'; $('tunnel').style.display = 'none';
+  K.say('送到了！謝謝小火車'); whistle();
+  const dest = st.route, list = [];
+  wagons.forEach(w => w.el.querySelectorAll('.load span').forEach(s => list.push(s)));
+  st.results = [];
+  list.forEach((s, i) => later(.6 + i * .75, () => unload(s, dest)));
+  later(.6 + list.length * .75 + 1.6, () => { K.party(); });
+  later(.6 + list.length * .75 + 3, () => { phase = 'out'; });
+}
+function rectOf(el) { return el.getBoundingClientRect(); }
+function fly(s, to, { ms = 650, size, done } = {}) {
+  const r = rectOf(s), f = document.createElement('div'); f.className = 'flyer emoji'; f.textContent = s.textContent;
+  const sz = size || r.height; Object.assign(f.style, { left: r.left + 'px', top: r.top + 'px', fontSize: r.height + 'px' });
+  document.body.appendChild(f); s.style.visibility = 'hidden';
+  const dx = to.x - (r.left + r.width / 2), dy = to.y - (r.top + r.height / 2), k = sz / r.height;
+  f.animate([{ transform: 'translate(0,0)' }, { transform: `translate(${dx * .5}px,${dy * .5 - 120}px) scale(${(1 + k) / 2})`, offset: .5 }, { transform: `translate(${dx}px,${dy}px) scale(${k})` }], { duration: ms, easing: 'ease-in-out', fill: 'forwards' });
+  later(ms / 1000, () => { f.remove(); done && done(); });
+  setTimeout(() => f.remove(), ms + 3000);
+}
+function center(el, fy = .5) { const b = rectOf(el); return { x: b.left + b.width / 2, y: b.top + b.height * fy }; }
+function unload(s, dest) {
+  const e = s.textContent, ui = destUI;
+  if (e === '🍎' && dest === 'orchard') {
+    // 蘋果 → 壓汁機 → 果汁
+    fly(s, center(ui.press, .3), { size: ui.ps * .35, done: () => {
+      ui.press.classList.add('squeeze'); K.noise(.35, 500, .8, .16); K.tone(180, .3, 'sawtooth', .06, .6);
+      later(.45, () => { ui.press.classList.remove('squeeze'); st.juice = Math.min(1, (st.juice || 0) + .6); ui.juice.style.height = (st.juice * 62) + '%'; K.pluck(880, 'bell', .2); K.pluck(1175, 'bell', .16, .12); });
+      st.results.push('juice'); st.last = 'juice';
+    } });
+  } else if (e === '🍎' && dest === 'picnic') {
+    // 蘋果 → 小熊接住咬一口 → 放到盤子上
+    fly(s, center(ui.bear, .35), { size: ui.ps * .3, done: () => {
+      ui.bear.classList.remove('chomp'); void ui.bear.offsetWidth; ui.bear.classList.add('chomp'); K.noise(.12, 3200, 1.4, .12); later(.25, () => K.noise(.12, 3000, 1.4, .1));
+      const a = document.createElement('img'); a.src = IMG.apple.src; a.className = 'bite'; a.alt = ''; a.style.cssText = `position:absolute;width:${ui.ps * .32}px;left:${ui.ps * .09}px;bottom:${ui.ps * .12}px`;
+      ui.plate.appendChild(a); st.results.push('bite'); st.last = 'plate'; K.pluck(660, 'xylo', .2, .4);
+    } });
+  } else {
+    // 其他貨物：跳下車（通用卸貨）
+    const r = rectOf(s); s.style.visibility = 'hidden';
+    K.fx(e, r.left + r.width / 2, r.top + r.height / 2, { vx: K.rand(-120, 120), vy: -420, g: 900, life: 1.4, size: r.height });
+    K.pluck(600 + Math.random() * 300, 'xylo', .25); st.results.push('drop');
+  }
+}
+// 目的地的道具放在月台上（火車停在上面的鐵軌）
+let destUI = null;
+function showDest(dest) {
+  const box = $('dest'); box.innerHTML = ''; box.style.display = 'block';
+  const ps = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ps'));
+  const ui = { ps };
+  if (dest === 'orchard') {
+    box.insertAdjacentHTML('beforeend', `<div class="prop press" style="left:calc(50% - ${ps * .85}px)"><div class="dsign emoji">🌳</div><div class="frame"></div><div class="screw"></div><div class="wheelbar"></div><div class="plate"></div><div class="tub"></div><div class="spout"></div></div>
+      <div class="prop cupbox" style="left:calc(50% + ${ps * .3}px)"><img src="${IMG.cup.src}" alt=""><div class="juice"></div></div>`);
+    ui.press = box.querySelector('.press'); ui.juice = box.querySelector('.juice'); st.juice = 0;
+  } else {
+    box.insertAdjacentHTML('beforeend', `<div class="mat" style="left:calc(50% - ${ps * 1.1}px);width:${ps * 2.2}px"></div>
+      <div class="prop bearbox" style="left:calc(50% - ${ps * .95}px);width:${ps * .9}px"><div class="dsign emoji">🧺</div><img src="${IMG.bear.src}" alt=""></div>
+      <div class="prop platebox" style="left:calc(50% + ${ps * .15}px);width:${ps * .75}px;height:${ps * .5}px"><img src="${IMG.plate.src}" alt="" style="position:absolute;bottom:0"></div>`);
+    ui.bear = box.querySelector('.bearbox'); ui.plate = box.querySelector('.platebox');
+  }
+  destUI = ui;
+}
+// 上一班留下的果汁杯或野餐盤，放在月台角落
+function showKeep() {
+  const k = $('keep'); k.innerHTML = ''; k.className = '';
+  if (st.last === 'juice') k.innerHTML = `<div class="cupbox" style="width:100%"><img src="${IMG.cup.src}" alt=""><div class="juice" style="height:55%;transition:none"></div></div>`;
+  else if (st.last === 'plate') k.innerHTML = `<div style="position:relative"><img src="${IMG.plate.src}" alt=""><img src="${IMG.apple.src}" alt="" class="bite" style="position:absolute;width:55%;left:22%;bottom:18%"></div>`;
+  if (st.last) { void k.offsetWidth; k.className = 'show'; }
 }
 function newTrain() {
-  gen++; build(); phase = 'in'; x = -trainW() - 40; scroll = 0; $('tunnel').style.display = 'none';
-  msg('小火車來了！'); whistle();
+  gen++; timers = []; build(); $('dock').style.visibility = ''; phase = 'in'; x = -trainW() - 40; scroll = 0; $('tunnel').style.display = 'none';
+  $('dest').style.display = 'none'; $('dest').innerHTML = ''; destUI = null;
+  st.locked = false; st.route = st.next; showLever(); showKeep(); whistle();
 }
 
 /* ---------- 煙 ---------- */
@@ -146,44 +314,91 @@ function puff(n = 1) {
   }
 }
 
+/* ---------- 路線小地圖：亮黃線＝這班要去的路 ---------- */
+function drawMap(t) {
+  const M = MAP, g = mx; g.clearRect(0, 0, M.w, M.h);
+  g.fillStyle = 'rgba(255,255,255,.82)'; g.strokeStyle = '#5a3a22'; g.lineWidth = 3; g.beginPath(); g.roundRect(2, 2, M.w - 4, M.h - 4, 22); g.fill(); g.stroke();
+  const br = k => k === 'orchard' ? M.O : M.P;
+  const line = (a, b, c, w, dash) => { g.strokeStyle = c; g.lineWidth = w; g.setLineDash(dash || []); g.lineCap = 'round'; g.beginPath(); g.moveTo(a.x, a.y);
+    if (b !== M.J && a === M.J) g.bezierCurveTo(a.x + 60, a.y, b.x - 90, b.y, b.x - 26, b.y); else g.lineTo(b.x, b.y); g.stroke(); g.setLineDash([]); };
+  // 底下灰色軌道
+  for (const k of ['orchard', 'picnic']) line(M.J, br(k), '#b9b0a4', 12);
+  line(M.S, M.J, '#b9b0a4', 12);
+  // 亮線：這班的路（鎖定後仍亮）；下一班預選不同時，另一條用虛線閃
+  const glow = (a, b) => { line(a, b, 'rgba(255,211,77,.45)', 22); line(a, b, '#ffc21a', 10); };
+  glow(M.S, M.J); glow(M.J, br(st.route));
+  if (st.locked && st.next !== st.route) line(M.J, br(st.next), `rgba(255,255,255,${.5 + .5 * Math.sin(t * 6)})`, 6, [10, 10]);
+  // 站和目的地圖示
+  g.font = '30px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText('🏠', M.S.x, M.S.y - 2);
+  for (const k of ['orchard', 'picnic']) { const p = br(k), on = st.route === k;
+    g.fillStyle = on ? '#fff3c4' : '#eee'; g.strokeStyle = on ? '#ffb000' : '#bbb'; g.lineWidth = on ? 5 : 3; g.beginPath(); g.arc(p.x, p.y, 27, 0, Math.PI * 2); g.fill(); g.stroke();
+    if (k === 'orchard' && IMG.tree.complete) g.drawImage(IMG.tree, p.x - 24, p.y - 26, 48, 48); else if (k === 'picnic' && IMG.bear.complete) g.drawImage(IMG.bear, p.x - 24, p.y - 25, 48, 48);
+    g.font = '18px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif'; g.fillText(k === 'orchard' ? '🍎' : '🧺', p.x + 20, p.y + 18); }
+  // 小火車在地圖上的位置
+  const pr = progress(); let q;
+  if (pr <= JUNCTION) { const k = pr / JUNCTION; q = { x: M.S.x + (M.J.x - M.S.x) * k, y: M.S.y }; }
+  else { const k = (pr - JUNCTION) / (1 - JUNCTION), b = br(st.route), a = M.J, c1 = { x: a.x + 60, y: a.y }, c2 = { x: b.x - 90, y: b.y }, e = { x: b.x - 26, y: b.y }, u = 1 - k;
+    q = { x: u * u * u * a.x + 3 * u * u * k * c1.x + 3 * u * k * k * c2.x + k * k * k * e.x, y: u * u * u * a.y + 3 * u * u * k * c1.y + 3 * u * k * k * c2.y + k * k * k * e.y }; }
+  g.fillStyle = '#ff5a5a'; g.strokeStyle = '#5a3a22'; g.lineWidth = 3; g.beginPath(); g.roundRect(q.x - 17, q.y - 13, 34, 26, 8); g.fill(); g.stroke();
+  g.font = '20px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif'; g.fillText('🚂', q.x, q.y + 1);
+  if (st.locked) { g.font = '18px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif'; g.fillText('🔒', M.J.x + 2, M.J.y + 30); }
+}
+
 /* ---------- 畫面 ---------- */
-let lastT = performance.now(), chug = 0, saidTunnel = false;
+let lastT = performance.now(), chug = 0;
 function frame(now) {
   requestAnimationFrame(frame);
-  const dt = Math.min(.05, (now - lastT) / 1000); lastT = now; const t = now / 1000;
+  const dt = Math.min(.05, (now - lastT) / 1000); lastT = now; if (document.hidden) return;
+  st.gtime += dt; const t = st.gtime;
+  for (let i = timers.length - 1; i >= 0; i--) if (timers[i].t <= t) { const f = timers[i].fn; timers.splice(i, 1); f(); }
   const tw = trainW(), center = (W - tw) / 2;
   let v = 0; // 這一格的速度（px/秒），用來轉輪子、捲背景
-  if (phase === 'in') { const nx = x + Math.max(40, (center - x) * 2.2) * dt; v = nx - x; x = Math.min(center, nx); if (x >= center - 1) { x = center; phase = 'load'; msg('把東西放進一樣顏色的車廂 🎨'); K.say('把東西放進一樣顏色的車廂'); } v /= dt; }
+  if (phase === 'in') { const nx = x + Math.max(40, (center - x) * 2.2) * dt; v = (nx - x) / dt; x = Math.min(center, nx); if (x >= center - 1) { x = center; phase = 'load'; } }
   else if (phase === 'journey') {
     journey += dt; v = Math.min(700, 120 + journey * 260); scroll += v * dt;
-    // 山洞：從右邊開過來蓋住火車
-    const tn = $('tunnel'), tunW = tw + W * .3, tunH = H * .34;
-    const tx = W - (journey - 1.2) * 520;
-    if (journey > 1.2 && tx > -tunW) { tn.style.display = 'block'; tn.style.width = tunW + 'px'; tn.style.height = tunH + 'px'; tn.style.left = tx + 'px'; tn.style.top = (RAIL - tunH) + 'px'; if (!saidTunnel && tx < W / 2) { saidTunnel = true; K.say('進山洞囉！'); } }
+    if (!st.locked && journey / JT >= JUNCTION) { st.locked = true; K.noise(.08, 1800, 1, .1); K.tone(300, .08, 'square', .05); }   // 車頭過岔口：這一班鎖定
+    // 山洞：過了岔口才從右邊開過來蓋住火車
+    const tn = $('tunnel'), tunW = tw + W * .3, tunH = H * .34, tx = W - (journey - 3.9) * 700;
+    if (journey > 3.9 && tx > -tunW) { tn.style.display = 'block'; tn.style.width = tunW + 'px'; tn.style.height = tunH + 'px'; tn.style.left = tx + 'px'; tn.style.top = (RAIL - tunH) + 'px'; if (!saidTunnel && tx < W / 2) { saidTunnel = true; K.say('進山洞囉！'); } }
     else tn.style.display = 'none';
-    if (journey > 6) { phase = 'slow'; }
-  } else if (phase === 'slow') { v = Math.max(0, 700 - (journey - 6) * 450); journey += dt; scroll += v * dt; if (v <= 0) arrive(); }
+    if (journey > 6.8) { phase = 'slow'; $('tunnel').style.display = 'none'; showDest(st.route); }
+  } else if (phase === 'slow') { v = Math.max(0, 700 - (journey - 6.8) * 450); journey += dt; scroll += v * dt; if (v <= 0) arrive(); }
   else if (phase === 'out') { v = 500; x += v * dt; if (x > W + 20) newTrain(); }
-  else if (phase === 'go') v = 0;
+  else if (phase === 'load' || phase === 'go' || phase === 'arrive') x = center;   // 旋轉後也置中，不重設
   $('train').style.transform = `translate(${x}px,${RAIL - $('train').offsetHeight + 2}px) translateY(${v ? Math.sin(t * 22) * 1.5 : 0}px)`;
   wheel += v * dt / 12;
   document.querySelectorAll('#train .wheel').forEach(w => w.style.transform = `rotate(${wheel}rad)`);
   if (v > 0) { chug += dt * (1.5 + v / 120); if (chug > 1) { chug = 0; K.noise(.09, 900, 1.2, .14); if (Math.random() < .6) puff(); } }
 
-  // 背景：天空、山、樹、鐵軌、月台
+  // 背景：天空、山、樹（快到果園時變成蘋果樹）、鐵軌、月台
   const sg = ctx.createLinearGradient(0, 0, 0, RAIL); sg.addColorStop(0, '#7fcfff'); sg.addColorStop(1, '#d9f2ff'); ctx.fillStyle = sg; ctx.fillRect(0, 0, W, RAIL);
   const hb = Math.max(H * .14, $('train').offsetHeight + 16), hill = px => RAIL - hb - Math.sin((px + scroll * .2) / 160) * H * .05;
   ctx.fillStyle = '#9fd47f'; ctx.beginPath(); ctx.moveTo(0, RAIL); for (let px = 0; px <= W; px += 20) ctx.lineTo(px, hill(px)); ctx.lineTo(W, RAIL); ctx.fill();
   ctx.font = `${H * .065}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
-  const gap = H * .22; for (let px = -((scroll * .6) % gap) - gap; px < W + gap; px += gap) { const k = Math.floor((px + scroll * .6) / gap); ctx.fillText(['🌳', '🌲', '🏡', '🌳', '🌻', '🌲'][((k % 6) + 6) % 6], px, hill(px) + H * .012); }
+  const near = phase === 'slow' || phase === 'arrive' || phase === 'out' ? st.route : null;
+  const deco = near === 'orchard' ? ['🌳', '🍎', '🌳', '🌳', '🍎', '🌳'] : near === 'picnic' ? ['🌼', '🧺', '🌳', '🌷', '🎈', '🌼'] : ['🌳', '🌲', '🏡', '🌳', '🌻', '🌲'];
+  const gap = H * .22; for (let px = -((scroll * .6) % gap) - gap; px < W + gap; px += gap) { const k = Math.floor((px + scroll * .6) / gap); ctx.fillText(deco[((k % 6) + 6) % 6], px, hill(px) + H * .012); }
   ctx.fillStyle = '#c9a47a'; ctx.fillRect(0, RAIL, W, H - RAIL);
   ctx.fillStyle = '#8a6a4a'; const sl = 34; for (let px = -((scroll) % sl); px < W; px += sl) ctx.fillRect(px, RAIL + 2, 14, H * .028);
   ctx.fillStyle = '#9aa3ad'; ctx.fillRect(0, RAIL - 2, W, 6); ctx.fillRect(0, RAIL + H * .02, W, 5);
-  // 月台（裝貨的時候）
-  ctx.fillStyle = '#e8e0d0'; ctx.fillRect(0, RAIL + H * .05, W, H); ctx.fillStyle = '#ffd34d'; ctx.fillRect(0, RAIL + H * .05, W, 8);
+  ctx.fillStyle = near === 'picnic' ? '#cfe9b0' : near === 'orchard' ? '#e6dcc0' : '#e8e0d0'; ctx.fillRect(0, RAIL + H * .05, W, H); ctx.fillStyle = '#ffd34d'; ctx.fillRect(0, RAIL + H * .05, W, 8);
+  drawMap(t);
 }
-newTrain();
+document.addEventListener('visibilitychange', () => { if (document.hidden && st.drag) st.drag.cancel(); });
+addEventListener('blur', () => { if (st.drag) st.drag.cancel(); lv = null; });
+resize(); showLever(); newTrain();
 requestAnimationFrame(frame);
+
+// 測試鉤子
+window.__train = {
+  get st() { return st; }, get phase() { return phase; }, get wagons() { return wagons.map(w => ({ color: w.col.n, items: w.items.slice() })); }, get loaded() { return loaded(); },
+  progress, depart, setNext,
+  pos(name) { let el = null;
+    if (name === 'engine') el = $('engine'); else if (name === 'lever') el = lever; else if (name === 'apple') el = [...document.querySelectorAll('.cargo')].find(d => d.textContent === '🍎' && !d.classList.contains('used'));
+    else if (/^wagon\d$/.test(name)) el = wagons[+name[5]].el.querySelector('.box'); else if (/^cargo\d$/.test(name)) el = [...document.querySelectorAll('.cargo')].filter(d => !d.classList.contains('used'))[+name[5]];
+    if (!el) return null; const b = el.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; },
+};
 })();
 </script>
 </body>

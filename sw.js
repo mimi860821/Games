@@ -3,7 +3,7 @@
 // - 下面的 VERSION 和 FILES 由 tools/offline/build_sw.py 自動產生；新增遊戲、換圖、加錄音後跑一次即可。
 // - 新版先在背景把缺的檔案下載並核對雜湊，全部到齊才接手；中途失敗或關掉 App，舊版照常能玩，下次從斷點續傳。
 // ==== 自動產生：tools/offline/build_sw.py（請勿手改這一段） ====
-const VERSION = '11f282d5a906';
+const VERSION = 'c367a06208eb';
 // 路徑: [內容雜湊（SHA-256 前 16 碼）, 位元組]
 const FILES = {
   './': ['7ce175c79442fc87', 21642],
@@ -1203,7 +1203,7 @@ const FILES = {
   './games/traffic/img/walk-green-1.png': ['98ba74125e377d76', 27203],
   './games/traffic/img/walk-green-2.png': ['d327dd60dd9c5a87', 26285],
   './games/traffic/img/walk-red.png': ['ad8929305a55aac1', 21671],
-  './games/train/': ['6d3434ed5cfd6abb', 15897],
+  './games/train/': ['ac138b46a6ed9009', 33973],
   './games/tunnel/': ['70750fe5ae84b2fa', 20427],
   './games/tunnel/img/tunnel.svg': ['f1aa416232d3a84e', 1000],
   './games/weather/': ['ecb2f58e7975bd6a', 22925],
