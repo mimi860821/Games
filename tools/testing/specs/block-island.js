@@ -34,6 +34,9 @@ module.exports = async t => {
   t.check(s.first === 'leg' && s.bridge, '打中橋腳：橋板掉下去', JSON.stringify(s));
   t.check(s.boat === 'go' || s.boat === 'docked', '橋下空出來：小船開出來', JSON.stringify(s));
   t.check(!s.flag, '只打橋腳時旗子還在（和打塔頂結果不同）', JSON.stringify(s));
+  await t.wait(2500);
+  const bz = await X(() => __island.st.boat.body.position.z);
+  t.check(bz > -3, '小船真的開離橋下（不是只改狀態）', 'z=' + bz.toFixed(2));
   t.check(await X(() => __island.st.said['船開出來了'] === 1), '說「船開出來了」（每局一次）');
   await t.shot('3-橋倒了');
   t.check(await X(() => __island.st.cam.mode === 'base'), '回岸：鏡頭平順回到岸上');
@@ -80,8 +83,11 @@ module.exports = async t => {
   await fresh();
   const shots0 = await X(() => __island.st.shots);
   await t.tap(c); await t.wait(120);
-  for (let i = 0; i < 20; i++) { await t.tap(c, null, 30); await t.wait(20); }
-  s = await S(); t.check(s.queue === 1, '飛行中快點 20 次：只記一球', JSON.stringify(s));
+  let extra = 0;   // 只在球還在飛時連點（回到 idle 後再點就是新的一球，本來就該發射）
+  let qmax = 0;
+  for (let i = 0; i < 20; i++) { const q = await X(() => __island.st.phase === 'idle' ? -1 : __island.st.queue); if (q < 0) break; qmax = Math.max(qmax, q); await t.tap(c, null, 15); extra++; }
+  qmax = Math.max(qmax, await X(() => __island.st.queue));
+  t.check(qmax === 1 && extra >= 10, '飛行中快點 20 次：只記一球', JSON.stringify({ qmax, taps: extra }));
   await idle(); await t.wait(1200); await idle(); await t.wait(400);
   s = await X(() => ({ shots: __island.st.shots, phase: __island.st.phase }));
   t.check(s.shots - shots0 === 2, '回岸後至多補一球（共兩球）', JSON.stringify(s));

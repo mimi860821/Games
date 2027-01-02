@@ -6,13 +6,13 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="theme-color" content="#bfe8ff">
+<meta name="theme-color" content="#92dcff">
 <link rel="manifest" href="../../manifest.webmanifest">
 <link rel="apple-touch-icon" href="../../icons/icon-180.png">
 <link rel="stylesheet" href="../../common/kid.css">
 <title>砰砰積木島</title>
 <style>
-html,body{margin:0;height:100%;overflow:hidden;background:#bfe8ff}
+html,body{margin:0;height:100%;overflow:hidden;background:#cdeeff}
 #cv{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
 #home{position:absolute;left:max(12px,env(safe-area-inset-left));top:max(12px,env(safe-area-inset-top));z-index:8}
 .btn{position:absolute;z-index:8;width:72px;height:72px;font-size:38px;border-radius:50%}
@@ -51,7 +51,7 @@ const reduced = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce
 const renderer = new T3.WebGLRenderer({ canvas: cv, antialias: true, powerPreference: 'high-performance' });
 renderer.outputColorSpace = T3.SRGBColorSpace;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = T3.PCFShadowMap;
-const scene = new T3.Scene(); scene.background = new T3.Color('#bfe8ff'); scene.fog = new T3.Fog('#bfe8ff', 18, 42);
+const scene = new T3.Scene(); scene.fog = new T3.Fog('#d4f0ff', 18, 42);
 const camera = new T3.PerspectiveCamera(45, 1, .1, 120);
 scene.add(new T3.HemisphereLight('#ffffff', '#9fc9a0', 1.6));
 const sun = new T3.DirectionalLight('#fff4dc', 1.9); sun.position.set(5, 10, 6); sun.castShadow = true;
@@ -63,33 +63,41 @@ const lam = c => new T3.MeshLambertMaterial({ color: c });
 function rbox(w, h, d, r, c) { const m = new T3.Mesh(new T3.RoundedBoxGeometry(w, h, d, 3, Math.min(r, w / 2, h / 2, d / 2)), lam(c)); m.castShadow = m.receiveShadow = true; return m; }
 function canvasTex(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new T3.CanvasTexture(c); t.colorSpace = T3.SRGBColorSpace; return t; }
 function starPath(g, cx, cy, r) { g.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * .45 : r; g.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); } g.closePath(); }
-const ballTex = canvasTex(256, 128, (g, w, h) => { g.fillStyle = '#2f7fe0'; g.fillRect(0, 0, w, h); g.fillStyle = '#ffffff'; g.fillRect(0, h * .46, w, h * .08); for (const x of [w * .25, w * .75]) { starPath(g, x, h * .5, h * .26); g.fill(); } });
-const flagTex = canvasTex(128, 128, (g, w, h) => { g.fillStyle = '#e8453c'; g.fillRect(0, 0, w, h); g.fillStyle = '#ffd23f'; starPath(g, w * .38, h * .5, w * .2); g.fill(); });
+// 配色依 Gemini R0 評估：晴空 #92DCFF→#E6F7FF、淺青海面 #4EC6E0、奶油沙岸 #F7DC9C、樹冠綠 #78CE52
+scene.background = canvasTex(4, 256, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#92dcff'); gr.addColorStop(.62, '#e6f7ff'); gr.addColorStop(1, '#e6f7ff'); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
+const ballTex = canvasTex(256, 128, (g, w, h) => { g.fillStyle = '#2f7bff'; g.fillRect(0, 0, w, h); g.fillStyle = '#ffffff'; for (const x of [w * .25, w * .75]) { starPath(g, x, h * .5, h * .26); g.fill(); } });
+const flagTex = canvasTex(128, 128, (g, w, h) => { g.fillStyle = '#f05a4f'; g.fillRect(0, 0, w, h); g.fillStyle = '#ffd43b'; starPath(g, w * .38, h * .5, w * .2); g.fill(); });
 
 // 海、岸、島
-const water = new T3.Mesh(new T3.PlaneGeometry(90, 90), new T3.MeshLambertMaterial({ color: '#7fd3e6' })); water.rotation.x = -Math.PI / 2; water.receiveShadow = true; scene.add(water);
-const sand = rbox(16, .7, 7, .3, '#f3e0b5'); sand.position.set(0, -.25, 8.3); scene.add(sand);
+const water = new T3.Mesh(new T3.PlaneGeometry(90, 90), new T3.MeshLambertMaterial({ color: '#4ec6e0' })); water.rotation.x = -Math.PI / 2; water.receiveShadow = true; scene.add(water);
+const sand = rbox(16, .7, 7, .3, '#f7dc9c'); sand.position.set(0, -.25, 8.3); scene.add(sand);
 const foam = [];
-function ring(x, z, r) { const m = new T3.Mesh(new T3.RingGeometry(r, r + .12, 40), new T3.MeshBasicMaterial({ color: '#e9fbff', transparent: true, opacity: .8 })); m.rotation.x = -Math.PI / 2; m.position.set(x, .02, z); scene.add(m); foam.push(m); return m; }
+function ring(x, z, r) { const m = new T3.Mesh(new T3.RingGeometry(r, r + .12, 40), new T3.MeshBasicMaterial({ color: '#7ee2f0', transparent: true, opacity: .8 })); m.rotation.x = -Math.PI / 2; m.position.set(x, .02, z); scene.add(m); foam.push(m); return m; }
 ring(0, 4.9, 7.4).scale.set(1, .2, 1);
 const ISLES = [{ x: -2.15, w: 2.7 }, { x: 2.15, w: 2.7 }];
-for (const s of ISLES) { const m = rbox(s.w, .8, 2.4, .25, '#efd9a6'); m.position.set(s.x, -.35, -4); scene.add(m); const g = rbox(s.w - .3, .1, 2.1, .05, '#8fd16a'); g.position.set(s.x - Math.sign(s.x) * .05, .06, -4.05); scene.add(g); ring(s.x, -4, 1.55).scale.set(1, .62, 1); }
+for (const s of ISLES) { const m = rbox(s.w, .8, 2.4, .25, '#f7dc9c'); m.position.set(s.x, -.35, -4); scene.add(m); const g = rbox(s.w - .3, .1, 2.1, .05, '#78ce52'); g.position.set(s.x - Math.sign(s.x) * .05, .06, -4.05); scene.add(g); ring(s.x, -4, 1.55).scale.set(1, .62, 1); }
 // 遠方小島與雲
-for (const [x, z, s] of [[-7, -13, 1.6], [8, -15, 2.1], [1.5, -19, 1.3]]) { const m = new T3.Mesh(new T3.SphereGeometry(s, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), lam('#a5d98a')); m.position.set(x, -.05, z); m.scale.y = .55; scene.add(m); }
+for (const [x, z, s] of [[-7, -13, 1.6], [8, -15, 2.1], [1.5, -19, 1.3]]) { const m = new T3.Mesh(new T3.SphereGeometry(s, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), lam('#8fd870')); m.position.set(x, -.05, z); m.scale.y = .55; scene.add(m); }
 for (const [x, y, z] of [[-6, 7, -16], [5, 8.5, -18], [-1, 9, -22]]) { const g = new T3.Group(); for (const [dx, dy, r] of [[0, 0, 1.1], [1.1, -.2, .8], [-1.1, -.25, .8]]) { const m = new T3.Mesh(new T3.SphereGeometry(r, 16, 10), new T3.MeshBasicMaterial({ color: '#ffffff' })); m.position.set(dx, dy, 0); g.add(m); } g.position.set(x, y, z); scene.add(g); }
 
 // 玩具車（橘黃履帶車＋喇叭形球筒）
 const car = new T3.Group(); scene.add(car); car.position.set(0, .05, 5.3);
-{ const body = rbox(1.25, .5, 1.25, .18, '#f39c34'); body.position.y = .55; car.add(body);
-  const top = rbox(.8, .25, .7, .1, '#ffd25a'); top.position.set(0, .88, .2); car.add(top);
-  for (const sx of [-1, 1]) { const t = rbox(.34, .38, 1.55, .17, '#5a3d2b'); t.position.set(sx * .74, .22, 0); car.add(t);
-    for (const z of [-.5, 0, .5]) { const w = new T3.Mesh(new T3.CylinderGeometry(.13, .13, .06, 16), lam('#d9d9d9')); w.rotation.z = Math.PI / 2; w.position.set(sx * .93, .22, z); car.add(w); } } }
-const barrel = new T3.Group(); barrel.position.set(0, .95, -.15); car.add(barrel);
-{ const tube = new T3.Mesh(new T3.CylinderGeometry(.36, .22, .8, 24, 1, true), new T3.MeshLambertMaterial({ color: '#ff8a2a', side: T3.DoubleSide })); tube.rotation.x = Math.PI / 2; tube.position.z = -.3; tube.castShadow = true; barrel.add(tube);
-  const lip = new T3.Mesh(new T3.TorusGeometry(.36, .05, 10, 28), lam('#ffb257')); lip.position.z = -.7; barrel.add(lip); }
+// 發射車（去軍事化）：暖黃圓角車身、外露圓輪＋深棕厚履帶、亮橘短寬喇叭口球筒，待發的藍星球露出一半
+const carBody = new T3.Group(); car.add(carBody);
+{ const body = rbox(1.3, .52, 1.3, .24, '#ffc93c'); body.position.y = .58; carBody.add(body);
+  const top = rbox(.82, .26, .66, .12, '#ffe08a'); top.position.set(0, .9, .26); carBody.add(top);
+  for (const sx of [-1, 1]) { const t = rbox(.36, .42, 1.6, .2, '#4a3324'); t.position.set(sx * .76, .24, 0); car.add(t);
+    for (const z of [-.52, 0, .52]) { const w = new T3.Mesh(new T3.CylinderGeometry(.16, .16, .08, 20), lam('#ffe9b0')); w.rotation.z = Math.PI / 2; w.position.set(sx * .96, .24, z); car.add(w);
+      const hub = new T3.Mesh(new T3.CylinderGeometry(.06, .06, .1, 12), lam('#ff7f32')); hub.rotation.z = Math.PI / 2; hub.position.set(sx * 1.0, .24, z); car.add(hub); } } }
+const barrel = new T3.Group(); barrel.position.set(0, .98, -.1); carBody.add(barrel);
+{ const tube = new T3.Mesh(new T3.CylinderGeometry(.42, .3, .5, 28, 1, true), new T3.MeshLambertMaterial({ color: '#ff7f32', side: T3.DoubleSide })); tube.rotation.x = Math.PI / 2; tube.position.z = -.22; tube.castShadow = true; barrel.add(tube);
+  const lip = new T3.Mesh(new T3.TorusGeometry(.42, .07, 12, 32), lam('#ffa15c')); lip.position.z = -.47; barrel.add(lip); }
+// 發射時筒口吐一個白色氣圈
+const puff = { t: 1, m: new T3.Mesh(new T3.TorusGeometry(.38, .09, 10, 28), new T3.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0 })) };
+puff.m.visible = false; scene.add(puff.m);
 const BALL_R = .28;
 const ballGeo = new T3.SphereGeometry(BALL_R, 28, 18), ballMat = new T3.MeshLambertMaterial({ map: ballTex });
-const loaded = new T3.Mesh(ballGeo, ballMat); loaded.castShadow = true; loaded.position.set(0, .0, -.55); barrel.add(loaded);
+const loaded = new T3.Mesh(ballGeo, ballMat); loaded.castShadow = true; loaded.position.set(0, .0, -.47);   // 球心在筒口：露出一半 barrel.add(loaded);
 function aimBarrel(v) { const d = v.clone().normalize(); barrel.rotation.set(0, 0, 0); barrel.lookAt(barrel.getWorldPosition(new T3.Vector3()).sub(d)); barrel.rotateY(Math.PI); }
 
 // 浮標
@@ -107,22 +115,22 @@ world.addContactMaterial(new C.ContactMaterial(mBall, mStatic, { friction: .4, r
 { const floor = new C.Body({ mass: 0, material: mStatic }); floor.addShape(new C.Plane()); floor.quaternion.setFromEuler(-Math.PI / 2, 0, 0); floor.position.y = -1.1; world.addBody(floor);
   for (const s of ISLES) { const b = new C.Body({ mass: 0, material: mStatic }); b.addShape(new C.Box(new C.Vec3(s.w / 2, .4, 1.2))); b.position.set(s.x, -.35, -4); world.addBody(b); b.userData = { isle: 1 }; } }
 
-// 積木配置（12 塊）：黃色橋板架在兩根橋腳上（左邊紅色粗橋腳比較凸出來、最好打），
+// 積木配置（12 塊）：黃色橋板架在兩根橋腳上（左邊亮橘粗橋腳比較凸出來、最好打；塔身蜂蜜木色與珊瑚紅交錯），
 // 左右各一座矮塔；右塔頂的積木插著旗子。打橋腳 → 橋倒、船開出來；打塔頂 → 旗子掉下來變船帆、橋還在
 const Y0 = .05, U = .6;
 const LAYOUT = [
-  { id: 'leg', x: -1.05, y: Y0 + .9, z: -3.92, w: .56, h: 1.8, d: .86, c: '#e8453c' },
-  { id: 'rp', x: 1.05, y: Y0 + .9, z: -4, w: .5, h: 1.8, d: .62, c: '#4f9be8' },
-  { id: 'plank', x: 0, y: Y0 + 1.9, z: -4, w: 2.7, h: .2, d: .8, c: '#f7c948', mass: 1.4 },
-  { id: 'l1', x: -1.95, y: Y0 + .3, z: -4.1, w: U, h: U, d: U, c: '#4f9be8' },
-  { id: 'l2', x: -1.95, y: Y0 + .9, z: -4.1, w: U, h: U, d: U, c: '#f5c242' },
-  { id: 'topL', x: -1.95, y: Y0 + 1.5, z: -4.1, w: U, h: U, d: U, c: '#e8453c' },
-  { id: 'r1', x: 1.95, y: Y0 + .3, z: -4.1, w: U, h: U, d: U, c: '#e8453c' },
-  { id: 'r2', x: 1.95, y: Y0 + .9, z: -4.1, w: U, h: U, d: U, c: '#f5c242' },
-  { id: 'topR', x: 1.95, y: Y0 + 1.5, z: -4.1, w: U, h: U, d: U, c: '#4f9be8' },
-  { id: 'h1', x: -2.95, y: Y0 + .3, z: -4.45, w: .7, h: .6, d: .7, c: '#f5c242' },
-  { id: 'h2', x: 2.9, y: Y0 + .3, z: -4.45, w: U, h: U, d: U, c: '#4f9be8' },
-  { id: 'h3', x: 2.9, y: Y0 + .9, z: -4.45, w: U, h: U, d: U, c: '#e8453c' },
+  { id: 'leg', x: -1.05, y: Y0 + .9, z: -3.92, w: .56, h: 1.8, d: .86, c: '#ff7a3d' },
+  { id: 'rp', x: 1.05, y: Y0 + .9, z: -4, w: .5, h: 1.8, d: .62, c: '#f05a4f' },
+  { id: 'plank', x: 0, y: Y0 + 1.9, z: -4, w: 2.7, h: .2, d: .8, c: '#ffd43b', mass: 1.4 },
+  { id: 'l1', x: -1.95, y: Y0 + .3, z: -4.1, w: U, h: U, d: U, c: '#e8b36b' },
+  { id: 'l2', x: -1.95, y: Y0 + .9, z: -4.1, w: U, h: U, d: U, c: '#f05a4f' },
+  { id: 'topL', x: -1.95, y: Y0 + 1.5, z: -4.1, w: U, h: U, d: U, c: '#e8b36b' },
+  { id: 'r1', x: 1.95, y: Y0 + .3, z: -4.1, w: U, h: U, d: U, c: '#f05a4f' },
+  { id: 'r2', x: 1.95, y: Y0 + .9, z: -4.1, w: U, h: U, d: U, c: '#e8b36b' },
+  { id: 'topR', x: 1.95, y: Y0 + 1.5, z: -4.1, w: U, h: U, d: U, c: '#f05a4f' },
+  { id: 'h1', x: -2.95, y: Y0 + .3, z: -4.45, w: .7, h: .6, d: .7, c: '#e8b36b' },
+  { id: 'h2', x: 2.9, y: Y0 + .3, z: -4.45, w: U, h: U, d: U, c: '#f05a4f' },
+  { id: 'h3', x: 2.9, y: Y0 + .9, z: -4.45, w: U, h: U, d: U, c: '#e8b36b' },
 ];
 const blocks = [];   // { id, body, mesh, hy, home }
 const st = { phase: 'idle', gen: 0, shots: 0, queue: 0, camMode: reduced ? 'fixed' : 'follow', said: {}, events: [], bridgeDown: false, flagDown: false, sail: false,
@@ -150,12 +158,13 @@ function flagGroup() {
   return g;
 }
 const boatMesh = new T3.Group(); scene.add(boatMesh);
-{ const hull = rbox(.62, .32, 1.15, .14, '#ff6b5a'); hull.position.y = .08; boatMesh.add(hull); const deck = rbox(.5, .06, .95, .03, '#ffffff'); deck.position.y = .25; boatMesh.add(deck);
+{ const hull = rbox(.62, .32, 1.15, .14, '#f05a4f'); hull.position.y = .08; boatMesh.add(hull); const deck = rbox(.5, .06, .95, .03, '#ffffff'); deck.position.y = .25; boatMesh.add(deck);
   const mast = new T3.Mesh(new T3.CylinderGeometry(.035, .04, 1.85, 8), lam('#7a5333')); mast.position.y = 1.1; mast.castShadow = true; boatMesh.add(mast);
   const sail = flagGroup(); sail.children[0].visible = false; sail.position.set(0, .95, 0); sail.scale.set(1.9, 2.2, 1.9); sail.rotation.y = Math.PI / 2; boatMesh.add(sail); boatMesh.userData.sail = sail; }
 const BOAT0 = new T3.Vector3(0, 0, -5.55), DOCK = new T3.Vector3(2.5, 0, 2.2);
 function makeBoat() {
   const body = new C.Body({ mass: 0, type: C.Body.KINEMATIC, material: mStatic });
+  body.allowSleep = false;   // 運動學物體睡著後改速度也不會動：小船永遠不睡
   body.addShape(new C.Box(new C.Vec3(.31, .2, .58)), new C.Vec3(0, .08, 0)); body.addShape(new C.Box(new C.Vec3(.05, .95, .05)), new C.Vec3(0, 1.1, 0));
   body.position.set(BOAT0.x, BOAT0.y, BOAT0.z); world.addBody(body);
   st.boat = { body, st: 'stuck', clearT: 0, t: 0, path: null, yaw: 0 };
@@ -222,7 +231,7 @@ function fire(aim) {
   st.shot = st.ball;   // 這一球的紀錄（球沉下去被移除後還留著，給台詞和測試用）
   body.addEventListener('collide', e => { const ub = e.body.userData || {}; if (st.ball && st.ball.body === body && !st.ball.first) { st.ball.first = ub.block || (ub.isle ? 'isle' : 'other'); st.ball.hitT = st.ball.t; if (ub.block) { st.hits[ub.block] = (st.hits[ub.block] || 0) + 1; st.ball.boost = { id: ub.block, v: body.velocity.clone() }; } snd.knock(); } });
   world.addBody(body);
-  loaded.visible = false; aimBarrel(aim.v); st.recoil = 1; st.shots++; st.phase = 'flight'; st.flightT = 0; st.idle = 0;
+  loaded.visible = false; aimBarrel(aim.v); st.recoil = 1; puff.t = 0; puff.m.position.copy(MUZZLE); puff.m.lookAt(MUZZLE.clone().add(aim.v)); st.shots++; st.phase = 'flight'; st.flightT = 0; st.idle = 0;
   snd.pop();
   if (st.camMode === 'follow') st.cam.mode = 'follow';
   return true;
@@ -231,7 +240,8 @@ function queueShot() { if (st.queue < 1) { st.queue = 1; st.carFlash = 1; snd.ti
 
 // 預覽：三顆點加落點水圈
 const dots = [0, 1, 2].map(() => { const m = new T3.Mesh(new T3.SphereGeometry(.09, 12, 8), new T3.MeshBasicMaterial({ color: '#ffffff' })); m.visible = false; scene.add(m); return m; });
-const landRing = new T3.Mesh(new T3.RingGeometry(.28, .4, 32), new T3.MeshBasicMaterial({ color: '#24527a', transparent: true, opacity: .85, side: T3.DoubleSide, depthTest: false }));
+const landRing = new T3.Mesh(new T3.RingGeometry(.34, .44, 32), new T3.MeshBasicMaterial({ color: '#ffffff', side: T3.DoubleSide, depthTest: false }));
+{ const inner = new T3.Mesh(new T3.RingGeometry(.25, .34, 32), new T3.MeshBasicMaterial({ color: '#4a3324', side: T3.DoubleSide, depthTest: false })); inner.renderOrder = 5; landRing.add(inner); }
 landRing.visible = false; landRing.renderOrder = 5; scene.add(landRing);
 function showPreview(aim) {
   const pr = predict(aim.v, aim.T);
@@ -386,7 +396,7 @@ function stepBoat(dt) {
     let clear = true;
     for (const b of blocks) { const L = b.L, q = b.body.quaternion, c = b.body.position;
       for (let i = 0; i <= 6 && clear; i++) { for (let j = 0; j <= 4; j++) { tmpV.set((i / 6 - .5) * L.w, (j / 4 - .5) * L.h, 0); q.vmult(tmpV, tmpW); tmpW.vadd(c, tmpW);
-        if (Math.abs(tmpW.x) < .45 && tmpW.y > .5 && tmpW.y < 2.3 && tmpW.z > -4.8 && tmpW.z < -3.1) { clear = false; break; } } }
+        if (Math.abs(tmpW.x) < .25 && tmpW.y > .5 && tmpW.y < 2.3 && tmpW.z > -4.8 && tmpW.z < -3.1) { clear = false; break; } } }
       if (!clear) break; }
     bo.clearT = clear ? bo.clearT + dt : 0; bd.velocity.set(0, 0, 0);
     if (bo.clearT > .5) { bo.st = 'go'; bo.t = 0; st.events.push('boat'); snd.horn(); }
@@ -473,8 +483,10 @@ function sync(dt, t) {
   const u = buoy.userData; buoy.position.y = Math.sin(t * 2.2) * .04;
   if (u.flip) { u.flip += dt / .9; buoy.rotation.z = Math.min(1, u.flip) * Math.PI * 2; buoy.position.y += Math.sin(Math.min(1, u.flip) * Math.PI) * .5; if (u.flip >= 1) { u.flip = 0; buoy.rotation.z = 0; } }
   // 車：後座、收到補球的閃光、靜置輕晃
-  st.recoil = Math.max(0, (st.recoil || 0) - dt * 3); car.position.z = 5.3 + Math.sin(Math.min(1, st.recoil) * Math.PI) * .22;
-  st.carFlash = Math.max(0, (st.carFlash || 0) - dt * 2.5); car.children[1].material.emissive && car.children[1].material.emissive.setRGB(st.carFlash * .6, st.carFlash * .5, 0);
+  st.recoil = Math.max(0, (st.recoil || 0) - dt * 2.6); { const r = st.recoil, k = 1 - r;   // 發射：車身微蹲再回彈（不後座衝）
+    carBody.scale.set(1 + Math.sin(k * Math.PI) * .06 * r, 1 - Math.sin(k * Math.PI * 2) * .1 * r, 1); }
+  if (puff.t < 1) { puff.t += dt * 1.6; puff.m.visible = true; puff.m.scale.setScalar(.4 + puff.t * 1.6); puff.m.material.opacity = Math.max(0, .85 * (1 - puff.t)); } else puff.m.visible = false;
+  st.carFlash = Math.max(0, (st.carFlash || 0) - dt * 2.5); carBody.children[0].material.emissive.setRGB(st.carFlash * .6, st.carFlash * .5, 0);
   st.wiggle = Math.max(0, (st.wiggle || 0) - dt * .8); loaded.position.y = Math.sin(st.wiggle * 18) * .05 * st.wiggle;
   foam.forEach((m, i) => { m.material.opacity = .55 + Math.sin(t * 1.5 + i) * .25; });
 }

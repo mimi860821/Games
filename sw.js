@@ -3,7 +3,7 @@
 // - 下面的 VERSION 和 FILES 由 tools/offline/build_sw.py 自動產生；新增遊戲、換圖、加錄音後跑一次即可。
 // - 新版先在背景把缺的檔案下載並核對雜湊，全部到齊才接手；中途失敗或關掉 App，舊版照常能玩，下次從斷點續傳。
 // ==== 自動產生：tools/offline/build_sw.py（請勿手改這一段） ====
-const VERSION = '9be090c7d8bd';
+const VERSION = 'c69f3e9c7446';
 // 路徑: [內容雜湊（SHA-256 前 16 碼）, 位元組]
 const FILES = {
   './': ['2e2c7c902e0acf6d', 21792],
@@ -821,7 +821,7 @@ const FILES = {
   './games/beach/img/shell.png': ['35fd5e3d961bbb86', 63841],
   './games/beach/img/spade.png': ['2742c6ea11d460fe', 37748],
   './games/bedtime/': ['6eeac11436731780', 13633],
-  './games/block-island/': ['e55101271af286a2', 39667],
+  './games/block-island/': ['c4f7cf7f8c70a7c6', 41281],
   './games/block-island/vendor/three-cannon.js': ['1c42ef276052fdab', 675250],
   './games/blocks/': ['24a1f3e4d9f76f33', 11162],
   './games/blow/': ['f98945ab7f22ab25', 10805],
