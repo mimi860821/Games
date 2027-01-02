@@ -138,16 +138,24 @@ main{position:relative}
   const h = document.querySelector('h1'), sec = document.getElementById('hidden'), toast = document.getElementById('toast');
   const show = on => { sec.classList.toggle('on', on); try { on ? sessionStorage.setItem('hidden-games', '1') : sessionStorage.removeItem('hidden-games'); } catch (e) {} };
   try { if (sessionStorage.getItem('hidden-games')) show(true); } catch (e) {}
-  let t;
-  const start = e => { clearTimeout(t); t = setTimeout(() => {
+  // 解鎖後要捲到隱藏區：等手指放開、而且 0.35 秒內沒有再按標題才捲（連續長按時標題不會跑走）。
+  // 程式捲動期間和捲完後一小段時間，不讓手指下剛好換成的遊戲卡片被點開。
+  let t, scrollT, wantScroll = false, guardUntil = 0, downY = 0;
+  const start = e => { clearTimeout(t); clearTimeout(scrollT); t = setTimeout(() => {
     const on = !sec.classList.contains('on'); show(on);
     toast.textContent = on ? '🔓 已解鎖隱藏遊戲' : '🔒 已收起隱藏遊戲'; toast.classList.add('on');
     setTimeout(() => toast.classList.remove('on'), 1800);
-    if (on) setTimeout(() => sec.scrollIntoView({ behavior: 'smooth' }), 400);
+    wantScroll = on; guardUntil = performance.now() + 600;
     if (navigator.vibrate) navigator.vibrate(60);
   }, 1000); };
-  const stop = () => clearTimeout(t);
+  const stop = () => { clearTimeout(t);
+    if (wantScroll) { wantScroll = false; clearTimeout(scrollT); scrollT = setTimeout(() => { guardUntil = performance.now() + 1500; sec.scrollIntoView({ behavior: 'smooth' }); }, 350); } };
   h.addEventListener('pointerdown', start); ['pointerup', 'pointerleave', 'pointercancel'].forEach(n => h.addEventListener(n, stop));
+  document.addEventListener('pointerdown', () => { downY = scrollY; }, true);
+  document.addEventListener('click', e => {
+    if (!e.target.closest || !e.target.closest('a.card')) return;
+    if (performance.now() < guardUntil || Math.abs(scrollY - downY) > 8) { e.preventDefault(); e.stopPropagation(); }
+  }, true);
   h.addEventListener('contextmenu', e => e.preventDefault());
 })();
 // 🔄 更新（增量）：問網路上最新的版本號 → 跟手上的一樣就只在本機核對（幾乎不用網路）
