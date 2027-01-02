@@ -5,9 +5,9 @@
 |任務|狀態|已交付或依據|下一位與動作|
 |---|---|---|---|
 |三方交接|已寫入 [PR #113](https://github.com/mimi860821/Games/pull/113)|[每次完成都提供轉交提示詞](WORKFLOW.md#每次完成都提供轉交提示詞)|由使用者手動轉交|
-|砰砰積木島|R0 已備，待通知開工|[五份企劃](plans/block-island/DESIGN.md)|Claude 先做原型，附橫直截圖後再評估封面|
-|舊作精進|本批已選定，待通知開工|[火車](plans/train/DESIGN.md) · [停車場](plans/parking/DESIGN.md) · [收拾玩具](plans/tidy-up/DESIGN.md)|Claude 待通知，首版沿用素材。車子排排站、吹蠟燭、公車保留原樣|
-|首頁精簡|[PR #114](https://github.com/mimi860821/Games/pull/114) 草稿|找媽媽、小寶寶、小醫生、形狀配對移至隱藏區。兩尺寸長按展開與收起通過|Claude 更新離線清單並測舊版升級，未上線|
+|砰砰積木島|[PR #115](https://github.com/mimi860821/Games/pull/115) bbba20a 原型需修正|[模擬 69/69 及額外缺陷](plans/block-island/TEST.md)|Claude 修 WebGL 回退及重搭資源累積，Gemini 已完成評估，可依雙尺寸截圖做封面。待真機與聽辨|
+|舊作精進|Gemini 已完成 R0 評估，無新圖|[火車](plans/train/DESIGN.md) · [停車場](plans/parking/DESIGN.md) · [收拾玩具](plans/tidy-up/DESIGN.md)|待 Claude 原型，首版沿用素材。車子排排站、吹蠟燭、公車保留原樣|
+|首頁精簡|[PR #114](https://github.com/mimi860821/Games/pull/114) 93189d4|兩尺寸從 11f282d5a906 升至 59ca093da17b，1232/1232，順序、一般開關、離線首頁及七款直開通過|Claude 檢查 390×844 連續長按標題兩次各 1.15 秒，首次解鎖後 400 ms 捲動可能誤開磁鐵。第二次按下時取消待執行捲動並回測|
 |協作制度|V2.0 定案|[工作流程](WORKFLOW.md) · [美術規範](ART-STYLE.md)|新任務採 V2，以下小河紀錄保留首輪 PR 編號|
 |animal-home 🏠 我的動物小屋|R4 模擬通過 [#109](https://github.com/mimi860821/Games/pull/109) 17c9550 操作 58/58|[企劃](plans/animal-home/DESIGN.md) · [共用條件](plans/FOUR.md)|四姿勢已驗，待家庭試玩|
 |beach 🏖️ 沙灘玩沙|R4 初測 [#108](https://github.com/mimi860821/Games/pull/108) f589d64 操作 52/52，離線 5/5|[企劃](plans/beach/DESIGN.md) · [共用條件](plans/FOUR.md)|人工聽辨 beach-03|
