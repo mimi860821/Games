@@ -85,7 +85,7 @@ module.exports = async t => {
   await t.tap(c); await t.wait(120);
   let extra = 0;   // 只在球還在飛時連點（回到 idle 後再點就是新的一球，本來就該發射）
   let qmax = 0;
-  for (let i = 0; i < 20; i++) { const q = await X(() => __island.st.phase === 'idle' ? -1 : __island.st.queue); if (q < 0) break; qmax = Math.max(qmax, q); await t.tap(c, null, 15); extra++; }
+  for (let i = 0; i < 20; i++) { const q = await X(() => (__island.st.phase === 'flight' || __island.st.phase === 'watch') ? __island.st.queue : -1); if (q < 0) break;   /* 快回岸時就停手，避免剛好在回到 idle 的瞬間點下去 */ qmax = Math.max(qmax, q); await t.tap(c, null, 15); extra++; }
   qmax = Math.max(qmax, await X(() => __island.st.queue));
   t.check(qmax === 1 && extra >= 10, '飛行中快點 20 次：只記一球', JSON.stringify({ qmax, taps: extra }));
   await idle(); await t.wait(1200); await idle(); await t.wait(400);
@@ -129,6 +129,25 @@ module.exports = async t => {
   const after = await X(() => ({ bodies: __island.bodies, meshes: __island.meshes }));
   t.check(after.bodies === before.bodies && after.meshes === before.meshes, '連續重搭 20 次：剛體和物件數不變', JSON.stringify({ before, after }));
   t.check(await X(() => __island.st.said['再蓋一次'] === 1), '第一次手動重搭說「再蓋一次」');
+
+  // 10. 跨幀重搭（Codex R4）：每次重搭後等畫面真的畫出一格，GPU 幾何／貼圖數要穩定
+  //     先打一球讓旗子、水花、球都出現過，再重搭；記錄第 0、5、10、15、20 次
+  await t.tap(await pos('topR')); await idle(); await t.wait(800);
+  const frameWait = () => X(() => new Promise(ok => { const r0 = __island.st.renders; const chk = () => (__island.st.renders > r0 ? ok() : requestAnimationFrame(chk)); requestAnimationFrame(chk); }));
+  for (let i = 0; i < 2; i++) { await X(() => __island.build(false)); await frameWait(); }   // 暖機
+  const gl = [];
+  for (let i = 0; i <= 20; i++) { if (i % 5 === 0) gl.push(await X(() => __island.gl)); await X(() => __island.build(false)); await frameWait(); }
+  t.check(gl.every(g => g.geometries === gl[0].geometries && g.textures === gl[0].textures), '跨幀重搭 20 次：GPU 幾何與貼圖數不變', JSON.stringify(gl));
+  // 重搭後旗子還在塔頂、可以再打掉變帆
+  await t.tap(await pos('topR')); await idle(); await t.wait(2500);
+  s = await S(); t.check(s.flag && s.sail, '重搭多次後：旗子照樣能變成船帆', JSON.stringify(s));
+  // 靜止時降頻畫面（長時間玩省電）
+  await X(() => __island.build(false)); await t.wait(3500);
+  const r1 = await X(() => __island.st.renders); await t.wait(1000); const r2 = await X(() => __island.st.renders);
+  t.check(r2 - r1 < 30, '畫面靜止時降低重畫頻率（省電）', `${r2 - r1} 次/秒`);
+  await t.tap(c); await t.wait(400);
+  t.check(await X(() => __island.st.phase === 'flight'), '降頻後一點就恢復正常');
+  await idle();
 
   s = await X(() => ({ fps: Math.round(__island.st.fps), dpr: devicePixelRatio }));
   t.check(true, `幀率（headless 軟體 WebGL，只供參考）：${s.fps} fps`, JSON.stringify(s));

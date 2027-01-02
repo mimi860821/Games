@@ -3,10 +3,10 @@
 // - 下面的 VERSION 和 FILES 由 tools/offline/build_sw.py 自動產生；新增遊戲、換圖、加錄音後跑一次即可。
 // - 新版先在背景把缺的檔案下載並核對雜湊，全部到齊才接手；中途失敗或關掉 App，舊版照常能玩，下次從斷點續傳。
 // ==== 自動產生：tools/offline/build_sw.py（請勿手改這一段） ====
-const VERSION = 'c69f3e9c7446';
+const VERSION = 'c9c308aa1af3';
 // 路徑: [內容雜湊（SHA-256 前 16 碼）, 位元組]
 const FILES = {
-  './': ['2e2c7c902e0acf6d', 21792],
+  './': ['b390e08a5e589a3c', 21875],
   './common/kid.css': ['981b9d5aee12dc17', 1559],
   './common/kid.js': ['47b42f3382986154', 8429],
   './common/vehicles.js': ['899551d6acb215c8', 9426],
@@ -821,7 +821,7 @@ const FILES = {
   './games/beach/img/shell.png': ['35fd5e3d961bbb86', 63841],
   './games/beach/img/spade.png': ['2742c6ea11d460fe', 37748],
   './games/bedtime/': ['6eeac11436731780', 13633],
-  './games/block-island/': ['c4f7cf7f8c70a7c6', 41281],
+  './games/block-island/': ['698e74d7ea22f0d1', 55843],
   './games/block-island/vendor/three-cannon.js': ['1c42ef276052fdab', 675250],
   './games/blocks/': ['24a1f3e4d9f76f33', 11162],
   './games/blow/': ['f98945ab7f22ab25', 10805],
@@ -1226,11 +1226,13 @@ const FILES = {
   './icons/covers/animal-home.png': ['4c3c09fc348e1e6f', 101664],
   './icons/covers/aquarium.png': ['46463f0e3a767480', 94806],
   './icons/covers/beach.png': ['ea178a6045532cc1', 70466],
+  './icons/covers/block-island.png': ['d3b22b8c2540d4ee', 78755],
   './icons/covers/carwash.png': ['3834f2fe3dc78bf7', 83101],
   './icons/covers/color-lab.png': ['c43b300a0f4f9fa4', 90579],
   './icons/covers/home/animal-home.jpg': ['87f608b40ae39afc', 41547],
   './icons/covers/home/aquarium.jpg': ['89a62f2186ae580b', 32573],
   './icons/covers/home/beach.jpg': ['82ff2ebdab202211', 29489],
+  './icons/covers/home/block-island.jpg': ['ea003ac7796b153b', 32512],
   './icons/covers/home/carwash.jpg': ['350a7c74207e0714', 34301],
   './icons/covers/home/color-lab.jpg': ['11a0c9bca61b1349', 31364],
   './icons/covers/home/magnet.jpg': ['547b7c5d1245707f', 20555],
@@ -1244,7 +1246,7 @@ const FILES = {
   './icons/icon-180.png': ['ef6ea6ea66edbbb5', 7926],
   './icons/icon-192.png': ['d76b7da3fa7cddfd', 8806],
   './icons/icon-512.png': ['eb1423f0a7deaede', 38530],
-  './index.html': ['2e2c7c902e0acf6d', 21792],
+  './index.html': ['b390e08a5e589a3c', 21875],
   './manifest.webmanifest': ['b39ca9462148ca1e', 453],
 };
 // ==== 自動產生結束 ====

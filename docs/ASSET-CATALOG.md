@@ -4,7 +4,7 @@
 > 縮圖總覽在 [`docs/assets/`](assets/)，每個遊戲一張（棋盤格表示透明、圖片底部對齊）；遊戲封面 `icons/covers/` 和共用 `common/` 各自一類。
 > 掃描範圍：`games/`、`common/`、`icons/covers/`。
 
-共 **381** 張圖、17 個資料夾、合計 19.6 MB。
+共 **383** 張圖、17 個資料夾、合計 19.7 MB。
 
 ## 總覽
 
@@ -26,7 +26,7 @@
 | 紅綠燈過馬路 `traffic` | 14 | 563 KB | [traffic.jpg](assets/traffic.jpg) | — |
 | 隧道猜猜看 `tunnel` | 1 | 1 KB | [tunnel.jpg](assets/tunnel.jpg) | — |
 | 天氣魔法師 `weather` | 9 | 452 KB | [weather.jpg](assets/weather.jpg) | — |
-| 遊戲封面 `icons/covers/` | 18 | 1.0 MB | [_covers.jpg](assets/_covers.jpg) | 首頁 |
+| 遊戲封面 `icons/covers/` | 20 | 1.1 MB | [_covers.jpg](assets/_covers.jpg) | 首頁 |
 
 ## 重複的圖片（內容完全相同）
 
@@ -553,7 +553,7 @@
 
 ### 遊戲封面 `icons/covers/`
 
-<!-- sheet _covers 950786de77d80fce -->
+<!-- sheet _covers 76ec5c2e8504bb22 -->
 縮圖總覽：[assets/_covers.jpg](assets/_covers.jpg)
 
 | 預覽 | 檔名 | 路徑 | 尺寸 | 大小 | 透明 | 內容範圍 | 其他遊戲 | 重複 |
@@ -561,6 +561,7 @@
 | <img src="../icons/covers/animal-home.png" width="48"> | animal-home.png | `icons/covers/animal-home.png` | 512×512 | 99 KB | 有 alpha 但全不透明 | — | — |  |
 | <img src="../icons/covers/aquarium.png" width="48"> | aquarium.png | `icons/covers/aquarium.png` | 512×512 | 93 KB | 無透明 | — | — |  |
 | <img src="../icons/covers/beach.png" width="48"> | beach.png | `icons/covers/beach.png` | 512×512 | 69 KB | 有 alpha 但全不透明 | — | — |  |
+| <img src="../icons/covers/block-island.png" width="48"> | block-island.png | `icons/covers/block-island.png` | 512×512 | 77 KB | 無透明 | — | — |  |
 | <img src="../icons/covers/carwash.png" width="48"> | carwash.png | `icons/covers/carwash.png` | 512×512 | 81 KB | 無透明 | — | — |  |
 | <img src="../icons/covers/color-lab.png" width="48"> | color-lab.png | `icons/covers/color-lab.png` | 512×512 | 88 KB | 有 alpha 但全不透明 | — | — |  |
 | <img src="../icons/covers/magnet.png" width="48"> | magnet.png | `icons/covers/magnet.png` | 512×512 | 54 KB | 有 alpha 但全不透明 | — | — |  |
@@ -570,6 +571,7 @@
 | <img src="../icons/covers/home/animal-home.jpg" width="48"> | animal-home.jpg | `icons/covers/home/animal-home.jpg` | 512×512 | 41 KB | 無透明 | — | 首頁 |  |
 | <img src="../icons/covers/home/aquarium.jpg" width="48"> | aquarium.jpg | `icons/covers/home/aquarium.jpg` | 512×512 | 32 KB | 無透明 | — | 首頁 |  |
 | <img src="../icons/covers/home/beach.jpg" width="48"> | beach.jpg | `icons/covers/home/beach.jpg` | 512×512 | 29 KB | 無透明 | — | 首頁 |  |
+| <img src="../icons/covers/home/block-island.jpg" width="48"> | block-island.jpg | `icons/covers/home/block-island.jpg` | 512×512 | 32 KB | 無透明 | — | 首頁 |  |
 | <img src="../icons/covers/home/carwash.jpg" width="48"> | carwash.jpg | `icons/covers/home/carwash.jpg` | 512×512 | 33 KB | 無透明 | — | 首頁 |  |
 | <img src="../icons/covers/home/color-lab.jpg" width="48"> | color-lab.jpg | `icons/covers/home/color-lab.jpg` | 512×512 | 31 KB | 無透明 | — | 首頁 |  |
 | <img src="../icons/covers/home/magnet.jpg" width="48"> | magnet.jpg | `icons/covers/home/magnet.jpg` | 512×512 | 20 KB | 無透明 | — | 首頁 |  |
